@@ -164,6 +164,8 @@ class _EndButton(QPushButton):
 class MiniTimer(QWidget):
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        from qt_ui import tool_window
+        tool_window.keep_visible(self)      # the mini timer floats over other apps on a Mac too
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setMouseTracking(True)
         self.setMinimumSize(*MIN_SIZE)

@@ -1008,7 +1008,15 @@ def apply_remote_state(remote, remote_stamp):
         local_active = bool(_state["isActive"])
         remote_active = bool(clean.get("isActive"))
         local_id = _state.get("sessionId")
-        same_session = clean.get("sessionId") == local_id or (
+        parked_ids = {p.get("sessionId") for p in _state.get("parkedSessions") or [] if p.get("sessionId")}
+        # The other computer ended the session in front of us: it names it as ended, or (older builds that
+        # lost that name) it is now running one of the sessions we have parked underneath. Either way its
+        # state is the truth, even though the session it brought back started earlier than ours.
+        ended_ours = bool(local_active and local_id) and (
+            clean.get("endedSessionId") == local_id
+            or (remote_active and clean.get("sessionId") in parked_ids)
+        )
+        same_session = clean.get("sessionId") == local_id or ended_ours or (
             not remote_active and clean.get("endedSessionId") == local_id
         )
         different_session = not same_session
@@ -1085,7 +1093,11 @@ def _restore_parked_locked():
     still paused. Must hold _lock, with no session currently active."""
     entry = _take_parked_locked()
     if entry is not None:
+        ended = _state.get("endedSessionId")
         _install_session_locked(entry)
+        # The parked copy carries its own (old) endedSessionId. Keep the one that was just ended, so the
+        # other computer learns its current session is over instead of seeing an older session come back.
+        _state["endedSessionId"] = ended
 
 
 def _parked_summaries_locked():

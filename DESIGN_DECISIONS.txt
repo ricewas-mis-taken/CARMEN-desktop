@@ -1229,3 +1229,17 @@ instead of being cut off. Per-dialog resize() calls stay as the preferred size. 
   with the QuickNote and Scribe, so they arrive within seconds. Still per computer: the shutdown log (when this
   computer was last used) and which nudges it already showed. Not synced: plan_reports.jsonl (reports are for me to
   read, not for the model).
+
+2026-11-26  Ending a stacked session must reach the other computer; Mac popups stay visible
+  - Ending a session that had another one parked under it (a review on top of a task) restores the parked
+    one. _install_session_locked copied the parked snapshot's old endedSessionId over the one just set, so
+    the shared state said "an older session is running" with no word that the current one ended. The
+    other computer treats an older-started session as a stale copy, kept its own and re-shared it, and
+    the two computers disagreed for good. Fork: drop the "started earlier = stale" guard, or teach
+    apply_remote_state that its own session was ended elsewhere. We kept the guard (it stops genuinely
+    stale copies) and added ended_ours: the remote names our session as ended, or (older builds) it is
+    running one of our parked sessions. The restore now keeps endedSessionId too.
+  - Qt.Tool popups (pause reasons, "what was that pause", the mini timer) are NSPanels on macOS that hide
+    whenever Carmen is not the active app, which is most of the time for a menu-bar app, so they
+    appeared and vanished. qt_ui/tool_window.py sets WA_MacAlwaysShowToolWindow and activates Carmen
+    when a popup that takes input opens. Windows is unchanged.
