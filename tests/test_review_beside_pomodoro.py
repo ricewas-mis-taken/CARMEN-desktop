@@ -142,3 +142,19 @@ def test_resuming_the_paused_pomodoro_keeps_the_review_running_beside_it(world):
     assert status["parkedSessions"] == []                                     # nothing left waiting
     active = review_store.get_active_review()
     assert active["problemId"] == first["id"] and not active["isPaused"]      # the review never stopped
+
+
+def test_the_fated_strip_greys_out_when_its_review_starts_and_comes_back_after(world):
+    import review_wheel
+    topic, first, _second = _two_problems(world)
+    tab = _tab(world)
+    view = tab._topic_views[topic["id"]]
+    review_wheel.set_fate(first["id"])
+    view._show_wheel_button()
+    assert view._fate_strip._button.isEnabled()
+
+    view._begin_review(first)                                  # started from the list, not the strip
+
+    assert not view._fate_strip._button.isEnabled() and view._fate_strip._button.text() == "Running"
+    view._review_banner._end_early()
+    assert review_wheel.current() is None or view._fate_strip._button.isEnabled()
