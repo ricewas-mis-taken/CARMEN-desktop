@@ -112,7 +112,12 @@ def save_plan(day, entries):
         title = plan_ml.strip_duration(text) if plan_ml.parse_minutes(text) else text
         item = {"id": uuid.uuid4().hex, "text": title, "kind": kind, "tags": tags,
                 "minutes": int(minutes) if minutes else None, "done": False, "doneAt": None,
-                "ref": None, "start": None}
+                "ref": None, "start": None,
+                # which of your tasks this line is (its rules are used when you start it), and in plain words
+                # where its minutes came from; both only for tasks, None otherwise
+                "taskId": entry.get("taskId") if kind == "task" else None,
+                "why": (entry.get("why") or None) if kind == "task" else None,
+                "link": entry.get("link") if kind == "task" and entry.get("link") in ("review",) else None}
         predicted = entry.get("predicted") or {}
         changed = bool(predicted) and (predicted.get("label") != kind or sorted(predicted.get("tags") or []) != sorted(tags))
         plan_ml.teach(text, kind, tags=tags, minutes=item["minutes"], corrected=changed)

@@ -42,7 +42,7 @@ def test_it_learns_the_persons_own_labels():
         plan_ml.teach(line, "note")
     assert plan_ml.example_count() >= plan_ml.AUTO_MIN_EXAMPLES
     guess = plan_ml.predict("revise biology 35 min")
-    assert guess["label"] == "task" and guess["minutes"] == 35 and guess["minutesSource"] == "typed"
+    assert guess["label"] == "task" and guess["minutes"] == 35 and guess["minutesSource"] == "You wrote it"
     assert plan_ml.predict("knitting app")["label"] == "board"
 
 
