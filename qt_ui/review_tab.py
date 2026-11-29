@@ -777,6 +777,7 @@ class ReviewTab(QWidget):
         self._refresh_strip()
         for view in self._topic_views.values():
             view._render_table()
+            view._show_wheel_button()        # the fated strip's Start button follows a review starting or ending
 
     def refresh(self):
         previous_topic_id = self._current_topic_id()
@@ -999,7 +1000,10 @@ class _FateStrip(QFrame):
         self._name = problem["name"] if problem else ""
         self.setVisible(problem is not None)
         self._button.setEnabled(not running)       # already being worked on: nothing to start
-        self._button.setToolTip("Already running" if running else "")
+        self._button.setText("Running" if running else "Start it")
+        self._button.setStyleSheet(
+            "QPushButton:disabled { background: #E6E2DD; color: #8A817A; border: none; }" if running else "")
+        self._button.setToolTip("You are reviewing it now" if running else "")
         self._elide()
 
     def _elide(self):
