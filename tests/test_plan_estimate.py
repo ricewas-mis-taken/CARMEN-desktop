@@ -88,3 +88,20 @@ def test_a_line_naming_one_of_your_tasks_is_a_task_with_its_rules():
     guess = plan_ml.predict("math homework", TODAY)
     assert guess["label"] == "task" and guess["taskId"] == task["id"]
 
+
+
+def test_a_plan_saved_with_old_flat_guesses_is_re_estimated(monkeypatch):
+    import plan_store
+    monkeypatch.setattr(plan_store, "PATH", str(__import__("pathlib").Path(plan_ml.EXAMPLES_PATH).parent / "plans.json"))
+    _topic, _made, history = _due_problems("Chemistry", 3, minutes_each=15)
+    monkeypatch.setattr(review_store, "all_session_history", lambda: history)
+    plan_store._store_day(TODAY, [
+        {"id": "a", "text": "Finish all review", "kind": "task", "tags": [], "minutes": 30, "done": False,
+         "doneAt": None, "ref": None, "start": None},
+        {"id": "b", "text": "write essay", "kind": "task", "tags": [], "minutes": 45, "done": False,
+         "doneAt": None, "ref": None, "start": None, "why": "You set it"}])
+    assert plan_store.refresh_estimates(TODAY)
+    items = {i["id"]: i for i in plan_store.load_day(TODAY)["items"]}
+    assert items["a"]["minutes"] >= 45 and "3 reviews due" in items["a"]["why"] and items["a"]["link"] == "review"
+    assert items["b"]["minutes"] == 45                    # a length you set is never touched
+    assert not plan_store.refresh_estimates(TODAY)        # nothing new: no rewrite

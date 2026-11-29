@@ -289,6 +289,8 @@ class TodayTab(QWidget):
 
     def refresh(self, force=False):
         now = datetime.now()
+        if plan_store.refresh_estimates(self._view):
+            force = True
         loaded = plan_store.load_day(self._view)
         signature = self._state_signature(loaded, now)
         if not force and signature == self._signature:
