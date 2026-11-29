@@ -1251,3 +1251,23 @@ Rejected alternative: a separate onboarding settings page. Not used -- it
 would duplicate every setting and drift from Options; one dialog with a
 mode keeps them identical.
 Desktop-only: no API, extension or sync change.
+
+[2026-11-29] Plan minutes come from real data before the learned guess
+Decision: a new plan_estimate module answers "how long will this line take"
+from what Carmen already knows, ahead of plan_ml's learned estimate:
+reviews actually due that day (or only a named topic's) times each
+problem's own expected time (week_plan), a line naming one of your tasks
+(that task's remaining goal for the day, or your usual session length on
+it), or counted work ("20 pages"). Order: typed minutes > real data
+(always, for reviews, since what is due changes daily) > what you gave this
+exact line before > similar lines. Each estimate carries a plain-words
+reason shown on the Today page, and a line naming a task is filed as a task
+linked to it, so Start runs that task's own blocking rules; a review line's
+Start opens the Review page.
+Why: "finish all review" got a flat 30 minutes regardless of how much was
+due; the old estimate only knew the minutes typed on earlier plan lines.
+Rejected alternative: an LLM call per line. Not used -- the answers live in
+local data (due reviews, history, goals), it would need a network and an
+account, and it would still have to be told those numbers.
+Desktop-only: plans sync as plain JSON and the new fields (taskId, why,
+link) are optional; the extension does not read plans.
