@@ -1251,6 +1251,36 @@ Rejected alternative: a separate onboarding settings page. Not used -- it
 would duplicate every setting and drift from Options; one dialog with a
 mode keeps them identical.
 Desktop-only: no API, extension or sync change.
+[2026-11-28] Custom colours for tasks, review subjects and categories
+Decision: one shared ColorChoice widget (qt_ui/color_choice.py) replaces the
+three copy-pasted 10-swatch rows. It keeps the palette and adds a "+" that
+opens the system colour dialog; a chosen custom colour gets its own swatch.
+New review categories, once every palette colour is used in that tab, start
+on a generated unused colour instead of a duplicate (which create_subject
+rejects).
+Why: with more than 10 tasks/subjects the palette ran out, and review
+subjects must have unique colours per tab, so users hit a dead end.
+Rejected alternative: a bigger fixed palette. Not used -- it only moves the
+limit, and near-duplicate shades get hard to tell apart.
+No store, API or extension change: colours were already free-form "#rrggbb"
+strings everywhere; the extension doesn't render task colours.
+
+[2026-11-28] First attempt survives a relaunch and keeps blocking after a pomodoro
+Decision: a first attempt that is NOT driving its own session (riding beside
+a pomodoro, or started with no task session) is saved to
+private/data/first_attempt.json (local-only) whenever it changes, and is
+restored on start-up with a fresh hidden Add Problem dialog. Time while the
+app was closed is not counted. When the session it rode beside ends, it
+starts its own session from its topic's linked task, the same way a
+problem-backed review already did.
+Why: relaunching lost the timer entirely, and after a pomodoro ended the
+first attempt kept timing with nothing blocking.
+Rejected alternative: keeping a session_manager session open for the first
+attempt the whole time. Not used -- it would fight the pomodoro for the
+single live session slot.
+Desktop-only: the extension already reads first attempts from /status.
+Cross-ref: carmen-extension DESIGN_DECISIONS.txt [2026-11-28] "One session
+complete notification, not two" (same report, extension side).
 
 [2026-11-29] Plan minutes come from real data before the learned guess
 Decision: a new plan_estimate module answers "how long will this line take"
