@@ -634,6 +634,19 @@ class _BoardCard(QFrame):
         text_col.addLayout(meta_row)
         top_row.addLayout(text_col, 1)
 
+        if not task.get("finished"):
+            # One click to finish, right on the card (no need to open Details first).
+            self._done_button = QPushButton("✓")
+            self._done_button.setFixedSize(34, 34)
+            self._done_button.setCursor(Qt.PointingHandCursor)
+            self._done_button.setToolTip("Mark done")
+            self._done_button.setStyleSheet(
+                "QPushButton{background:transparent;color:#9AA3B2;border:2px solid #C9CFD9;border-radius:17px;"
+                "font-size:16px;font-weight:700;padding:0;}"
+                "QPushButton:hover{background:#157F3B;color:#FFFFFF;border-color:#157F3B;}")
+            self._done_button.clicked.connect(self._handle_mark_done)
+            top_row.addWidget(self._done_button, 0, Qt.AlignVCenter)
+
         self._details_button = button("Details", SECONDARY_STYLE, height=34)
         self._details_button.clicked.connect(self._toggle_details)
         top_row.addWidget(self._details_button, 0, Qt.AlignVCenter)
