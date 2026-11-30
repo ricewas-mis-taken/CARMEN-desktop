@@ -1301,3 +1301,14 @@ local data (due reviews, history, goals), it would need a network and an
 account, and it would still have to be told those numbers.
 Desktop-only: plans sync as plain JSON and the new fields (taskId, why,
 link) are optional; the extension does not read plans.
+
+2026-11-29 — Selectable text: one app-wide filter, not a flag per label
+Users wanted to highlight and copy text anywhere it makes sense. Setting
+TextSelectableByMouse on every QLabel by hand would touch hundreds of call
+sites and miss new ones. Instead qt_ui/selectable_text.py installs an event
+filter that makes each QLabel selectable when it is polished. A selectable
+label swallows mouse presses, so labels are skipped when they sit on
+anything clickable (a button, a pointing-hand widget, or any widget/window
+with its own mousePressEvent — cards, rows, the draggable mini timer), show a
+picture, or opt out via setProperty("selectable", False). Trade-off: some
+labels inside clickable cards stay unselectable; clicks never break.

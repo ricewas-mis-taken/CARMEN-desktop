@@ -247,6 +247,16 @@ class NoteList(QWidget):
         edit.setFocus()
         edit.setCursorPosition(len(edit.text()))
 
+    def start_new_line(self):
+        """Puts the cursor on a fresh, empty bullet at the end (reusing the last one if it is already empty)."""
+        if self._edits and not self._edits[-1].text().strip():
+            self.focus_last()
+            return
+        new = self._add_row(len(self._edits), "")
+        new.setFocus()
+        self.changed.emit()
+        self.row_added.emit(new.parentWidget())
+
     def has_focus(self):
         return any(edit.hasFocus() for edit in self._edits)
 
@@ -394,4 +404,4 @@ def open_quicknote():
     else:
         _win._pick_up_remote_change()
     _win.bring_forward()
-    _win._list.focus_last()
+    _win._list.start_new_line()
