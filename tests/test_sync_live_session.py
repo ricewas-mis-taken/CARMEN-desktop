@@ -392,3 +392,52 @@ def test_logging_out_stops_the_loop_from_doing_anything(device, monkeypatch):
     import auth_manager
     monkeypatch.setattr(auth_manager, "is_logged_in", lambda: False)
     assert sync_live.tick() == "not logged in"
+
+
+def test_ending_a_stacked_review_on_one_computer_brings_the_parked_task_back_on_both(device, fake_logged_in, server, monkeypatch):
+    """The bug from 2026-11-26: a review ran on top of a parked task session. Ending the review on the PC
+    brought the task back there, but the Mac saw an older-started session and kept (and re-shared) the review."""
+    monkeypatch.setattr(sm, "_started_before", lambda remote, local, margin_seconds=60: True)   # the task began hours earlier
+    device("a")
+    _start(event_title="usaco")
+    sm.pause_session()
+    _start(event_title="usaco review", source="review", event_id="task-1")          # parks usaco underneath
+    sync_live.tick()
+    device("b")
+    sync_live.tick()
+    assert sm.get_status()["eventTitle"] == "usaco review"
+    sm.end_session()                                                                 # finished on b: usaco comes back
+    assert sm.get_status()["eventTitle"] == "usaco"
+    sync_live.tick()
+    device("a")
+    sync_live.tick()
+    status = sm.get_status()
+    assert status["isActive"] and status["eventTitle"] == "usaco"
+    assert not status.get("parkedSession")
+    assert all(e["endType"] != "superseded" for e in session_history.load_all())
+
+
+def test_an_older_build_that_lost_the_ended_id_still_ends_our_session(device, fake_logged_in, server, monkeypatch):
+    monkeypatch.setattr(server_clock, "_last_stamp", None)
+    device("a")
+    _start(event_title="usaco")
+    parked_id = sm._state["sessionId"]
+    sm.pause_session()
+    _start(event_title="usaco review", source="review")
+    remote = copy.deepcopy(sm._state)
+    remote.update(sessionId=parked_id, eventTitle="usaco", source="task", endedSessionId=None, parkedSessions=[])
+    remote["startTime"] = (datetime.fromisoformat(sm._state["startTime"]) - timedelta(hours=4)).isoformat()
+    stamp = (datetime.now().astimezone() + timedelta(hours=1)).isoformat()
+    assert sm.apply_remote_state(remote, stamp) == "applied"
+    assert sm.get_status()["eventTitle"] == "usaco"
+
+
+def test_restoring_a_parked_session_keeps_the_id_of_the_one_just_ended(device, fake_logged_in, server):
+    device("a")
+    _start(event_title="usaco")
+    sm.pause_session()
+    _start(event_title="review", source="review")
+    review_id = sm._state["sessionId"]
+    sm.end_session()
+    assert sm.get_status()["eventTitle"] == "usaco"
+    assert sm._state["endedSessionId"] == review_id

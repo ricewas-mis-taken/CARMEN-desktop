@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
 import pause_budget
 import session_manager
 from qt_ui.ui_kit import INK, MUTED
+from qt_ui import tool_window
 
 _OPEN = []
 
@@ -48,8 +49,7 @@ def ask(anchor, done=None, on_stuck=None):
         return None
     popup = _Popup(done, on_stuck, status)
     _OPEN.append(popup)
-    popup.show()
-    popup.raise_()
+    tool_window.bring_up(popup)
     return popup
 
 
@@ -72,6 +72,7 @@ class _Popup(QWidget):
 
     def __init__(self, done, on_stuck, status):
         super().__init__(None, Qt.Tool | Qt.WindowStaysOnTopHint)
+        tool_window.keep_visible(self)
         self.setObjectName("PopupBg")
         self.setWindowTitle("Pause")
         self.setFixedWidth(380)
