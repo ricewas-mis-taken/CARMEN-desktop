@@ -104,7 +104,8 @@ _REFLOW_MS = 200
 
 
 def _stack_targets():
-    screen = QApplication.primaryScreen().availableGeometry()
+    from qt_ui import popup_fit
+    screen = popup_fit.current_screen().availableGeometry()
     total = sum(w.height() for w in _stack) + _STACK_GAP * max(0, len(_stack) - 1)
     y = screen.y() + max(0, (screen.height() - total) // 2)
     targets = {}
