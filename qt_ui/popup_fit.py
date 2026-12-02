@@ -5,6 +5,7 @@ One application-wide filter instead of sizing each dialog by hand: a dialog that
 content (a long description, a photo) used to open far bigger than the screen allows."""
 from qt_ui import filter_guard
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
+from PySide6.QtGui import QCursor, QGuiApplication
 from PySide6.QtWidgets import QApplication, QFrame, QScrollArea, QVBoxLayout, QWidget
 
 MIN_WIDTH = 380
@@ -40,9 +41,19 @@ def scroll_content(widget):
     widget.setMinimumSize(0, 0)                # Qt had already raised it to the old layout's full height
 
 
+def current_screen():
+    """The screen the person is working on (where the mouse is), not always the primary one: with a second
+    monitor a popup or lock warning on the primary screen was never seen."""
+    try:
+        return QGuiApplication.screenAt(QCursor.pos()) or QApplication.primaryScreen()
+    except Exception:
+        return QApplication.primaryScreen()
+
+
 def fit(widget, anchor=None):
-    """Clamp widget to a comfortable size and centre it over anchor (or the screen)."""
-    screen = widget.screen() or QApplication.primaryScreen()
+    """Clamp widget to a comfortable size and centre it over anchor (or the screen the person is on)."""
+    anchored = anchor is not None and anchor.isVisible()
+    screen = (anchor.screen() if anchored else current_screen()) or widget.screen() or QApplication.primaryScreen()
     area = screen.availableGeometry()
     limit_h = int(area.height() * SCREEN_SHARE)
     if widget.minimumSizeHint().height() > limit_h:

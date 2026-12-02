@@ -1315,3 +1315,22 @@ link) are optional; the extension does not read plans.
     whenever Carmen is not the active app, which is most of the time for a menu-bar app, so they
     appeared and vanished. qt_ui/tool_window.py sets WA_MacAlwaysShowToolWindow and activates Carmen
     when a popup that takes input opens. Windows is unchanged.
+
+2026-12-01  One rule for every floating window on a Mac (qt_ui/mac_windows.py)
+  Symptom: popups "don't come out" or come out behind other apps, and the hard-lock overlay can be missing.
+  Cause: Carmen is a menu-bar app and is usually not the active app. A Qt.Tool window is an NSPanel that hides
+  itself whenever its app is inactive, so every popup, overlay, mini timer and tour card opened then vanished.
+  (Measured, not guessed: with Finder in front, a Tool window was not on screen at all while a plain window was.)
+  Fork: fix each popup (what 2026-11-26 did for three of them) or one application-wide filter. Chose the
+  filter, because a fourth and fifth popup would have had the same bug. Two findings shaped it:
+    - WA_MacAlwaysShowToolWindow is only read when Qt creates the native window, which is before an event
+      filter can set it. Setting it in a constructor works; in a filter it does nothing. So on Show the filter
+      tells the NSPanel directly (setHidesOnDeactivate_(False)), which also stops an already-open mini timer
+      hiding when you switch apps.
+    - Floating windows join every Space and may appear over full-screen apps (collection behavior), and
+      dialogs open on the Space you are on, so a popup is not on a Space you are not looking at.
+  Windows that must not take focus (lock overlay, confetti: WA_ShowWithoutActivating) are kept visible but are
+  not pulled forward or activated; the main window keeps its own show logic. Popups and lock warnings also
+  follow the screen the mouse is on, not always the primary screen.
+  Tested against a stand-in for the native window (tests/test_mac_windows.py) and checked once against real
+  NSPanels created hidden. Windows is unchanged.
