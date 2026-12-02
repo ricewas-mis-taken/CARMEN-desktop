@@ -17,7 +17,9 @@ import board_store
 import config
 import plan_ml
 import plan_store
+import session_manager
 import shutdown_model
+import tasks_store
 import today_flow
 from qt_ui.ui_kit import FAINT, GREY, INK, MUTED, NUM_CSS, ACCENT, accent
 
@@ -74,8 +76,8 @@ def _tag_chip(tag):
     preset = board_store.PRESET_TAGS_BY_ID.get(tag)
     fill, ink = (preset["bg"], preset["color"]) if preset else GREY
     label = QLabel(preset["label"] if preset else tag.capitalize())
-    label.setStyleSheet(f"background:{fill};color:{ink};border-radius:9px;padding:1px 8px;font-size:11.5px;"
-                        "font-weight:600;")
+    label.setStyleSheet(f"background:#FFFFFF;color:{ink};border:1px solid {ink}33;border-radius:11px;"
+                        "padding:2px 10px;font-size:13px;font-weight:600;")
     return label
 
 
@@ -93,36 +95,50 @@ class _Block(QFrame):
         minutes = int(item["minutes"])
         self.setMinimumHeight(int(max(MIN_BLOCK_PX, min(MAX_BLOCK_PX, minutes * PX_PER_MINUTE))))
         self.setObjectName("TodayBlock")
-        self.setStyleSheet(
-            f"QFrame#TodayBlock{{background:{fill};border:none;border-left:5px solid {ink};border-radius:14px;}}"
-            )
+        self.setStyleSheet(f"QFrame#TodayBlock{{background:{fill};border:none;border-radius:14px;}}")
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(lambda pos: on_menu(item, self.mapToGlobal(pos)))
         row = QHBoxLayout(self)
-        row.setContentsMargins(14, 10, 12, 10)
-        row.setSpacing(12)
+        row.setContentsMargins(0, 0, 14, 0)
+        row.setSpacing(14)
+        # the colour strip is its own widget: a border-left on a rounded frame bent into a "(" at the corners
+        strip = QFrame()
+        strip.setFixedWidth(6)
+        strip.setStyleSheet(f"background:{ink};border:none;border-top-left-radius:14px;"
+                            "border-bottom-left-radius:14px;")
+        row.addWidget(strip)
         from qt_ui.quicknote import _Tick
         tick = _Tick()
         tick.setFixedSize(22, 22)
         tick.setChecked(item["done"])
         tick.toggled.connect(lambda on: on_toggle(item, on))
-        row.addWidget(tick, 0, Qt.AlignTop)
+        tick_box = QVBoxLayout()
+        tick_box.setContentsMargins(0, 14, 0, 12)
+        tick_box.addWidget(tick)
+        tick_box.addStretch(1)
+        row.addLayout(tick_box)
         column = QVBoxLayout()
-        column.setSpacing(3)
+        column.setContentsMargins(0, 12, 0, 12)
+        column.setSpacing(5)
         title = QLabel(item["text"])
         title.setWordWrap(True)
         font = title.font()
         font.setStrikeOut(bool(item["done"]))
         title.setFont(font)
-        title.setStyleSheet(f"color:{INK};font-size:15px;font-weight:600;background:transparent;")
+        title.setStyleSheet(f"color:{INK};font-size:17px;font-weight:700;background:transparent;")
         column.addWidget(title)
         span = f"{today_flow.clock_text(entry['start'])} to {today_flow.clock_text(entry['end'])}"
         timing = QLabel(f"{span}  ·  {today_flow.length_text(minutes)}" + ("  ·  pinned" if entry["pinned"] else ""))
-        timing.setStyleSheet(f"color:{ink};font-size:12.5px;font-weight:600;background:transparent;")
+        timing.setStyleSheet(f"color:{ink};font-size:14.5px;font-weight:600;background:transparent;")
         column.addWidget(timing)
+        if item.get("why") and not item["done"]:
+            why = QLabel(item["why"])
+            why.setWordWrap(True)
+            why.setStyleSheet(f"color:{INK};font-size:14px;background:transparent;")
+            column.addWidget(why)
         if over and not item["done"]:
-            warn = QLabel("Past the time you usually stop")
-            warn.setStyleSheet(f"color:{OVER_INK};font-size:12px;background:transparent;")
+            warn = QLabel("Runs past the time you usually stop")
+            warn.setStyleSheet(f"color:{OVER_INK};font-size:14px;font-weight:600;background:transparent;")
             column.addWidget(warn)
         if item.get("tags"):
             chips = QHBoxLayout()
@@ -136,12 +152,16 @@ class _Block(QFrame):
         if today_view and not item["done"]:
             start = QPushButton("Start")
             start.setCursor(Qt.PointingHandCursor)
-            start.setFixedHeight(30)
+            start.setFixedHeight(36)
             start.setStyleSheet(
-                f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:15px;padding:0 16px;"
-                "font-size:13px;font-weight:600;}QPushButton:hover{background:#2F353D;}")
+                f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:18px;padding:0 20px;"
+                "font-size:14.5px;font-weight:600;}QPushButton:hover{background:#2F353D;}")
             start.clicked.connect(lambda: on_start(item))
-            row.addWidget(start, 0, Qt.AlignTop)
+            start_box = QVBoxLayout()
+            start_box.setContentsMargins(0, 12, 0, 12)
+            start_box.addWidget(start)
+            start_box.addStretch(1)
+            row.addLayout(start_box)
 
 
 class _SmallRow(QFrame):
@@ -167,12 +187,12 @@ class _SmallRow(QFrame):
         font = label.font()
         font.setStrikeOut(bool(item["done"]))
         label.setFont(font)
-        label.setStyleSheet(f"color:{FAINT if item['done'] else INK};font-size:14.5px;background:transparent;")
+        label.setStyleSheet(f"color:{FAINT if item['done'] else INK};font-size:15.5px;background:transparent;")
         row.addWidget(label, 1)
         for tag in (item.get("tags") or [])[:2]:
             row.addWidget(_tag_chip(tag))
         kind = QLabel(KIND_NAMES[item["kind"]])
-        kind.setStyleSheet(f"color:{MUTED};font-size:12px;background:transparent;")
+        kind.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         row.addWidget(kind)
 
 
@@ -193,7 +213,7 @@ class TodayTab(QWidget):
         self._title.setStyleSheet(f"font-size:26px;font-weight:700;color:{INK};background:transparent;")
         titles.addWidget(self._title)
         self._sub = QLabel("")
-        self._sub.setStyleSheet(f"font-size:13.5px;color:{MUTED};background:transparent;")
+        self._sub.setStyleSheet(f"font-size:15px;color:{MUTED};background:transparent;")
         titles.addWidget(self._sub)
         head.addLayout(titles, 1)
         self._day_buttons = QButtonGroup(self)
@@ -201,10 +221,10 @@ class TodayTab(QWidget):
             button = QPushButton(label)
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)
-            button.setFixedHeight(32)
+            button.setFixedHeight(36)
             button.setStyleSheet(
                 f"QPushButton{{background:#F3F5F9;color:{MUTED};border:none;border-radius:16px;padding:0 16px;"
-                "font-weight:600;font-size:13px;}"
+                "font-weight:600;font-size:14.5px;}"
                 f"QPushButton:checked{{background:{INK};color:#FFFFFF;}}")
             self._day_buttons.addButton(button, index)
             head.addWidget(button, 0, Qt.AlignTop)
@@ -269,6 +289,8 @@ class TodayTab(QWidget):
 
     def refresh(self, force=False):
         now = datetime.now()
+        if plan_store.refresh_estimates(self._view):
+            force = True
         loaded = plan_store.load_day(self._view)
         signature = self._state_signature(loaded, now)
         if not force and signature == self._signature:
@@ -329,7 +351,7 @@ class TodayTab(QWidget):
                       "and quick notes, and lays the tasks out as a day. It will also ask you each night, a little "
                       "before you usually stop.")
         text.setWordWrap(True)
-        text.setStyleSheet(f"font-size:13.5px;color:{MUTED};")
+        text.setStyleSheet(f"font-size:15px;color:{MUTED};")
         layout.addWidget(text)
         button = accent(QPushButton("Plan this day"))
         button.setCursor(Qt.PointingHandCursor)
@@ -344,10 +366,10 @@ class TodayTab(QWidget):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(10)
         label = QLabel(time_text)
-        label.setFixedWidth(66)
+        label.setFixedWidth(78)
         label.setAlignment(Qt.AlignRight | Qt.AlignTop)
-        label.setContentsMargins(0, 11, 0, 0)
-        label.setStyleSheet(f"font-size:12.5px;{NUM_CSS}color:{time_color};background:transparent;")
+        label.setContentsMargins(0, 14, 0, 0)
+        label.setStyleSheet(f"font-size:14px;{NUM_CSS}color:{time_color};font-weight:600;background:transparent;")
         line.addWidget(label)
         line.addWidget(rail)
         pad = QVBoxLayout()
@@ -359,8 +381,8 @@ class TodayTab(QWidget):
     def _note_line(self, text, color=MUTED, bold=False):
         label = QLabel(text)
         label.setWordWrap(True)
-        label.setStyleSheet(f"color:{color};font-size:13px;{'font-weight:600;' if bold else ''}background:transparent;"
-                            "padding:6px 2px;")
+        label.setStyleSheet(f"color:{color};font-size:14.5px;{'font-weight:600;' if bold else ''}background:transparent;"
+                            "padding:8px 2px;")
         return label
 
     def _draw_timeline(self, items, now):
@@ -403,7 +425,7 @@ class TodayTab(QWidget):
         if not small:
             return
         heading = QLabel("Also on the list")
-        heading.setStyleSheet(f"font-size:16px;font-weight:700;color:{INK};background:transparent;padding:18px 0 6px 0;")
+        heading.setStyleSheet(f"font-size:18px;font-weight:700;color:{INK};background:transparent;padding:22px 0 8px 0;")
         self._column.addWidget(heading)
         for item in small:
             holder = QWidget()
@@ -420,9 +442,31 @@ class TodayTab(QWidget):
         QTimer.singleShot(0, lambda: self.refresh(force=True))
 
     def _start(self, item):
+        """Starts the line the way it should run: a review line opens the Review page (reviews are timed there,
+        one problem at a time); a line that is one of your tasks starts that task with its own blocking rules;
+        anything else starts a plain session of its length."""
+        minutes = int(item.get("minutes") or plan_ml.DEFAULT_MINUTES)
+        if item.get("link") == "review":
+            window = self.window()
+            if hasattr(window, "_show_tab") and "review" in getattr(window, "_pages", {}):
+                window._show_tab("review")
+                return
+        task = tasks_store.get_task(item["taskId"]) if item.get("taskId") else None
+        if task is not None:
+            if session_manager.get_status().get("isActive"):
+                self._sub.setText("A session is already running. End or pause it first.")
+                return
+            session_manager.start_session(
+                minutes, task.get("lockMode", "soft"), task.get("processBlocklist", []),
+                task.get("domainWhitelist", []), source="task", event_id=task["id"],
+                event_title=task.get("name") or "(untitled task)",
+                blocked_browser_profiles=list(task.get("browserProfileBlocklist") or []),
+                hide_taskbar_badges=bool(task.get("hideTaskbarBadges")),
+                stop_taskbar_flashing=bool(task.get("stopTaskbarFlashing")))
+            return
         from qt_ui import picker_dialogs
         lock = config.load_config().get("last_lock_mode", "soft")
-        error = picker_dialogs.start_manual_session(int(item.get("minutes") or plan_ml.DEFAULT_MINUTES), lock, parent=self)
+        error = picker_dialogs.start_manual_session(minutes, lock, parent=self)
         if error:
             self._sub.setText(error)
 

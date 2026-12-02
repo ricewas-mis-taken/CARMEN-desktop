@@ -41,6 +41,7 @@ from qt_ui import confirm_dialog
 import tasks_store
 from qt_ui.review_wheel import WheelDialog
 from qt_ui.safe_link import make_link_label
+from qt_ui.color_choice import ColorChoice
 from qt_ui.ui_kit import (
     discard_widget,
     accent,
@@ -100,6 +101,16 @@ def _soft_shadow(widget, blur=22, alpha=18):
     shadow.setOffset(0, 5)
     shadow.setColor(QColor(16, 24, 40, alpha))
     widget.setGraphicsEffect(shadow)
+
+
+def _unused_color(used):
+    """A colour not in `used` once every palette colour is taken: step around the hue wheel."""
+    from PySide6.QtGui import QColor
+    for step in range(1, 360):
+        hexval = QColor.fromHsv((step * 137) % 360, 170, 215).name().lower()
+        if hexval not in used:
+            return hexval
+    return COLOR_PALETTE[0]
 
 
 def _lighten(hex_color, mix=0.78):
@@ -766,6 +777,7 @@ class ReviewTab(QWidget):
         self._refresh_strip()
         for view in self._topic_views.values():
             view._render_table()
+            view._show_wheel_button()        # the fated strip's Start button follows a review starting or ending
 
     def refresh(self):
         previous_topic_id = self._current_topic_id()
@@ -988,7 +1000,10 @@ class _FateStrip(QFrame):
         self._name = problem["name"] if problem else ""
         self.setVisible(problem is not None)
         self._button.setEnabled(not running)       # already being worked on: nothing to start
-        self._button.setToolTip("Already running" if running else "")
+        self._button.setText("Running" if running else "Start it")
+        self._button.setStyleSheet(
+            "QPushButton:disabled { background: #E6E2DD; color: #8A817A; border: none; }" if running else "")
+        self._button.setToolTip("You are reviewing it now" if running else "")
         self._elide()
 
     def _elide(self):
@@ -1153,7 +1168,38 @@ class _TopicView(QWidget):
         # still active and still enforcing.
         if self._resume_linked_session():
             return
-        self._resume_independent_review()
+        if self._resume_independent_review():
+            return
+        self._resume_saved_first_attempt()
+
+    def _resume_saved_first_attempt(self):
+        """A first attempt that was running beside a session, or on its own, when the app stopped:
+        its banner and its Add Problem dialog died with the process. Brings both back, keeping the
+        time it had (not the time the app was closed). Returns True if it did."""
+        saved = review_store.saved_first_attempt()
+        if not saved or saved.get("topic_id") != self._topic_id:
+            return False
+        if self._review_banner.is_running():
+            return False
+        if self._review_tab:
+            self._review_tab.on_review_started()
+        dialog = _register_popup(_AddProblemDialog(
+            self._topic_id, on_added=self._after_add_problem,
+            on_start_first_attempt=self._start_first_attempt, start_hidden=True,
+        ))
+        done, cancelled = self._first_attempt_callbacks(dialog)
+        try:
+            started = datetime.fromisoformat(saved["started_at"])
+        except (KeyError, TypeError, ValueError):
+            started = None
+        self._review_banner.start(
+            {"name": "your new problem", "topicId": self._topic_id, "eventId": saved.get("event_id")},
+            token=None, end_session_on_finish=False,
+            first_attempt_callback=done, first_attempt_cancelled_callback=cancelled,
+            accumulated_seconds=int(saved.get("elapsed_seconds") or 0),
+        )
+        self._review_banner.restore_first_attempt_clock(started, bool(saved.get("is_paused")))
+        return True
 
     def _resume_independent_review(self):
         """Starts the banner for the review being timed with no task session
@@ -1778,6 +1824,7 @@ class _ReviewBanner(QWidget):
             self._elapsed_seconds_now(),
             self._currently_paused(),
             auto_paused=self._auto_paused,
+            event_id=(self._problem or {}).get("eventId"),
         )
 
     def _sync_first_attempt_with_pomodoro_break(self):
@@ -1908,6 +1955,16 @@ class _ReviewBanner(QWidget):
         self.show()
         self._changed()
 
+    def restore_first_attempt_clock(self, started_at, paused):
+        """After start() for a first attempt brought back from disk: its clock continues from the
+        accumulated seconds start() was given, and keeps its original start time and pause state."""
+        if started_at is not None:
+            self._first_attempt_started_at = started_at
+        self._is_paused = paused
+        self._start_time = None if paused else datetime.now()
+        self._pause_btn.setText(self._pause_button_text(self._currently_paused()))
+        self._publish_first_attempt()
+
     def is_finishing(self):
         """True while the how-did-it-go dialog is open for the review just finished."""
         return self._finishing
@@ -1946,6 +2003,8 @@ class _ReviewBanner(QWidget):
         running when that session ends, with nothing blocking. It starts its own session from its task's
         rules, keeping the time already on its clock. True if it did."""
         problem = self._problem or {}
+        if self._first_attempt_callback is not None and problem.get("id") is None:
+            return self._first_attempt_take_over()
         if (self._end_session_on_finish or self._finishing or not self._is_independent_review()
                 or problem.get("id") is None or self._currently_paused()):
             return False
@@ -1976,6 +2035,40 @@ class _ReviewBanner(QWidget):
         self._end_session_on_finish = True
         self._session_token = None
         review_store.abandon_review(token)
+        self._changed()
+        return True
+
+    def _first_attempt_take_over(self):
+        """A first attempt that rode beside a session (a pomodoro) keeps running once that session ends,
+        and nothing was blocking any more. It starts its own session from its topic's task, the same one
+        _start_first_attempt() would have, carrying the time already on its clock."""
+        if self._end_session_on_finish or self._finishing or self._currently_paused():
+            return False
+        if session_manager.get_status().get("isActive"):
+            return False
+        problem = self._problem or {}
+        topic = review_store.get_topic(problem.get("topicId"))
+        task = tasks_store.get_task(topic["linkedTaskId"]) if topic and topic.get("linkedTaskId") else None
+        if task is None:
+            return False
+        carried = self._elapsed_seconds_now()
+        session_manager.start_session(
+            duration_minutes=tasks_store.BURNOUT_MINUTES,
+            lock_mode=task["lockMode"],
+            process_blocklist=task.get("processBlocklist", []),
+            domain_whitelist=task.get("domainWhitelist", []),
+            source="review",
+            event_id=task["id"],
+            event_title=f"{task['name']} - first attempt",
+            review_problem_name=session_manager.FIRST_ATTEMPT_NAME,
+            review_subject_name=None,
+            hide_taskbar_badges=bool(task.get("hideTaskbarBadges")),
+            stop_taskbar_flashing=bool(task.get("stopTaskbarFlashing")),
+        )
+        self._problem = {**problem, "eventId": task["id"]}
+        self._carried_seconds = carried
+        self._end_session_on_finish = True
+        review_store.clear_first_attempt()      # the session now carries it, and restores it after a restart
         self._changed()
         return True
 
@@ -2375,6 +2468,26 @@ def make_live_review_independent():
         except RuntimeError:          # a banner whose window is already gone
             _live_banners.discard(banner)
     return False
+
+
+def switch_to_parked(park_id):
+    """Brings a waiting session back to the front. When a review owns the live session and the one
+    waiting is its own task's paused session (a review started while that pomodoro was paused), the
+    review is not set aside: it rides beside the session that comes back, still running."""
+    status = session_manager.get_status()
+    parked = next((p for p in status.get("parkedSessions") or [] if p.get("parkId") == park_id), None)
+    same_task = (parked is not None and status.get("isActive") and status.get("source") == "review"
+                 and parked.get("source") == "task" and parked.get("eventId") == status.get("eventId"))
+    if same_task and make_live_review_independent():
+        # Ending the review's own session brought back the most recently waiting one, still paused.
+        now = session_manager.get_status()
+        if now.get("isActive") and now.get("startTime") == parked["startTime"]:
+            if now.get("isPaused"):
+                session_manager.resume_session()
+        else:
+            session_manager.swap_with_parked(park_id)
+        return
+    session_manager.swap_with_parked(park_id)
 
 
 def _make_room_for(task):
@@ -2816,7 +2929,7 @@ class _NewCategoryDialog(QWidget):
         self._topic_id = topic_id
         self._on_done = on_done
         used = {s["color"].lower() for s in review_store.list_subjects(topic_id)}
-        self._color = next((c for c in COLOR_PALETTE if c.lower() not in used), COLOR_PALETTE[0])
+        self._color = next((c for c in COLOR_PALETTE if c.lower() not in used), None) or _unused_color(used)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 20)
@@ -2828,18 +2941,9 @@ class _NewCategoryDialog(QWidget):
         self._name.returnPressed.connect(self._save)
         layout.addWidget(self._name)
         layout.addWidget(field_label("Colour"))
-        swatches = QHBoxLayout()
-        self._swatches = {}
-        for hexval in COLOR_PALETTE:
-            swatch = QPushButton()
-            swatch.setFixedSize(26, 26)
-            swatch.setCursor(Qt.PointingHandCursor)
-            swatch.clicked.connect(lambda _c=False, h=hexval: self._pick(h))
-            self._swatches[hexval] = swatch
-            swatches.addWidget(swatch)
-        swatches.addStretch(1)
-        layout.addLayout(swatches)
-        self._pick(self._color)
+        self._color_choice = ColorChoice(COLOR_PALETTE, self._color, on_change=self._pick, size=26)
+        self._color = self._color_choice.color()
+        layout.addWidget(self._color_choice)
         self._status = role_label("", "error", wrap=True)
         layout.addWidget(self._status)
         layout.addStretch(1)
@@ -2857,9 +2961,6 @@ class _NewCategoryDialog(QWidget):
 
     def _pick(self, hexval):
         self._color = hexval
-        for h, swatch in self._swatches.items():
-            border = "3px solid #1B2230" if h == hexval else "1px solid #0002"
-            swatch.setStyleSheet(f"background:{h};border:{border};border-radius:13px;padding:0;")
 
     def _save(self):
         name = self._name.text().strip()
@@ -3356,18 +3457,9 @@ class _AddProblemDialog(QWidget):
         layout.addWidget(self._new_subject_name)
 
         layout.addWidget(field_label("Colour"))
-        swatch_row = QHBoxLayout()
-        self._new_subject_color = COLOR_PALETTE[0]
-        self._swatch_buttons = {}
-        for hexval in COLOR_PALETTE:
-            btn = QPushButton()
-            btn.setFixedSize(22, 22)
-            btn.clicked.connect(lambda checked=False, h=hexval: self._pick_subject_color(h))
-            self._swatch_buttons[hexval] = btn
-            swatch_row.addWidget(btn)
-        swatch_row.addStretch(1)
-        layout.addLayout(swatch_row)
-        self._pick_subject_color(self._new_subject_color)
+        self._subject_color_choice = ColorChoice(COLOR_PALETTE, COLOR_PALETTE[0], on_change=self._pick_subject_color, size=22, round=False)
+        self._new_subject_color = self._subject_color_choice.color()
+        layout.addWidget(self._subject_color_choice)
 
         save_row = QHBoxLayout()
         save_row.addStretch(1)
@@ -3380,9 +3472,6 @@ class _AddProblemDialog(QWidget):
 
     def _pick_subject_color(self, hexval):
         self._new_subject_color = hexval
-        for h, btn in self._swatch_buttons.items():
-            border = "2px solid #1F2328" if h == hexval else "1px solid #0002"
-            btn.setStyleSheet(f"background: {h}; border-radius: 4px; border: {border};")
 
     def _toggle_add_subject(self):
         self._add_subject_form.setVisible(not self._add_subject_form.isVisible())
