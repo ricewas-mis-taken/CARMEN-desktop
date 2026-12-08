@@ -103,20 +103,43 @@ def test_only_the_blocked_profile_is_blocked(mac_world, monkeypatch, isolate_sta
     assert enforcer_mac.is_blocked_window("Google Chrome", 51) is False
 
 
-def test_sweep_minimizes_only_the_blocked_profiles_windows(mac_world, monkeypatch, isolate_state, tmp_path):
+def _chrome_with(monkeypatch, tmp_path, titles, focused):
+    """Chrome at pid 50 with these windows, one focused. Profile "Lucas" is the blocked one."""
+    from mac_os import browser_profiles_mac as bp
     enforcer_mac, _ = _import_fresh(monkeypatch)
     _patch_processes(monkeypatch, {50: "Google Chrome"})
-    _fake_chrome(monkeypatch, tmp_path, {50: ["T - Google Chrome - Lucas", "T - Google Chrome - Rice"]})
+    _fake_chrome(monkeypatch, tmp_path, {50: titles})
+    monkeypatch.setattr(bp, "window_title_for", lambda pid, focused_only=True:
+                        titles[focused] if focused_only else [(f"w{i}", t) for i, t in enumerate(titles)])
     session_manager.start_session(25, "hard", [], [], blocked_browser_profiles=["Chrome.UserData.Profile2"])
-    mac_world.add_app(50)
-    minimized = []
-    monkeypatch.setattr(
-        enforcer_mac, "AXUIElementSetAttributeValue", lambda w, attr, v: minimized.append(w) or 0
-    )
-    monkeypatch.setattr(enforcer_mac, "AXUIElementCopyAttributeValue", lambda *a: (0, False))
+    hidden, raised, set_attrs = [], [], []
+    monkeypatch.setattr(enforcer_mac, "_hide_app", lambda pid, hide: hidden.append((pid, hide)))
+    monkeypatch.setattr(enforcer_mac, "AXUIElementPerformAction", lambda w, action: raised.append((w, action)) or 0)
+    monkeypatch.setattr(enforcer_mac, "AXUIElementSetAttributeValue", lambda w, attr, v: set_attrs.append(attr) or 0)
+    return enforcer_mac, hidden, raised, set_attrs
 
-    assert enforcer_mac._minimize_blocked_profile_windows(50, "Google Chrome") == 1
-    assert minimized == ["w0"]
+
+BLOCKED, ALLOWED = "T - Google Chrome - Lucas", "T - Google Chrome - Rice"
+
+
+def test_a_blocked_profile_in_front_hides_chrome_after_raising_the_allowed_one(mac_world, monkeypatch, isolate_state, tmp_path):
+    enforcer_mac, hidden, raised, set_attrs = _chrome_with(monkeypatch, tmp_path, [BLOCKED, ALLOWED], focused=0)
+    assert enforcer_mac._hide_for_blocked_profile(50, "Google Chrome") == 1
+    assert hidden == [(50, True)]
+    assert raised == [("w1", "AXRaise")]
+    assert "kAXMinimizedAttribute" not in set_attrs and "AXMinimized" not in set_attrs      # never the yellow button
+
+
+def test_an_allowed_profile_in_front_is_left_alone(mac_world, monkeypatch, isolate_state, tmp_path):
+    enforcer_mac, hidden, raised, _ = _chrome_with(monkeypatch, tmp_path, [BLOCKED, ALLOWED], focused=1)
+    assert enforcer_mac._hide_for_blocked_profile(50, "Google Chrome") == 0
+    assert hidden == [] and raised == []
+
+
+def test_chrome_with_only_blocked_windows_is_hidden(mac_world, monkeypatch, isolate_state, tmp_path):
+    enforcer_mac, hidden, raised, _ = _chrome_with(monkeypatch, tmp_path, [BLOCKED], focused=0)
+    assert enforcer_mac._hide_for_blocked_profile(50, "Google Chrome") == 1
+    assert hidden == [(50, True)] and raised == []
 
 
 def test_soft_lock_warning_covers_the_focused_windows_rect(mac_world, monkeypatch, isolate_state):

@@ -1342,3 +1342,11 @@ link) are optional; the extension does not read plans.
   Checked every 15 s, two bad readings in a row, three quick attempts and then one every 10 minutes, so an
   item switched off in System Settings is not replaced in a loop. "Above the screen" counts as fine because
   an auto-hidden menu bar slides up. Checked live once by forcing a "lost" reading.
+
+2026-12-07  Mac: blocked Chrome profiles are hidden (Cmd+H), and hard lock reacts in 0.3 s
+  - Asked for: no yellow-button minimizing (slow animation), faster. macOS can only hide a whole app, not one
+    window, so the 2026-10 choice (minimize just the blocked profile's windows) is reversed. If an allowed
+    profile also has a window, it is raised first so reopening Chrome lands there. A blocked window sitting
+    behind a focused allowed one is now left until it is switched to (side by side, it can be read).
+  - While a hard lock runs, the front app is checked every 0.3 s instead of 1.5 s. Screen time and the sweep
+    of every running app keep the 1.5 s pace, so the extra cost is one front-window check. Windows unchanged.

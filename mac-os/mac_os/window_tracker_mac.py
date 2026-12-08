@@ -23,6 +23,8 @@ from Quartz import (
 # shim), so they must stay in sync if the poll cadence/cooldowns ever change.
 POLL_INTERVAL_SECONDS = 1.5
 HARD_REDIRECT_COOLDOWN_SECONDS = POLL_INTERVAL_SECONDS * 3
+# How often the front app is checked while a hard lock is running, so a blocked app is hidden almost at once.
+FAST_POLL_SECONDS = 0.3
 VIOLATION_COOLDOWN_SECONDS = 5
 
 
