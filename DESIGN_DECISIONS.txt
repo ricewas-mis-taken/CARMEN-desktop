@@ -1334,3 +1334,11 @@ link) are optional; the extension does not read plans.
   follow the screen the mouse is on, not always the primary screen.
   Tested against a stand-in for the native window (tests/test_mac_windows.py) and checked once against real
   NSPanels created hidden. Windows is unchanged.
+
+2026-12-07  Carmen replaces its own menu-bar item when macOS drops it
+  Seen: Carmen running, but its status item parked at the bottom-left corner, off the menu bar. The cause is
+  not known; restarting the app fixed it. Fork: restart the process, flip the item's visibility, or give
+  pystray a new NSStatusItem. Chose the new item: it is what a restart does without losing the running app.
+  Checked every 15 s, two bad readings in a row, three quick attempts and then one every 10 minutes, so an
+  item switched off in System Settings is not replaced in a loop. "Above the screen" counts as fine because
+  an auto-hidden menu bar slides up. Checked live once by forcing a "lost" reading.

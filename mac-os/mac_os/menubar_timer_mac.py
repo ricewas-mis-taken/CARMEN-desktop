@@ -15,6 +15,9 @@ Everything runs on the Qt main thread (a QTimer), which is also the Cocoa main
 thread, so AppKit calls are safe. Any failure (pystray internals changed, no
 status item yet) just leaves the plain dot and its menu.
 """
+import logging
+import time
+
 import objc
 from AppKit import (
     NSApp,
@@ -343,8 +346,71 @@ class _Panel(QWidget):
             b.setVisible(any(t.lower().startswith(prefix.lower()) for t in titles))
 
 
+# macOS sometimes parks a status item off the menu bar (seen: bottom-left corner) while the app keeps running,
+# so the dot is simply gone. The item is checked now and then and replaced when that happens.
+CHECK_SECONDS = 15
+BAD_CHECKS_BEFORE_REPLACING = 2     # one odd reading (a screen change, waking up) is not enough
+QUICK_ATTEMPTS = 3                  # then only every RETRY_SECONDS: if it was switched off in System Settings,
+RETRY_SECONDS = 600                 # replacing it can't help and must not loop
+_BAR_SLACK = 40
+
+
+def in_menu_bar(window, screens):
+    """window and screens are (x, y, width, height) in Cocoa coordinates (y grows upwards). True when the
+    item's window sits along the top of some screen. Above the top counts too: an auto-hidden menu bar
+    slides up out of sight."""
+    x, y, w, h = window
+    mid_x, mid_y = x + w / 2, y + h / 2
+    return any(sx <= mid_x <= sx + sw and mid_y >= sy + sh - _BAR_SLACK for sx, sy, sw, sh in screens)
+
+
+class ItemWatch:
+    """Decides when to replace a lost status item. No AppKit here so it can be tested."""
+
+    def __init__(self):
+        self.bad = 0
+        self.attempts = 0
+        self.last_attempt = None
+
+    def should_replace(self, visible_in_bar, now):
+        if visible_in_bar:
+            self.bad = self.attempts = 0
+            self.last_attempt = None
+            return False
+        self.bad += 1
+        if self.bad < BAD_CHECKS_BEFORE_REPLACING:
+            return False
+        if self.attempts >= QUICK_ATTEMPTS and now - self.last_attempt < RETRY_SECONDS:
+            return False
+        self.attempts += 1
+        self.last_attempt = now
+        self.bad = 0
+        return True
+
+
+def _rect(frame):
+    return (frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)
+
+
+def replace_status_item(icon):
+    """Gives pystray's icon a brand new NSStatusItem (what restarting the app does) and removes the old one."""
+    from AppKit import NSStatusBar, NSVariableStatusItemLength
+    bar = NSStatusBar.systemStatusBar()
+    old = icon._status_item
+    new = bar.statusItemWithLength_(NSVariableStatusItemLength)
+    new.button().setTarget_(icon._delegate)
+    new.button().setAction_(icon._ACTION_SELECTOR)
+    icon._status_item = new
+    icon._icon_image = None              # pystray caches the image it already set
+    icon._assert_image()
+    icon.update_menu()
+    bar.removeStatusItem_(old)
+
+
 class MenubarTimer:
     def __init__(self, icon):
+        self._watch = ItemWatch()
+        self._next_check = time.monotonic() + CHECK_SECONDS
         self._icon = icon
         self._button = None
         self._hover = None
@@ -399,6 +465,10 @@ class MenubarTimer:
                 return
             if self._button is None:
                 self._attach(item)
+            elif time.monotonic() >= self._next_check:
+                self._next_check = time.monotonic() + CHECK_SECONDS
+                if self._check_item(item):
+                    return                    # a new item: the next tick attaches to it
             self._steal_menu(item)
             status = session_manager.get_status()
             title = title_for(status)
@@ -407,6 +477,20 @@ class MenubarTimer:
                 self._panel.refresh()
         except Exception:
             pass
+
+    def _check_item(self, item):
+        """Replaces the item if macOS has dropped it off the menu bar. True when it was replaced."""
+        window = item.button().window()
+        screens = [_rect(screen.frame()) for screen in NSScreen.screens()]
+        if window is None or not screens:
+            return False
+        if not self._watch.should_replace(in_menu_bar(_rect(window.frame()), screens), time.monotonic()):
+            return False
+        logging.getLogger(__name__).warning("menu-bar item was off the menu bar at %s; replacing it",
+                                            _rect(window.frame()))
+        replace_status_item(self._icon)
+        self._button = self._hover = self._menu = None
+        return True
 
     def _run_tray_item(self, prefix):
         """Calls the pystray menu item directly. The native NSMenu kept from pystray goes stale each
