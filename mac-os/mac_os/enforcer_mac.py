@@ -294,7 +294,7 @@ def _hide_for_blocked_profile(pid, process_name):
     animation is slow). Hiding takes the whole browser, because macOS cannot hide one window. So when another
     profile also has a window open, that one is brought to the front first: opening the browser again lands
     there instead of bouncing straight back out. With only an allowed profile in front, a blocked window behind
-    it is left until it is switched to. Returns 1 if the browser was newly hidden, else 0."""
+    it, only the blocked windows are minimized. Returns 1 if something was newly taken away, else 0."""
     profiles = browser_profiles_mac.read_profiles(process_name)
     blocked, allowed = [], []
     for window, title in browser_profiles_mac.window_title_for(pid, focused_only=False):
@@ -306,7 +306,9 @@ def _hide_for_blocked_profile(pid, process_name):
     if allowed:
         focused = browser_profiles_mac.window_title_for(pid)
         if focused not in [title for _, title in blocked]:
-            return 0
+            # An allowed profile is in front, so the browser must stay. A blocked window behind or beside it
+            # can only be taken away on its own, and the one way macOS offers for a single window is minimize.
+            return _minimize_windows([window for window, _ in blocked])
     try:
         app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
         if app is not None and app.isHidden():
@@ -322,6 +324,29 @@ def _hide_for_blocked_profile(pid, process_name):
             pass
     _hide_app(pid, True)
     return 1
+
+
+def _minimize_windows(windows):
+    """Minimizes these windows if they are not already. Returns 1 if any was newly minimized."""
+    count = 0
+    for window in windows:
+        try:
+            err, minimized = AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute, None)
+            if not err and minimized:
+                continue
+            AXUIElementSetAttributeValue(window, kAXMinimizedAttribute, True)
+            count = 1
+        except Exception:
+            continue
+    return count
+
+
+def needs_fast_poll(process_name):
+    """Switching Chrome profiles is not an app switch, so only then is quick polling worth its battery."""
+    if not process_name or not browser_profiles_mac.is_profile_browser(process_name):
+        return False
+    return bool(session_manager.get_status().get("blockedBrowserProfiles")
+                or session_manager._state.get("blockedBrowserProfiles"))
 
 
 def rehide_blocked(process_name, pid):

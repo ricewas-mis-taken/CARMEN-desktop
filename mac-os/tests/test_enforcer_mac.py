@@ -130,10 +130,13 @@ def test_a_blocked_profile_in_front_hides_chrome_after_raising_the_allowed_one(m
     assert "kAXMinimizedAttribute" not in set_attrs and "AXMinimized" not in set_attrs      # never the yellow button
 
 
-def test_an_allowed_profile_in_front_is_left_alone(mac_world, monkeypatch, isolate_state, tmp_path):
-    enforcer_mac, hidden, raised, _ = _chrome_with(monkeypatch, tmp_path, [BLOCKED, ALLOWED], focused=1)
-    assert enforcer_mac._hide_for_blocked_profile(50, "Google Chrome") == 0
-    assert hidden == [] and raised == []
+def test_a_blocked_window_behind_an_allowed_one_is_minimized_and_chrome_stays(mac_world, monkeypatch, isolate_state, tmp_path):
+    enforcer_mac, hidden, raised, set_attrs = _chrome_with(monkeypatch, tmp_path, [BLOCKED, ALLOWED], focused=1)
+    taken = []
+    monkeypatch.setattr(enforcer_mac, "AXUIElementCopyAttributeValue", lambda *a: (0, False))
+    monkeypatch.setattr(enforcer_mac, "AXUIElementSetAttributeValue", lambda w, attr, v: taken.append(w) or 0)
+    assert enforcer_mac._hide_for_blocked_profile(50, "Google Chrome") == 1
+    assert hidden == [] and raised == [] and taken == ["w0"]
 
 
 def test_chrome_with_only_blocked_windows_is_hidden(mac_world, monkeypatch, isolate_state, tmp_path):

@@ -450,7 +450,8 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
         try:
             current = session_manager.get_status()
             fast = bool(FAST_POLL_SECONDS and current["isActive"] and not current["isPaused"]
-                        and not current["isBreak"] and current.get("lockMode") == "hard")
+                        and not current["isBreak"] and current.get("lockMode") == "hard"
+                        and enforcer.needs_fast_poll(get_active_window()["process_name"]))
         except Exception:
             fast = False
         stop_event.wait(FAST_POLL_SECONDS if fast else POLL_INTERVAL_SECONDS)

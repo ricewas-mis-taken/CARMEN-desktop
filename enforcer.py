@@ -18,6 +18,7 @@ if sys.platform == "darwin":
     hard_lock_redirect = _mac.hard_lock_redirect
     sweep_minimize_blocked_windows = _mac.sweep_minimize_blocked_windows
     rehide_blocked = _mac.rehide_blocked
+    needs_fast_poll = _mac.needs_fast_poll
     show_blocked_notice = _mac.show_blocked_notice
     restore_window_for_process = _mac.restore_window_for_process
     restore_all_taskbar_previews = _mac.restore_all_taskbar_previews

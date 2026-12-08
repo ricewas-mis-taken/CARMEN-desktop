@@ -1350,3 +1350,12 @@ link) are optional; the extension does not read plans.
     behind a focused allowed one is now left until it is switched to (side by side, it can be read).
   - While a hard lock runs, the front app is checked every 0.3 s instead of 1.5 s. Screen time and the sweep
     of every running app keep the 1.5 s pace, so the extra cost is one front-window check. Windows unchanged.
+
+2026-12-07  Mac hard lock is event-driven; background blocked profiles are minimized; groups in the picker
+  - Polling faster costs battery, so macOS's app launched / activated / unhidden notifications now trigger
+    enforcement at once (mac_os/app_events_mac.py). The 0.3 s poll from earlier today now runs only while a
+    profile browser is in front with a profile blocked, since switching profiles is not an app switch.
+  - A blocked profile window behind or beside an allowed one is minimized: hiding takes the whole browser,
+    and minimize is the only way to take one window. Cmd+H is still used when the blocked window is in front.
+  - The picker has search, built-in groups and your own saved groups ("appGroups" in config, this computer only).
+  - Dock badges: not built. Writing another app's badge with lsappinfo did not change what the Dock shows.
