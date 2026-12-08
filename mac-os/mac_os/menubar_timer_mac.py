@@ -472,7 +472,9 @@ class MenubarTimer:
             self._steal_menu(item)
             status = session_manager.get_status()
             title = title_for(status)
-            self._button.setTitle_(f" {title}" if title else "")
+            text = f" {title}" if title else ""
+            if str(self._button.title()) != text:      # rewriting the same title still redraws the menu bar
+                self._button.setTitle_(text)
             if self._panel.isVisible():
                 self._panel.refresh()
         except Exception:
