@@ -1359,3 +1359,11 @@ link) are optional; the extension does not read plans.
     and minimize is the only way to take one window. Cmd+H is still used when the blocked window is in front.
   - The picker has search, built-in groups and your own saved groups ("appGroups" in config, this computer only).
   - Dock badges: not built. Writing another app's badge with lsappinfo did not change what the Dock shows.
+
+2026-12-07  The Mac menu-bar card does everything on hover and never activates Carmen
+  - It had two forms: hover (just Pause) and clicked (the actions). Now one form, shown on hover, with the
+    pause questions inline: reasons, long-break lengths, "checking what?", and "What was that pause?" before
+    resuming an unnamed pause. Inline rather than opening the popups, which would activate the app.
+  - Activating Carmen brings its main window forward, so the card is a non-activating panel: touching it
+    leaves the front app in front. "Open" is the only way into the main window; idle has no big button.
+  - End follows the app's rules: soft lock ends with two clicks, hard lock only through Nuclear End.

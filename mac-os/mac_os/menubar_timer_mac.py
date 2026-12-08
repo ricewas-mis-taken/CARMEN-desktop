@@ -43,11 +43,15 @@ from PySide6.QtWidgets import (
 )
 
 import qt_ui.mini_timer as mini_timer
+from mac_os.panel_pause import PauseSection
 import session_manager
 from qt_ui.ui_kit import FAINT, INK, MUTED, NUM_CSS, ElidedLabel
 
 REFRESH_MS = 500
 HIDE_GRACE_MS = 350
+_END, _END_CONFIRM, _NUCLEAR = "End session", "Click again to end", "Nuclear end…"
+PINNED_GRACE_MS = 8000          # a clicked-open card waits longer before closing itself
+_NONACTIVATING_PANEL = 1 << 7   # NSWindowStyleMaskNonactivatingPanel
 NSImageLeft = 2
 NSEventMaskLeftMouseUp = 1 << 2
 NSEventMaskRightMouseUp = 1 << 4
@@ -184,6 +188,22 @@ class _Hover(NSObject):
         self._owner.on_click()
 
 
+class _NoTray:
+    """The nuclear dialog was written for the tray icon; from the card there is nothing to notify or rebuild."""
+
+    def notify(self, *args, **kwargs):
+        pass
+
+    def update_menu(self):
+        pass
+
+
+def open_nuclear_end():
+    import tray                                    # imported late: tray imports the windows that import us
+    from qt_ui import nuclear_dialog
+    nuclear_dialog.open_nuclear_reason_dialog(_NoTray(), tray.format_end_summary)
+
+
 class _Panel(QWidget):
     WIDTH = 296
 
@@ -239,7 +259,18 @@ class _Panel(QWidget):
         self._primary.clicked.connect(self._primary_clicked)
         box.addWidget(self._primary)
 
-        # Pinned-only: the tray's actions.
+        self.pause = PauseSection()
+        self.pause.changed.connect(self._after_pause_change)
+        self.pause.wants_typing.connect(self.activateWindow)
+        box.addWidget(self.pause)
+
+        self.end_button = QPushButton(_END)
+        self.end_button.setCursor(Qt.PointingHandCursor)
+        self.end_button.setStyleSheet(_LINK)
+        self.end_button.clicked.connect(self._end_clicked)
+        box.addWidget(self.end_button, 0, Qt.AlignHCenter)
+
+        # The tray's actions, shown on hover too.
         self._footer = QWidget()
         foot = QVBoxLayout(self._footer)
         foot.setContentsMargins(0, 4, 0, 0)
@@ -276,13 +307,43 @@ class _Panel(QWidget):
         links.addWidget(quit_button)
         foot.addLayout(links)
         box.addWidget(self._footer)
-        self._footer.hide()
 
         self.setFixedWidth(self.WIDTH + 28)
 
     def _apply_flags(self, pinned):
-        base = Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
-        self.setWindowFlags(base | (Qt.Popup if pinned else (Qt.Tool | Qt.WindowStaysOnTopHint)))
+        # One kind of window whether hovered or clicked. It must never activate Carmen: activating the app
+        # pulls the whole main window forward, so touching this card "opened Carmen".
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+
+    def keep_app_in_background(self):
+        """After showing: mark the native panel non-activating, so clicks in it leave the front app in front."""
+        try:
+            import objc
+            from ctypes import c_void_p
+            window = objc.objc_object(c_void_p=c_void_p(int(self.winId()))).window()
+            window.setStyleMask_(window.styleMask() | _NONACTIVATING_PANEL)
+            window.setHidesOnDeactivate_(False)
+        except Exception:
+            logging.getLogger(__name__).debug("could not make the card non-activating", exc_info=True)
+
+    def _end_clicked(self):
+        """A hard lock only ends through Nuclear End, which asks for a reason. A soft lock takes two clicks,
+        like the mini timer's End: one slip must not throw a session away."""
+        if session_manager.get_status().get("lockMode") == "hard":
+            self.hide()
+            open_nuclear_end()
+            return
+        if self.end_button.text() == _END:
+            self.end_button.setText(_END_CONFIRM)
+            return
+        self.end_button.setText(_END)
+        session_manager.end_session(end_type="manual")
+        self._after_pause_change()
+
+    def _after_pause_change(self):
+        self.refresh()
+        self.adjustSize()
 
     def _act(self, prefix):
         self.hide()
@@ -294,10 +355,10 @@ class _Panel(QWidget):
             self._act("Open")
             return
         if status["isPaused"]:
-            session_manager.resume_session()
+            session_manager.resume_session()          # an unnamed pause is then asked about, as everywhere
         else:
-            session_manager.pause_session()
-        self.refresh()
+            session_manager.pause_session("later")    # asked what it was before or when you resume
+        self._after_pause_change()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
@@ -310,7 +371,8 @@ class _Panel(QWidget):
         self.hide()
         self._pinned = pinned
         self._apply_flags(pinned)
-        self._footer.setVisible(pinned)
+        self.pause.reset()
+        self.end_button.setText(_END)
         self.refresh()
         self.adjustSize()
 
@@ -333,10 +395,15 @@ class _Panel(QWidget):
             text, color = pill
             self._pill.set_state(text, color)
             self._pill.show()
-        if not status.get("isActive"):
-            self._primary.setText("Start a session")
-            self._primary.setEnabled(True)
-        else:
+        # Idle: no big button. "Open" below is the one way into the main window.
+        self._primary.setVisible(bool(status.get("isActive")))
+        self.pause.refresh(status)
+        self.end_button.setVisible(bool(status.get("isActive")))
+        if status.get("lockMode") == "hard":
+            self.end_button.setText(_NUCLEAR)
+        elif self.end_button.text() == _NUCLEAR:
+            self.end_button.setText(_END)
+        if status.get("isActive"):
             self._primary.setText("Resume" if status.get("isPaused") else "Pause")
             self._primary.setEnabled(can_pause)
 
@@ -536,8 +603,10 @@ class MenubarTimer:
             self._panel.present(pinned=True)
             self._place()
             self._panel.show()
+            self._panel.keep_app_in_background()
             self._panel.raise_()
-            self._panel.activateWindow()
+            self._elapsed_outside = 0
+            self._leave_timer.start(100)
         except Exception:
             pass
 
@@ -548,6 +617,7 @@ class MenubarTimer:
             self._panel.present(pinned=False)
             self._place()
             self._panel.show()
+            self._panel.keep_app_in_background()
             self._elapsed_outside = 0
             self._leave_timer.start(100)
         except Exception:
@@ -572,9 +642,6 @@ class MenubarTimer:
         self._panel.move(x, top + height - 6)
 
     def _check_leave(self):
-        if self._panel.pinned:
-            self._leave_timer.stop()
-            return
         pos = QCursor.pos()
         left, top, width, height = self._button_rect()
         in_button = left <= pos.x() <= left + width and top <= pos.y() <= top + height + 2
@@ -583,7 +650,9 @@ class MenubarTimer:
             self._elapsed_outside = 0
             return
         self._elapsed_outside += 100
-        if self._elapsed_outside >= HIDE_GRACE_MS:
+        if self._elapsed_outside >= (PINNED_GRACE_MS if self._panel.pinned else HIDE_GRACE_MS):
+            if self._panel.pause.note.hasFocus() and self._panel.pause.note.text():
+                return                    # half-typed: don't take it away
             self._panel.hide()
             self._leave_timer.stop()
 
