@@ -26,6 +26,7 @@ from ApplicationServices import (
     AXIsProcessTrustedWithOptions,
     AXUIElementCopyAttributeValue,
     AXUIElementCreateApplication,
+    AXUIElementPerformAction,
     AXUIElementSetAttributeValue,
     AXValueGetValue,
     kAXFocusedWindowAttribute,
@@ -288,24 +289,74 @@ def is_blocked_window(process_name, window_id):
     return False
 
 
-def _minimize_blocked_profile_windows(pid, process_name):
-    """Minimizes only the windows of pid whose profile is blocked, leaving the
-    browser's other profiles alone. Returns how many were newly minimized."""
-    count = 0
+def _hide_for_blocked_profile(pid, process_name):
+    """Cmd+H for a browser that is showing a blocked profile (never the yellow minimize button, whose
+    animation is slow). Hiding takes the whole browser, because macOS cannot hide one window. So when another
+    profile also has a window open, that one is brought to the front first: opening the browser again lands
+    there instead of bouncing straight back out. With only an allowed profile in front, a blocked window behind
+    it, only the blocked windows are minimized. Returns 1 if something was newly taken away, else 0."""
     profiles = browser_profiles_mac.read_profiles(process_name)
+    blocked, allowed = [], []
     for window, title in browser_profiles_mac.window_title_for(pid, focused_only=False):
         aumi = browser_profiles_mac.aumi_for_title(process_name, title, profiles)
-        if not aumi or not session_manager.is_blocked_browser_profile(aumi):
-            continue
+        is_blocked = bool(aumi) and session_manager.is_blocked_browser_profile(aumi)
+        (blocked if is_blocked else allowed).append((window, title))
+    if not blocked:
+        return 0
+    if allowed:
+        focused = browser_profiles_mac.window_title_for(pid)
+        if focused not in [title for _, title in blocked]:
+            # An allowed profile is in front, so the browser must stay. A blocked window behind or beside it
+            # can only be taken away on its own, and the one way macOS offers for a single window is minimize.
+            return _minimize_windows([window for window, _ in blocked])
+    try:
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+        if app is not None and app.isHidden():
+            return 0
+    except Exception:
+        pass
+    if allowed:
+        try:
+            window = allowed[0][0]
+            AXUIElementSetAttributeValue(window, "AXMain", True)
+            AXUIElementPerformAction(window, "AXRaise")
+        except Exception:
+            pass
+    _hide_app(pid, True)
+    return 1
+
+
+def _minimize_windows(windows):
+    """Minimizes these windows if they are not already. Returns 1 if any was newly minimized."""
+    count = 0
+    for window in windows:
         try:
             err, minimized = AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute, None)
             if not err and minimized:
                 continue
             AXUIElementSetAttributeValue(window, kAXMinimizedAttribute, True)
-            count += 1
+            count = 1
         except Exception:
             continue
     return count
+
+
+def needs_fast_poll(process_name):
+    """Switching Chrome profiles is not an app switch, so only then is quick polling worth its battery."""
+    if not process_name or not browser_profiles_mac.is_profile_browser(process_name):
+        return False
+    return bool(session_manager.get_status().get("blockedBrowserProfiles")
+                or session_manager._state.get("blockedBrowserProfiles"))
+
+
+def rehide_blocked(process_name, pid):
+    """Hides a blocked app that was brought straight back, between full redirects: no popup, no refocus."""
+    if not process_name or session_manager.is_exempt(process_name, pid):
+        return
+    if _process_is_blocked(pid, process_name):
+        _hide_app(pid, True)
+    elif browser_profiles_mac.is_profile_browser(process_name) and is_blocked_window(process_name, pid):
+        _hide_for_blocked_profile(pid, process_name)
 
 
 def _find_pid_by_process_name(process_name):
@@ -416,9 +467,7 @@ def hard_lock_redirect(offending_process_name=None):
         if _process_is_blocked(frontmost_pid, frontmost_process):
             _hide_app(frontmost_pid, True)
         else:
-            # Blocked only because of its Chrome/Edge profile: take down just
-            # that profile's windows, not the browser (and every other profile).
-            _minimize_blocked_profile_windows(frontmost_pid, frontmost_process)
+            _hide_for_blocked_profile(frontmost_pid, frontmost_process)
 
     last_acceptable = session_manager.get_last_acceptable_process()
     target_pid = _find_pid_by_process_name(last_acceptable) if last_acceptable else None
@@ -477,7 +526,7 @@ def sweep_minimize_blocked_windows():
             not _process_is_blocked(pid, process_name)
             and browser_profiles_mac.is_profile_browser(process_name)
         ):
-            if _minimize_blocked_profile_windows(pid, process_name):
+            if _hide_for_blocked_profile(pid, process_name):
                 minimized.append((process_name, pid))
             continue
         if not is_blocked_window(process_name, pid):

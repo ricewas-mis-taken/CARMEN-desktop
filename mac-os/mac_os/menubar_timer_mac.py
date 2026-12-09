@@ -15,6 +15,9 @@ Everything runs on the Qt main thread (a QTimer), which is also the Cocoa main
 thread, so AppKit calls are safe. Any failure (pystray internals changed, no
 status item yet) just leaves the plain dot and its menu.
 """
+import logging
+import time
+
 import objc
 from AppKit import (
     NSApp,
@@ -40,11 +43,15 @@ from PySide6.QtWidgets import (
 )
 
 import qt_ui.mini_timer as mini_timer
+from mac_os.panel_pause import PauseSection
 import session_manager
 from qt_ui.ui_kit import FAINT, INK, MUTED, NUM_CSS, ElidedLabel
 
 REFRESH_MS = 500
 HIDE_GRACE_MS = 350
+_END, _END_CONFIRM, _NUCLEAR = "End session", "Click again to end", "Nuclear end…"
+PINNED_GRACE_MS = 8000          # a clicked-open card waits longer before closing itself
+_NONACTIVATING_PANEL = 1 << 7   # NSWindowStyleMaskNonactivatingPanel
 NSImageLeft = 2
 NSEventMaskLeftMouseUp = 1 << 2
 NSEventMaskRightMouseUp = 1 << 4
@@ -181,6 +188,22 @@ class _Hover(NSObject):
         self._owner.on_click()
 
 
+class _NoTray:
+    """The nuclear dialog was written for the tray icon; from the card there is nothing to notify or rebuild."""
+
+    def notify(self, *args, **kwargs):
+        pass
+
+    def update_menu(self):
+        pass
+
+
+def open_nuclear_end():
+    import tray                                    # imported late: tray imports the windows that import us
+    from qt_ui import nuclear_dialog
+    nuclear_dialog.open_nuclear_reason_dialog(_NoTray(), tray.format_end_summary)
+
+
 class _Panel(QWidget):
     WIDTH = 296
 
@@ -236,7 +259,18 @@ class _Panel(QWidget):
         self._primary.clicked.connect(self._primary_clicked)
         box.addWidget(self._primary)
 
-        # Pinned-only: the tray's actions.
+        self.pause = PauseSection()
+        self.pause.changed.connect(self._after_pause_change)
+        self.pause.wants_typing.connect(self.activateWindow)
+        box.addWidget(self.pause)
+
+        self.end_button = QPushButton(_END)
+        self.end_button.setCursor(Qt.PointingHandCursor)
+        self.end_button.setStyleSheet(_LINK)
+        self.end_button.clicked.connect(self._end_clicked)
+        box.addWidget(self.end_button, 0, Qt.AlignHCenter)
+
+        # The tray's actions, shown on hover too.
         self._footer = QWidget()
         foot = QVBoxLayout(self._footer)
         foot.setContentsMargins(0, 4, 0, 0)
@@ -273,13 +307,43 @@ class _Panel(QWidget):
         links.addWidget(quit_button)
         foot.addLayout(links)
         box.addWidget(self._footer)
-        self._footer.hide()
 
         self.setFixedWidth(self.WIDTH + 28)
 
     def _apply_flags(self, pinned):
-        base = Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint
-        self.setWindowFlags(base | (Qt.Popup if pinned else (Qt.Tool | Qt.WindowStaysOnTopHint)))
+        # One kind of window whether hovered or clicked. It must never activate Carmen: activating the app
+        # pulls the whole main window forward, so touching this card "opened Carmen".
+        self.setWindowFlags(Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint)
+        self.setAttribute(Qt.WA_ShowWithoutActivating, True)
+
+    def keep_app_in_background(self):
+        """After showing: mark the native panel non-activating, so clicks in it leave the front app in front."""
+        try:
+            import objc
+            from ctypes import c_void_p
+            window = objc.objc_object(c_void_p=c_void_p(int(self.winId()))).window()
+            window.setStyleMask_(window.styleMask() | _NONACTIVATING_PANEL)
+            window.setHidesOnDeactivate_(False)
+        except Exception:
+            logging.getLogger(__name__).debug("could not make the card non-activating", exc_info=True)
+
+    def _end_clicked(self):
+        """A hard lock only ends through Nuclear End, which asks for a reason. A soft lock takes two clicks,
+        like the mini timer's End: one slip must not throw a session away."""
+        if session_manager.get_status().get("lockMode") == "hard":
+            self.hide()
+            open_nuclear_end()
+            return
+        if self.end_button.text() == _END:
+            self.end_button.setText(_END_CONFIRM)
+            return
+        self.end_button.setText(_END)
+        session_manager.end_session(end_type="manual")
+        self._after_pause_change()
+
+    def _after_pause_change(self):
+        self.refresh()
+        self.adjustSize()
 
     def _act(self, prefix):
         self.hide()
@@ -291,10 +355,10 @@ class _Panel(QWidget):
             self._act("Open")
             return
         if status["isPaused"]:
-            session_manager.resume_session()
+            session_manager.resume_session()          # an unnamed pause is then asked about, as everywhere
         else:
-            session_manager.pause_session()
-        self.refresh()
+            session_manager.pause_session("later")    # asked what it was before or when you resume
+        self._after_pause_change()
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Escape:
@@ -307,7 +371,8 @@ class _Panel(QWidget):
         self.hide()
         self._pinned = pinned
         self._apply_flags(pinned)
-        self._footer.setVisible(pinned)
+        self.pause.reset()
+        self.end_button.setText(_END)
         self.refresh()
         self.adjustSize()
 
@@ -330,10 +395,15 @@ class _Panel(QWidget):
             text, color = pill
             self._pill.set_state(text, color)
             self._pill.show()
-        if not status.get("isActive"):
-            self._primary.setText("Start a session")
-            self._primary.setEnabled(True)
-        else:
+        # Idle: no big button. "Open" below is the one way into the main window.
+        self._primary.setVisible(bool(status.get("isActive")))
+        self.pause.refresh(status)
+        self.end_button.setVisible(bool(status.get("isActive")))
+        if status.get("lockMode") == "hard":
+            self.end_button.setText(_NUCLEAR)
+        elif self.end_button.text() == _NUCLEAR:
+            self.end_button.setText(_END)
+        if status.get("isActive"):
             self._primary.setText("Resume" if status.get("isPaused") else "Pause")
             self._primary.setEnabled(can_pause)
 
@@ -343,8 +413,71 @@ class _Panel(QWidget):
             b.setVisible(any(t.lower().startswith(prefix.lower()) for t in titles))
 
 
+# macOS sometimes parks a status item off the menu bar (seen: bottom-left corner) while the app keeps running,
+# so the dot is simply gone. The item is checked now and then and replaced when that happens.
+CHECK_SECONDS = 15
+BAD_CHECKS_BEFORE_REPLACING = 2     # one odd reading (a screen change, waking up) is not enough
+QUICK_ATTEMPTS = 3                  # then only every RETRY_SECONDS: if it was switched off in System Settings,
+RETRY_SECONDS = 600                 # replacing it can't help and must not loop
+_BAR_SLACK = 40
+
+
+def in_menu_bar(window, screens):
+    """window and screens are (x, y, width, height) in Cocoa coordinates (y grows upwards). True when the
+    item's window sits along the top of some screen. Above the top counts too: an auto-hidden menu bar
+    slides up out of sight."""
+    x, y, w, h = window
+    mid_x, mid_y = x + w / 2, y + h / 2
+    return any(sx <= mid_x <= sx + sw and mid_y >= sy + sh - _BAR_SLACK for sx, sy, sw, sh in screens)
+
+
+class ItemWatch:
+    """Decides when to replace a lost status item. No AppKit here so it can be tested."""
+
+    def __init__(self):
+        self.bad = 0
+        self.attempts = 0
+        self.last_attempt = None
+
+    def should_replace(self, visible_in_bar, now):
+        if visible_in_bar:
+            self.bad = self.attempts = 0
+            self.last_attempt = None
+            return False
+        self.bad += 1
+        if self.bad < BAD_CHECKS_BEFORE_REPLACING:
+            return False
+        if self.attempts >= QUICK_ATTEMPTS and now - self.last_attempt < RETRY_SECONDS:
+            return False
+        self.attempts += 1
+        self.last_attempt = now
+        self.bad = 0
+        return True
+
+
+def _rect(frame):
+    return (frame.origin.x, frame.origin.y, frame.size.width, frame.size.height)
+
+
+def replace_status_item(icon):
+    """Gives pystray's icon a brand new NSStatusItem (what restarting the app does) and removes the old one."""
+    from AppKit import NSStatusBar, NSVariableStatusItemLength
+    bar = NSStatusBar.systemStatusBar()
+    old = icon._status_item
+    new = bar.statusItemWithLength_(NSVariableStatusItemLength)
+    new.button().setTarget_(icon._delegate)
+    new.button().setAction_(icon._ACTION_SELECTOR)
+    icon._status_item = new
+    icon._icon_image = None              # pystray caches the image it already set
+    icon._assert_image()
+    icon.update_menu()
+    bar.removeStatusItem_(old)
+
+
 class MenubarTimer:
     def __init__(self, icon):
+        self._watch = ItemWatch()
+        self._next_check = time.monotonic() + CHECK_SECONDS
         self._icon = icon
         self._button = None
         self._hover = None
@@ -399,14 +532,34 @@ class MenubarTimer:
                 return
             if self._button is None:
                 self._attach(item)
+            elif time.monotonic() >= self._next_check:
+                self._next_check = time.monotonic() + CHECK_SECONDS
+                if self._check_item(item):
+                    return                    # a new item: the next tick attaches to it
             self._steal_menu(item)
             status = session_manager.get_status()
             title = title_for(status)
-            self._button.setTitle_(f" {title}" if title else "")
+            text = f" {title}" if title else ""
+            if str(self._button.title()) != text:      # rewriting the same title still redraws the menu bar
+                self._button.setTitle_(text)
             if self._panel.isVisible():
                 self._panel.refresh()
         except Exception:
             pass
+
+    def _check_item(self, item):
+        """Replaces the item if macOS has dropped it off the menu bar. True when it was replaced."""
+        window = item.button().window()
+        screens = [_rect(screen.frame()) for screen in NSScreen.screens()]
+        if window is None or not screens:
+            return False
+        if not self._watch.should_replace(in_menu_bar(_rect(window.frame()), screens), time.monotonic()):
+            return False
+        logging.getLogger(__name__).warning("menu-bar item was off the menu bar at %s; replacing it",
+                                            _rect(window.frame()))
+        replace_status_item(self._icon)
+        self._button = self._hover = self._menu = None
+        return True
 
     def _run_tray_item(self, prefix):
         """Calls the pystray menu item directly. The native NSMenu kept from pystray goes stale each
@@ -450,8 +603,10 @@ class MenubarTimer:
             self._panel.present(pinned=True)
             self._place()
             self._panel.show()
+            self._panel.keep_app_in_background()
             self._panel.raise_()
-            self._panel.activateWindow()
+            self._elapsed_outside = 0
+            self._leave_timer.start(100)
         except Exception:
             pass
 
@@ -462,6 +617,7 @@ class MenubarTimer:
             self._panel.present(pinned=False)
             self._place()
             self._panel.show()
+            self._panel.keep_app_in_background()
             self._elapsed_outside = 0
             self._leave_timer.start(100)
         except Exception:
@@ -486,9 +642,6 @@ class MenubarTimer:
         self._panel.move(x, top + height - 6)
 
     def _check_leave(self):
-        if self._panel.pinned:
-            self._leave_timer.stop()
-            return
         pos = QCursor.pos()
         left, top, width, height = self._button_rect()
         in_button = left <= pos.x() <= left + width and top <= pos.y() <= top + height + 2
@@ -497,7 +650,9 @@ class MenubarTimer:
             self._elapsed_outside = 0
             return
         self._elapsed_outside += 100
-        if self._elapsed_outside >= HIDE_GRACE_MS:
+        if self._elapsed_outside >= (PINNED_GRACE_MS if self._panel.pinned else HIDE_GRACE_MS):
+            if self._panel.pause.note.hasFocus() and self._panel.pause.note.text():
+                return                    # half-typed: don't take it away
             self._panel.hide()
             self._leave_timer.stop()
 

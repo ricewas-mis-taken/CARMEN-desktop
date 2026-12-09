@@ -161,7 +161,8 @@ def test_timer_dialog_passes_saved_browser_profile_blocklist(qtbot, isolate_stat
     assert session_manager.get_status()["blockedBrowserProfiles"] == ["Chrome.UserData.Profile4"]
 
 
-def test_manual_entry_requires_exe_suffix(qtbot, isolate_state):
+def test_manual_entry_requires_exe_suffix(qtbot, isolate_state, monkeypatch):
+    monkeypatch.setattr("sys.platform", "win32")          # the .exe rule is Windows only
     win = picker_dialogs._BlocklistPicker()
     qtbot.addWidget(win)
 
