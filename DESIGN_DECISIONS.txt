@@ -1346,3 +1346,12 @@ dates themselves are a shared setting and past ones are kept, because the
 streak, goals and score are rebuilt from history. Breaks start today (no
 scheduling ahead), which avoids having to apply a shift later. Extension: no
 change, it shows neither streak nor review backlog.
+
+2026-12-19 — Booking a break ahead: the booking computer moves the reviews
+Replaces "breaks start today" above. A booked break moves its reviews on its
+first day, not when booked (what is due before it must stay put). Only the
+computer that booked it does this (at startup, hourly, or on opening Home;
+late if it was closed), remembered both in the shared record and locally, so
+a sync race cannot move reviews twice. Trade-off: if that computer is never
+opened during the break, the reviews do not move. Planning nudges are silent
+when tomorrow is a day off; calendar reminders you set yourself still fire.
