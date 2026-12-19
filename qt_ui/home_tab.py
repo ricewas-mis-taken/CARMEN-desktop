@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 import board_store
+import breaks
 import calendar_recurrence
 import calendar_store
 import quicknote_store
@@ -96,12 +97,12 @@ def greeting(now):
     return "Good evening"
 
 
-def streak_days(minutes):
+def streak_days(minutes, on_break=lambda _day: False):
     """Days in a row with some focus, counted back from today (or from yesterday while today is
     still empty, so the streak does not read 0 every morning). `minutes` is [(date, minutes)]
     oldest first."""
-    days = [m for _d, m in minutes]
-    if days and days[-1] < 1:
+    days = [m for d, m in minutes if m >= 1 or not on_break(d)]       # empty break days don't count either way
+    if days and minutes[-1][1] < 1 and not on_break(minutes[-1][0]):
         days = days[:-1]
     run = 0
     for m in reversed(days):
@@ -243,7 +244,7 @@ def summary(tasks, sessions, due_reviews, today, live_minutes=0.0, status=None):
         "suggested_logged": sum(x["logged"] for x in suggested),
         "due_reviews": due_reviews,
         "week": week,
-        "streak": streak_days(_with_live(minutes_by_day(sessions, 60, today=today), live_minutes)),
+        "streak": streak_days(_with_live(minutes_by_day(sessions, 400, today=today), live_minutes), breaks.on_break),
         "grid": grid_cells(sessions, today, live_minutes=live_minutes),
     }
 
@@ -1226,6 +1227,7 @@ class HomeTab(QWidget):
         col.addWidget(_text(f"{goal - streak} more to reach {goal}" if streak else "No streak yet", 14, FAINT))
         row.addLayout(col, 1)
         outer.addLayout(row)
+        outer.addLayout(self._break_row())
         outer.addWidget(_heading("Jot something down"))
         edit = WrapEdit(boxed=False, max_rows=3)
         edit.setPlaceholderText(_NOTE_HINT)
@@ -1236,6 +1238,30 @@ class HomeTab(QWidget):
         edit.returnPressed.connect(lambda: self._capture_note(edit))
         outer.addWidget(edit)
         return card
+
+    def _break_row(self):
+        row = QHBoxLayout()
+        running = breaks.active()
+        if running:
+            back = running[1] + timedelta(days=1)
+            row.addWidget(_text(f"On break. Back {back:%a, %b} {back.day}.", 15, INK, 700), 1)
+            act = button("End break", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._end_break)
+        else:
+            row.addStretch(1)
+            act = button("Take a break", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._take_break)
+        row.addWidget(act)
+        return row
+
+    def _take_break(self):
+        from qt_ui import break_dialog
+        if break_dialog.BreakDialog(self.window()).exec():
+            self.refresh()
+
+    def _end_break(self):
+        breaks.end_now()
+        self.refresh()
 
     def _capture_note(self, edit):
         text = edit.text().strip()
