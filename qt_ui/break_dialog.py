@@ -1,7 +1,7 @@
-"""Pick the last day of a break on a calendar. The break starts today."""
+"""Pick the first and last day of a break on a calendar."""
 from datetime import date, timedelta
 
-from PySide6.QtCore import QDate, QRectF, Qt
+from PySide6.QtCore import QDate, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QTextCharFormat
 from PySide6.QtWidgets import QCalendarWidget, QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
@@ -12,7 +12,10 @@ _DEFAULT_DAYS = 7
 
 
 class _RangeCalendar(QCalendarWidget):
-    """A month grid that paints today through the chosen day as one soft band."""
+    changed = Signal()
+
+    """A month grid that paints the chosen span as one soft band. The first click sets the first day, the
+    second the last."""
 
     def __init__(self, accent, ink):
         super().__init__()
@@ -28,7 +31,10 @@ class _RangeCalendar(QCalendarWidget):
         for weekday in Qt.DayOfWeek:
             self.setWeekdayTextFormat(weekday, header)
         self.setMinimumDate(self._today)
-        self.setMaximumDate(self._today.addDays(breaks.MAX_DAYS - 1))
+        self.setMaximumDate(self._today.addDays(breaks.MAX_AHEAD_DAYS))
+        self.first, self.last = self._today, self._today
+        self._picking_last = False
+        self.clicked.connect(self._click)
         self.setMinimumSize(420, 320)
         self.selectionChanged.connect(self.updateCells)
         self.setStyleSheet(
@@ -38,18 +44,32 @@ class _RangeCalendar(QCalendarWidget):
             "font-weight:700;padding:6px 12px;}}"
             "QCalendarWidget QAbstractItemView{selection-background-color:transparent;outline:0;border:none;}")
 
+    def set_span(self, first, last):
+        self.first, self.last = first, last
+        self._picking_last = False
+        self.setSelectedDate(last)
+        self.updateCells()
+        self.changed.emit()
+
+    def _click(self, day):
+        if self._picking_last and day >= self.first:
+            self.set_span(self.first, min(day, self.first.addDays(breaks.MAX_DAYS - 1)))
+            return
+        self.set_span(day, day)
+        self._picking_last = True
+
     def paintCell(self, painter, rect, day):
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillRect(rect, QColor("#FFFFFF"))
-        last = self.selectedDate()
-        inside = self._today <= day <= last
-        ends = day in (self._today, last)
+        first, last = self.first, self.last
+        inside = first <= day <= last
+        ends = day in (first, last)
         cell = QRectF(rect).adjusted(0, 4, 0, -4)
         if inside:
             band = QColor(self._accent)
             band.setAlpha(45)
-            left = cell.center().x() if day == self._today else cell.left()
+            left = cell.center().x() if day == first else cell.left()
             right = cell.center().x() if day == last else cell.right()
             painter.fillRect(QRectF(left, cell.top(), max(0.0, right - left), cell.height()), band)
         if inside and ends:
@@ -81,7 +101,7 @@ class BreakDialog(QDialog):
         title = QLabel("Take a break")
         title.setStyleSheet(f"font-size:24px;font-weight:700;color:{ink};")
         layout.addWidget(title)
-        hint = QLabel("Pick your last day off. Your streak, goals and reviews wait for you.")
+        hint = QLabel("Click your first day off, then your last. Your streak, goals and reviews wait for you.")
         hint.setWordWrap(True)
         hint.setStyleSheet("font-size:15px;color:#5A6070;")
         layout.addWidget(hint)
@@ -118,23 +138,29 @@ class BreakDialog(QDialog):
         row.addWidget(go)
         layout.addLayout(row)
 
-        self.calendar.selectionChanged.connect(self._describe)
+        self.calendar.changed.connect(self._describe)
         self.pick(_DEFAULT_DAYS)
 
     def pick(self, days):
-        self.calendar.setSelectedDate(QDate.currentDate().addDays(days - 1))
-        self._describe()
+        """A preset length, from the first day already chosen."""
+        first = self.calendar.first
+        self.calendar.set_span(first, first.addDays(days - 1))
+
+    def first_day(self):
+        return self.calendar.first.toPython()
 
     def last_day(self):
-        return self.calendar.selectedDate().toPython()
+        return self.calendar.last.toPython()
 
     def _describe(self):
-        days = (self.last_day() - date.today()).days + 1
-        back = self.last_day() + timedelta(days=1)
-        self._summary.setText(f"{days} day{'' if days == 1 else 's'} off. Back {back:%A, %b} {back.day}.")
+        first, last = self.first_day(), self.last_day()
+        days = (last - first).days + 1
+        back = last + timedelta(days=1)
+        starts = "" if first == date.today() else f" from {first:%b} {first.day}"
+        self._summary.setText(f"{days} day{'' if days == 1 else 's'} off{starts}. Back {back:%A, %b} {back.day}.")
 
     def _start(self):
-        if breaks.start(self.last_day()) is not None:
+        if breaks.start(self.last_day(), self.first_day()) is not None:
             self.accept()
         else:
-            self._summary.setText("A break is already running.")
+            self._summary.setText("A break is already running or booked.")

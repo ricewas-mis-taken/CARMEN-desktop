@@ -876,6 +876,7 @@ class HomeTab(QWidget):
             self._grid.removeWidget(block)
             block.hide()          # gone from view at once; deleteLater only runs on the next loop turn
             block.deleteLater()
+        breaks.apply_due()
         now = datetime.now()
         status = session_manager.get_status()
         self._signature = self._signature_of(status)
@@ -1241,8 +1242,13 @@ class HomeTab(QWidget):
 
     def _break_row(self):
         row = QHBoxLayout()
-        running = breaks.active()
-        if running:
+        running, booked = breaks.active(), breaks.upcoming()
+        if booked and not running:
+            first, last = booked
+            row.addWidget(_text(f"Break booked: {first:%b} {first.day} to {last:%b} {last.day}.", 15, INK, 700), 1)
+            act = button("Cancel", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._end_break)
+        elif running:
             back = running[1] + timedelta(days=1)
             row.addWidget(_text(f"On break. Back {back:%a, %b} {back.day}.", 15, INK, 700), 1)
             act = button("End break", SECONDARY_STYLE, height=36)
