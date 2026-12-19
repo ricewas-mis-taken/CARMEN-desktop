@@ -19,6 +19,7 @@ Pauses and unblocks add their own events through add_event()."""
 import json
 import os
 import threading
+import breaks
 from datetime import date, datetime, timedelta
 
 import paths
@@ -242,6 +243,8 @@ def backfill(today=None, days=90, tasks=None, sessions=None):
 
 def _settle_day(data, day, tasks, sessions, overdue, tasks_store):
     before = len(data["events"])
+    if breaks.on_break(day):
+        return 0                          # a day off is neither earned nor lost
     required = logged = extra = 0.0
     for task in tasks:
         if _created_after(task, day):
