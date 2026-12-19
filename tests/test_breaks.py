@@ -110,3 +110,15 @@ def test_dialog_picks_a_last_day(qtbot):
     dialog.calendar.set_span(dialog.calendar.minimumDate(), dialog.calendar.minimumDate())
     dialog.pick(3)
     assert dialog.last_day() == TODAY + timedelta(days=2) and "3 days off" in dialog._summary.text()
+
+
+def test_ending_elsewhere_still_moves_the_days_already_taken(monkeypatch):
+    pid = _problem(TODAY)
+    first, last = TODAY + timedelta(days=1), TODAY + timedelta(days=9)
+    breaks.start(last, first)
+    booker = config.load_config()["breaks"][0]["by"]
+    monkeypatch.setattr(breaks.device_id, "get_device_id", lambda: "other-computer")
+    assert breaks.end_now(first + timedelta(days=3))
+    monkeypatch.setattr(breaks.device_id, "get_device_id", lambda: booker)
+    assert breaks.apply_due(first + timedelta(days=4)) == 1
+    assert _due(pid) == TODAY + timedelta(days=3)
