@@ -21,8 +21,8 @@ def isolated(isolate_config, isolate_review_db, isolate_state):
 
 
 def _problem(due):
-    topic = review_store.create_topic("T")
-    subject = review_store.create_subject(topic["id"], "S", "#5B8DEF")
+    topic = review_store.create_topic(f"T {due} {len(review_store.list_topics())}")
+    subject = review_store.create_subject(topic["id"], "S", f"#5B8D{len(review_store.list_topics()):02d}")
     made = review_store.create_problem(topic["id"], subject["id"], "p", stars=3,
                                        description_type="text", description_text="x")
     conn = review_store._get_conn()
@@ -43,6 +43,40 @@ def test_start_moves_reviews_once_and_ending_early_brings_them_back():
     assert breaks.start(TODAY + timedelta(days=9)) is None and _due(pid) == TODAY + timedelta(days=3)
     assert breaks.end_now()
     assert _due(pid) == TODAY - timedelta(days=4) and breaks.active() is None
+
+
+def test_a_booked_break_moves_reviews_on_its_first_day_only_once():
+    pid = _problem(TODAY + timedelta(days=1))
+    first, last = TODAY + timedelta(days=5), TODAY + timedelta(days=7)
+    assert breaks.start(last, first) == 0 and breaks.upcoming() == (first, last)
+    assert breaks.apply_due() == 0 and _due(pid) == TODAY + timedelta(days=1)
+    pid2 = _problem(first)
+    assert breaks.apply_due(first) == 2 and _due(pid2) == first + timedelta(days=3)
+    assert breaks.apply_due(first) == 0 and _due(pid2) == first + timedelta(days=3)
+
+
+def test_cancelling_a_booked_break_moves_nothing():
+    pid = _problem(TODAY)
+    breaks.start(TODAY + timedelta(days=4), TODAY + timedelta(days=2))
+    assert breaks.end_now() and breaks.upcoming() is None and _due(pid) == TODAY
+
+
+def test_another_computers_break_is_never_applied_here():
+    pid = _problem(TODAY)
+    config.update_config(lambda c: c.update(breaks=[
+        {"start": TODAY.isoformat(), "end": TODAY.isoformat(), "by": "elsewhere", "shifted": False}]))
+    assert breaks.apply_due() == 0 and _due(pid) == TODAY
+
+
+def test_no_planning_nudge_for_a_day_off(monkeypatch):
+    import plan_prompt
+    from datetime import datetime
+    seen = []
+    monkeypatch.setattr(plan_prompt, "due_nudge", lambda now, sent, has, enabled=True, around=True: seen.append(enabled))
+    monkeypatch.setattr(plan_prompt.shutdown_model, "note_active", lambda now: None)
+    breaks.start(TODAY + timedelta(days=3))
+    plan_prompt.tick(datetime.combine(TODAY, datetime.min.time()).replace(hour=21))
+    assert seen == [False]
 
 
 def test_streak_survives_a_break():
@@ -69,5 +103,10 @@ def test_breaks_from_another_computer_are_cleaned():
 def test_dialog_picks_a_last_day(qtbot):
     dialog = break_dialog.BreakDialog()
     qtbot.addWidget(dialog)
+    dialog.pick(3)
+    dialog.calendar._click(dialog.calendar.first.addDays(4))
+    dialog.calendar._click(dialog.calendar.first.addDays(2))
+    assert dialog.first_day() == TODAY + timedelta(days=4)          # an earlier second click starts over
+    dialog.calendar.set_span(dialog.calendar.minimumDate(), dialog.calendar.minimumDate())
     dialog.pick(3)
     assert dialog.last_day() == TODAY + timedelta(days=2) and "3 days off" in dialog._summary.text()
