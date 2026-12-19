@@ -115,6 +115,7 @@ def end_now(today=None):
     had moved come back by the days left (ones reviewed during the break keep the date that review gave them)."""
     import review_store
     today = today or date.today()
+    apply_due(today)                     # ours and not moved yet: move first, so there is something to undo
     span = active(today) or upcoming(today)
     if span is None:
         return False
@@ -128,7 +129,7 @@ def end_now(today=None):
     if first <= today and entry.get("shifted", True):
         review_store.shift_due_dates(-((last - today).days + 1), untouched_since=first)
     if first < today:
-        entries[i] = {**entry, "end": (today - timedelta(days=1)).isoformat(), "shifted": True}
+        entries[i] = {**entry, "end": (today - timedelta(days=1)).isoformat()}   # unmoved stays so: its booker moves it
     else:
         del entries[i]
     _save(entries)
