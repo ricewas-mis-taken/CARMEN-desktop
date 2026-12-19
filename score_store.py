@@ -306,6 +306,7 @@ def _settle_period(data, task, day, sessions, tasks_store):
 def settle_now():
     """Settles up to yesterday with the live data. Safe to call often: it does nothing when up to date."""
     import review_store
+    breaks.apply_due()                    # a booked break starting today moves its reviews first
     return settle(overdue=review_store.overdue_on)
 
 
