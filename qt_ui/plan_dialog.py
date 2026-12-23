@@ -29,8 +29,10 @@ def _minutes_text(minutes):
 class _PlanRow(QWidget):
     """One line of the plan: the text, the guessed kind, minutes and tags."""
 
-    def __init__(self, text="", on_change=None, on_enter=None, on_remove=None, kind=None, minutes=None, tags=None):
+    def __init__(self, text="", on_change=None, on_enter=None, on_remove=None, kind=None, minutes=None, tags=None,
+                 day=None):
         super().__init__()
+        self._day = day            # the day being planned: what is due then decides how long reviews take
         self._on_change, self._on_enter, self._on_remove = on_change, on_enter, on_remove
         self.guess = None
         self._kind = kind              # None: follow the guess; a value: the person chose it
@@ -78,7 +80,7 @@ class _PlanRow(QWidget):
 
     def reclassify(self):
         text = self.text()
-        self.guess = plan_ml.predict(text) if text else None
+        self.guess = plan_ml.predict(text, self._day) if text else None
         self._paint()
         if self._on_change:
             self._on_change()
@@ -186,8 +188,12 @@ class _PlanRow(QWidget):
         self.reclassify()
 
     def entry(self):
+        guess = self.guess or {}
+        why = "You set it" if self._minutes else guess.get("minutesSource")
         return {"text": self.text(), "kind": self.kind(), "minutes": self.minutes(), "tags": self.tags(),
-                "predicted": {"label": (self.guess or {}).get("label"), "tags": (self.guess or {}).get("tags") or []}}
+                "taskId": guess.get("taskId"), "why": why,
+                "link": "review" if guess.get("estimateKind") == "review" else None,
+                "predicted": {"label": guess.get("label"), "tags": guess.get("tags") or []}}
 
 
 class PlanDialog(QWidget):
@@ -286,7 +292,7 @@ class PlanDialog(QWidget):
 
     def add_row(self, text="", focus=False, kind=None, minutes=None, tags=None, after=None):
         row = _PlanRow(text, on_change=self._update_summary, on_enter=self._on_enter, on_remove=self._remove,
-                       kind=kind, minutes=minutes, tags=tags)
+                       kind=kind, minutes=minutes, tags=tags, day=self._day)
         index = self._rows.index(after) + 1 if after in self._rows else len(self._rows)
         self._rows.insert(index, row)
         self._rows_layout.insertWidget(index, row)
