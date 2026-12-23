@@ -22,10 +22,10 @@ PLIST_PATH = os.path.expanduser("~/Library/LaunchAgents/com.carmenfocus.app.plis
 LOG_PATH = os.path.expanduser("~/Library/Logs/CarmenFocus.log")
 
 # mac-os/mac_os/autostart_mac.py -> repo root is two directories up.
-_MAIN_PY_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "main.py",
-)
+_REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Login starts the supervisor, as on Windows: it runs main.py, brings it back after a crash or a kill, and
+# stays closed after a normal Quit (supervisor.py).
+_SUPERVISOR_PATH = os.path.join(_REPO, "supervisor.py")
 
 
 def _plist_contents():
@@ -39,8 +39,8 @@ def _plist_contents():
     # "open the window on sign-in" setting instead of behaving like a plain double-click.
     return {
         "Label": LABEL,
-        "ProgramArguments": [sys.executable, _MAIN_PY_PATH, "--autostart"],
-        "WorkingDirectory": os.path.dirname(_MAIN_PY_PATH),     # launchd starts jobs in "/"
+        "ProgramArguments": [sys.executable, _SUPERVISOR_PATH, "--autostart"],
+        "WorkingDirectory": _REPO,                              # launchd starts jobs in "/"
         "StandardOutPath": LOG_PATH,
         "StandardErrorPath": LOG_PATH,
         "RunAtLoad": True,

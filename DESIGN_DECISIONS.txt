@@ -1367,3 +1367,9 @@ link) are optional; the extension does not read plans.
   - Activating Carmen brings its main window forward, so the card is a non-activating panel: touching it
     leaves the front app in front. "Open" is the only way into the main window; idle has no big button.
   - End follows the app's rules: soft lock ends with two clicks, hard lock only through Nuclear End.
+
+2026-12-23  The Mac login item starts supervisor.py, not main.py
+  Carmen was found not running: the LaunchAgent had RunAtLoad only, so nothing brought it back until the next
+  login (weeks away). Fork: launchd KeepAlive, or the supervisor Windows already uses. KeepAlive true would
+  reopen Carmen after a deliberate Quit; SuccessfulExit=false would not know about the update restart. The
+  supervisor restarts after a crash or kill, stays closed after Quit and handles the relaunch code.
