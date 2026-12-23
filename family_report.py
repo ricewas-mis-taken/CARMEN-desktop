@@ -124,6 +124,38 @@ def task_label(entry, share_tasks):
     return clean_text(entry.get("eventTitle"), 80)
 
 
+def since_consent(entry, since):
+    """A session (history entry or live status) cut down to what happened from `since` on, the moment a guide could
+    first see it. One that started before then starts there: earlier visits, unblocks and pause time are left out,
+    and a pause still running at that moment counts from it. One that started later is returned as it is."""
+    cut, start = _parse_local(since), _parse_local(entry.get("startTime"))
+    if cut is None or start is None or start >= cut:
+        return entry
+
+    def later(items):
+        kept = []
+        for item in items or []:
+            at = _parse_local(item.get("timestamp")) if isinstance(item, dict) else None
+            if at is not None and at >= cut:
+                kept.append(item)
+        return kept
+
+    log = later(entry.get("violationLog"))
+    open_pause = None
+    for marker in _markers(entry.get("violationLog")):
+        at = _parse_local(marker["timestamp"])
+        if at is None or at >= cut:
+            continue
+        open_pause = (open_pause or marker) if marker["kind"] == "pause" else None
+    if open_pause:
+        log.insert(0, {**open_pause, "timestamp": since})
+    return {**entry, "startTime": since, "violationLog": log,
+            "violationCount": sum(1 for e in log if e.get("kind") in ("domain", "process")),
+            "domainWhitelistAdditions": later(entry.get("domainWhitelistAdditions")),
+            "processBlocklistExceptions": later(entry.get("processBlocklistExceptions")),
+            "sessionId": summary_id(entry)}
+
+
 def summary_from_history(entry, flags):
     """One finished session as the backend's summary shape, redacted to what `flags` allow. None when the entry is
     not a reportable session (no times, a review timed beside another session, an unreadable shape)."""

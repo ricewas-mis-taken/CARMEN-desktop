@@ -559,7 +559,16 @@ class FamilySync:
         flags = rules_mod.share_flags(links, now)
         session = self.host.session_view()
 
-        # live status
+        # live status (of a session already running when a guide could first see it, only the part since then)
+        marks = store.get("uploadMarks")
+        since = marks.get("statusSince") if flags["status"] else None
+        if flags["status"] and not since:
+            since = self.host.now_local_iso()
+        if since != marks.get("statusSince"):
+            marks["statusSince"] = since
+            store.set(uploadMarks=marks)
+        if since and isinstance(session, dict) and session.get("isActive"):
+            session = family_report.since_consent(session, since)
         payload = family_report.status_payload(session, now, flags)
         if payload is not None:
             sig = repr(sorted(payload.items()))
@@ -581,8 +590,8 @@ class FamilySync:
         entries = self.host.history_after(watermark) if watermark else []
         newest = max([watermark or self.host.now_local_iso(), *(session_history.sync_stamp(e) for e in entries)])
         built = [] if not consent else [
-            s for s in (family_report.summary_from_history(e, flags) for e in entries
-                        if (e.get("endTime") or "") >= consent) if s]
+            s for s in (family_report.summary_from_history(family_report.since_consent(e, consent), flags)
+                        for e in entries if (e.get("endTime") or "") >= consent) if s]
 
         def put(data):
             data["uploadMarks"].update(historyWatermark=newest, consentAt=consent)

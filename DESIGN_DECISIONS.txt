@@ -1389,3 +1389,10 @@ link) are optional; the extension does not read plans.
     guide who sent it, so an old note from an ended link cannot widen another guide's lock. The browser guide
     extension (openPushedLink) allows it in any running session.
   - The extensions read /family/rules only; nothing changes for them.
+
+2026-12-23  A session that straddles consent is cut at the consent moment, not dropped
+  A session running when a guide first could see it used to go up whole, with the earlier visits, unblocks and
+  pause time. Fork: withhold the whole session, or report only the part from consent on. The second: the guide
+  still sees that the student was working, and nothing earlier. family_report.since_consent does the cut for both
+  the finished-session upload and the live status (which has its own mark, statusSince, because a link can share
+  status without sharing sessions). The extensions upload nothing from the desktop, so nothing changes for them.

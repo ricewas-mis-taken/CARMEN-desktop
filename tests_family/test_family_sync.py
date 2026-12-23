@@ -1,4 +1,5 @@
 """family_sync with a fake backend and a fake desktop: what a pass decides, applies, acknowledges and uploads."""
+import family_report
 import pytest
 
 import family_rules as fr
@@ -350,3 +351,46 @@ def test_only_web_links_in_pushed_notes_are_opened(tmp_path):
     sync, t, h, s, store = make(tmp_path)
     note = store.add_notice({"kind": "link_push", "by": "Dana", "url": "file:///etc/passwd", "text": "x"}, now_ms())
     assert sync.open_pushed_link(note["id"]) is None
+
+
+def _straddling():
+    """Started at 09:00, ended at 11:00; a guide could only see sessions from 10:00."""
+    def dom(host, t): return {"kind": "domain", "url": f"https://{host}/", "timestamp": f"2026-11-23T{t}"}
+    return {"startTime": "2026-11-23T09:00:00", "endTime": "2026-11-23T11:00:00", "endType": "natural", "lockMode": "soft",
+            "sessionId": "straddle", "violationCount": 2, "violationLog": [
+                dom("before.com", "09:10:00"),
+                {"kind": "pause", "timestamp": "2026-11-23T09:45:00", "pauseReason": "email"},
+                {"kind": "resume", "timestamp": "2026-11-23T10:15:00"},
+                dom("after.com", "10:30:00")],
+            "domainWhitelistAdditions": [
+                {"domain": "early.com", "plan": "p", "reason": "r", "timestamp": "2026-11-23T09:20:00"},
+                {"domain": "later.com", "plan": "p", "reason": "r", "timestamp": "2026-11-23T10:20:00"}]}
+
+
+def test_a_session_running_at_consent_only_reports_what_happened_after_it(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    h.now_local_iso = lambda: "2026-11-23T10:00:00"
+    t.links = [link(scopes=["sessions", "score"], detail="detail")]
+    sync.tick()
+    h.history.append(_straddling())
+    sync.tick()
+    [sm] = t.summaries
+    assert sm["id"] == "straddle"
+    assert sm["startedAt"] == family_report.to_utc_iso("2026-11-23T10:00:00")
+    assert sm["violations"] == 1 and sm["violationHosts"] == ["after.com"]
+    assert sm["plannedMin"] == 60 and sm["focusedMin"] == 45
+    assert sm["pauseMin"] == {"free": 0, "checking": 15}
+    assert sm["unblocks"] == 1 and [p["host"] for p in sm["unblockPlans"]] == ["later.com"]
+
+
+def test_live_status_of_a_session_running_at_consent_leaves_out_what_came_before(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    h.now_local_iso = lambda: "2026-11-23T10:00:00"
+    t.links = [link(scopes=["status", "score"])]
+    old = _straddling()
+    h.session = {**h.session, "isActive": True, "startTime": old["startTime"], "violationCount": 2,
+                 "violationLog": old["violationLog"]}
+    sync.tick()
+    st = t.statuses[-1]
+    assert st["startedAt"] == family_report.to_utc_iso("2026-11-23T10:00:00")
+    assert st["violations"] == 1 and st["pausedMin"] == 15
