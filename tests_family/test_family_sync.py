@@ -258,3 +258,95 @@ def test_rules_state_in_heartbeat(tmp_path):
     t.links = [link()]
     sync.tick()
     assert t.hbs[-1]["kind"] == "desktop" and t.hbs[-1]["deviceId"] == "dev-1"
+
+
+def test_first_pass_after_sign_in_uploads_no_screen_time_from_before_it(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    t.links = [link(scopes=["screentime", "score"])]
+    h.domains = {"khanacademy.org": 3600}                         # the whole morning, before consent
+    sync.tick()
+    assert t.screen == []
+    h.domains["khanacademy.org"] = 3615
+    sync.tick()
+    assert [r["seconds"] for r in t.screen] == [15]
+
+
+@pytest.mark.parametrize("how", ["sign_out", "dropped"])
+def test_signing_in_again_takes_a_fresh_baseline(tmp_path, how):
+    sync, t, h, s, store = make(tmp_path)
+    t.links = [link(scopes=["screentime", "sessions", "score"])]
+    h.domains = {"khanacademy.org": 100}
+    sync.sign_in("m@x", "pw")
+    sync.tick()
+    if how == "sign_out":
+        sync.sign_out()
+    else:                                                        # the login vanished without a sign-out
+        t.signed_in = False
+        sync.tick()
+    h.domains["khanacademy.org"] = 900                           # while signed out
+    h.history.append({"startTime": "2026-11-23T01:00:00", "endTime": "2026-11-23T01:30:00", "endType": "natural",
+                      "lockMode": "soft", "sessionId": "while-out"})
+    h.now_local_iso = lambda: "2026-11-23T02:00:00"
+    sync.sign_in("m@x", "pw")
+    sync.tick()
+    assert t.screen == [] and t.summaries == []
+
+
+def _past(sid, day, **extra):
+    return {"startTime": f"{day}T10:00:00", "endTime": f"{day}T10:30:00", "endType": "natural", "lockMode": "soft",
+            "sessionId": sid, **extra}
+
+
+def test_editing_an_old_session_never_uploads_it_or_anything_else_from_before_consent(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    h.history += [_past("old1", "2026-11-20"), _past("old2", "2026-11-21")]
+    t.links = [link(scopes=["sessions", "score"])]
+    sync.tick()                                                   # consent: 2026-11-23T00:00:00
+    h.history[0]["editedAt"] = "2026-11-23T09:00:00"              # saved as an attempt, afterwards
+    sync.tick()
+    sync.tick()
+    assert t.summaries == []
+    assert store.get("uploadMarks")["historyWatermark"] == "2026-11-23T09:00:00"   # never moves backwards
+
+
+def test_an_edited_consented_session_does_not_pull_later_ones_again(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    t.links = [link(scopes=["sessions", "score"])]
+    sync.tick()
+    h.history += [_past("a", "2026-11-23"), _past("b", "2026-11-24")]
+    sync.tick()
+    h.history[0]["editedAt"] = "2026-11-25T09:00:00"
+    sync.tick()
+    sync.tick()
+    assert [x["id"] for x in t.summaries] == ["a", "b", "a"]
+
+
+def test_sessions_from_before_a_guide_linked_stay_private_when_edited(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    sync.tick()                                                   # signed in, nobody linked
+    h.history.append(_past("unlinked", "2026-11-23"))
+    sync.tick()
+    t.links = [link(scopes=["sessions", "score"])]
+    h.now_local_iso = lambda: "2026-11-24T00:00:00"
+    sync.tick()
+    h.history[0]["editedAt"] = "2026-11-25T09:00:00"
+    sync.tick()
+    assert t.summaries == []
+
+
+def test_opening_a_pushed_link_allows_its_site_in_the_guides_session(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    t.links = [link()]
+    t.cmds = [start_cmd(now_ms())]
+    sync.tick()
+    note = store.add_notice({"kind": "link_push", "by": "Dana", "url": "https://www.desmos.com/calc", "text": "x"}, now_ms())
+    assert sync.open_pushed_link(note["id"]) == "https://www.desmos.com/calc"
+    assert "www.desmos.com" in h.session["domainWhitelist"]
+    sync.tick()
+    assert "www.desmos.com" in h.session["domainWhitelist"]
+
+
+def test_only_web_links_in_pushed_notes_are_opened(tmp_path):
+    sync, t, h, s, store = make(tmp_path)
+    note = store.add_notice({"kind": "link_push", "by": "Dana", "url": "file:///etc/passwd", "text": "x"}, now_ms())
+    assert sync.open_pushed_link(note["id"]) is None

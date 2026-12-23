@@ -117,3 +117,18 @@ def test_options_dialog_has_the_linked_guides_section_off_by_default(isolate_con
     d = OptionsDialog()
     assert "Off. Sign in to link" in " ".join(texts(d)) and "Linked guides..." in [b.text() for b in d.findChildren(QPushButton)]
     d.close()
+
+
+def test_a_pushed_link_can_be_opened_from_its_note(tmp_path, monkeypatch):
+    _app()
+    sync, t, h = _sync(tmp_path)
+    opened = []
+    monkeypatch.setattr(family_panel, "open_safe_url", opened.append, raising=False)
+    sync.store.add_notice({"kind": "link_push", "by": "Ms. Okafor", "url": "https://desmos.com/calc", "text": "sent a link"}, 1000)
+    sync.store.add_notice({"kind": "link_push", "by": "Ms. Okafor", "url": "file:///etc/passwd", "text": "bad"}, 2000)
+    p = family_panel.FamilyPanel(sync, runner=_sync_runner, auto_refresh=False)
+    buttons = p.findChildren(QPushButton, "openLink")
+    assert len(buttons) == 1
+    buttons[0].click()
+    assert opened == ["https://desmos.com/calc"]
+    p.close()
