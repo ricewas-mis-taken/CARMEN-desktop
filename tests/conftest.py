@@ -6,6 +6,8 @@ module-level path constants to a pytest tmp_path instead, to guarantee real
 user data is never touched by a test run."""
 import copy
 
+import sys
+
 import pytest
 
 import calendar_store
@@ -282,3 +284,16 @@ def no_enforcement_grace(monkeypatch):
     tests that start a session and enforce at once must not wait for it. test_enforcement_grace turns it on."""
     import session_manager
     monkeypatch.setattr(session_manager, "ENFORCEMENT_GRACE_SECONDS", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def _stop_leftover_review_banners():
+    """A review banner a test leaves behind keeps ticking, and on a later test's turn of the event loop it can
+    start a session against that test's data (seen as an untimed review filed "beside" a session nobody began)."""
+    yield
+    review_tab = sys.modules.get("qt_ui.review_tab")
+    for banner in list(review_tab._live_banners) if review_tab else []:
+        try:
+            banner._tick_timer.stop()
+        except (RuntimeError, AttributeError):      # already deleted by Qt, or never started a clock
+            pass
