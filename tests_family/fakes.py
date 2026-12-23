@@ -1,5 +1,6 @@
 """Fakes for the sync tests: a transport that answers from a script, a host that records what was done."""
 import family_rules as fr
+import session_history
 from family_transport import FamilyError, FamilyTransport
 
 
@@ -93,7 +94,7 @@ class FakeHost:
     def device_id(self): return "dev-1"
     def app_version(self): return "t"
     def now_local_iso(self): return "2026-11-23T00:00:00"
-    def history_after(self, wm): return [e for e in self.history if wm is None or e["endTime"] > wm]
+    def history_after(self, wm): return [e for e in self.history if wm is None or session_history.sync_stamp(e) > wm]
     def domain_seconds_today(self): return "2026-11-23", dict(self.domains)
     def notify(self, notice): self.notices.append(notice)
 

@@ -27,6 +27,7 @@ import time
 
 import family_rules as rules_mod
 import family_report
+import session_history
 from family_rules import clean_text, iso_from_ms
 from family_transport import FamilyError
 
@@ -93,7 +94,9 @@ class FamilySync:
         previous = self.store.get("user")
         if previous and previous.get("id") != user["id"]:
             self.store.clear_account()                 # a different account never inherits another's caches or marks
-        self.store.set(user=user, deviceId=self.store.get("deviceId"))
+        # Signing in is a new moment of consent, for the same account too: the next pass takes a fresh baseline, so
+        # nothing that happened while signed out is uploaded.
+        self.store.set(user=user, deviceId=self.store.get("deviceId"), uploadMarks={})
         self.settings.set(familyEnabled=True, familyApiBase=self.t.base if hasattr(self.t, "base") else chosen)
         self.store.add_notice({"kind": "link", "text": f"Signed in to the family account {user.get('email') or ''}. "
                                "Nothing is shared until a parent or instructor links to you."}, self._now_ms())
@@ -141,6 +144,33 @@ class FamilySync:
         self.poke()
         self.tick(force=True)                       # the guide's rules and session stop in this very pass
         return True, None
+
+    def open_pushed_link(self, notice_id):
+        """The student opens a link a guide sent. -> the web address to open, or None. While that guide's session is
+        running, the link's site is allowed for the rest of it, or opening it would only show the block screen."""
+        note = next((n for n in self.store.get("notices") or [] if n.get("id") == notice_id), None)
+        if not note or note.get("kind") != "link_push":
+            return None
+        url = note.get("url")
+        if not isinstance(url, str) or not url.lower().startswith(("http://", "https://")):
+            return None
+        host = rules_mod._split_url(url)[0]
+        with self._tick_lock:
+            try:
+                session = self.host.session_view()
+                guide = session.get("guide") if session.get("isActive") else None
+                if host and guide and (note.get("by") or "") in (guide.get("name") or ""):
+                    hosts = self.store.get("pushedHosts") or []
+                    self.store.set(pushedHosts=[*hosts, host] if host not in hosts else hosts)
+                    snap = {"session": session, "rules": self.store.get("rules"),
+                            "blocks": (self.store.get("blocks") or {}).get("blocks") or [],
+                            "skips": self.store.get("skips"), "pushedHosts": self.store.get("pushedHosts")}
+                    for step in rules_mod.decide(self._server_now_ms(), snap):
+                        if step["action"] == "update_session":
+                            self.host.update_session(step)
+            except Exception:
+                logger.warning("could not allow the pushed link's site", exc_info=True)
+        return url
 
     # ---- helpers ----
     def _notify(self, notice):
@@ -520,29 +550,34 @@ class FamilySync:
                     store.set(uploadMarks=marks)
                     store.log_sent("status", [payload], now)
 
-        # finished sessions (nothing from before consent: the first pass only sets the mark)
+        # finished sessions (nothing from before consent). The watermark only moves forward; "consentAt" is when a
+        # guide could first see sessions, so an older session that is edited later still stays here.
         marks = store.get("uploadMarks")
-        entries = self.host.history_after(marks.get("historyWatermark"))
-        if marks.get("historyWatermark") is None:
-            marks["historyWatermark"] = self.host.now_local_iso()
-            store.set(uploadMarks=marks)
-            entries = []
-        if entries:
-            newest = max((e.get("endTime") or "") for e in entries)
-            built = [s for s in (family_report.summary_from_history(e, flags) for e in entries) if s] if flags["sessions"] else []
+        watermark = marks.get("historyWatermark")
+        consent = marks.get("consentAt") if flags["sessions"] else None
+        if flags["sessions"] and not consent:
+            consent = self.host.now_local_iso()
+        entries = self.host.history_after(watermark) if watermark else []
+        newest = max([watermark or self.host.now_local_iso(), *(session_history.sync_stamp(e) for e in entries)])
+        built = [] if not consent else [
+            s for s in (family_report.summary_from_history(e, flags) for e in entries
+                        if (e.get("endTime") or "") >= consent) if s]
 
-            def put(data):
-                data["uploadMarks"]["historyWatermark"] = newest
-                if built:
-                    data["queues"]["summaries"] = (data["queues"]["summaries"] + built)[-rules_mod.MAX_ENTRIES:]
-            store.update(put)
+        def put(data):
+            data["uploadMarks"].update(historyWatermark=newest, consentAt=consent)
+            if built:
+                data["queues"]["summaries"] = (data["queues"]["summaries"] + built)[-rules_mod.MAX_ENTRIES:]
+        store.update(put)
         if not flags["sessions"]:
             store.update(lambda d: d["queues"].__setitem__("summaries", []))
         self._flush_queue("summaries", self.t.post_summaries, remote, now, MAX_SUMMARY_BATCH)
 
         # screen time (website names only; the seconds since the last pass)
         local_day, domains = self.host.domain_seconds_today()
-        rows, sent = family_report.screentime_rows(domains, store.get("uploadMarks").get("screenSent"), local_day, now)
+        counted = store.get("uploadMarks").get("screenSent")
+        rows, sent = family_report.screentime_rows(domains, counted, local_day, now)
+        if counted is None:
+            rows = []               # the first pass after sign-in: today's totals so far are from before consent
         sent = {k: v for k, v in sent.items() if k.startswith(f"{local_day}|")}      # yesterday's marks are done with
 
         def put_screen(data):

@@ -1360,3 +1360,16 @@ link) are optional; the extension does not read plans.
   follow the screen the mouse is on, not always the primary screen.
   Tested against a stand-in for the native window (tests/test_mac_windows.py) and checked once against real
   NSPanels created hidden. Windows is unchanged.
+
+2026-12-23  Family uploads: consent is a moment, and pushed links are opened from their note
+  - Screen time: the first pass after a sign-in only records today's per-site totals as a baseline. Those totals
+    are cumulative, so treating "nothing counted yet" as zero sent the whole day from before consent. Signing in
+    again (also for the same account) resets the upload marks, so time spent signed out is never sent.
+  - Finished sessions: the watermark follows session_history.sync_stamp and only moves forward. A second mark,
+    consentAt, is when a linked guide could first see sessions (cleared while nobody can). Sessions that ended
+    before it are never built, however often they are edited. Fork: take consent to be the sign-in, or the moment
+    a link can see sessions. The second: signed in with nobody linked, nothing is meant for anyone.
+  - "Open link" on a pushed-link note allows that site in the running session only when the session is by the
+    guide who sent it, so an old note from an ended link cannot widen another guide's lock. The browser guide
+    extension (openPushedLink) allows it in any running session.
+  - The extensions read /family/rules only; nothing changes for them.
