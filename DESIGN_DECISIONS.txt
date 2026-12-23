@@ -1334,3 +1334,36 @@ link) are optional; the extension does not read plans.
   follow the screen the mouse is on, not always the primary screen.
   Tested against a stand-in for the native window (tests/test_mac_windows.py) and checked once against real
   NSPanels created hidden. Windows is unchanged.
+
+2026-12-07  Carmen replaces its own menu-bar item when macOS drops it
+  Seen: Carmen running, but its status item parked at the bottom-left corner, off the menu bar. The cause is
+  not known; restarting the app fixed it. Fork: restart the process, flip the item's visibility, or give
+  pystray a new NSStatusItem. Chose the new item: it is what a restart does without losing the running app.
+  Checked every 15 s, two bad readings in a row, three quick attempts and then one every 10 minutes, so an
+  item switched off in System Settings is not replaced in a loop. "Above the screen" counts as fine because
+  an auto-hidden menu bar slides up. Checked live once by forcing a "lost" reading.
+
+2026-12-07  Mac: blocked Chrome profiles are hidden (Cmd+H), and hard lock reacts in 0.3 s
+  - Asked for: no yellow-button minimizing (slow animation), faster. macOS can only hide a whole app, not one
+    window, so the 2026-10 choice (minimize just the blocked profile's windows) is reversed. If an allowed
+    profile also has a window, it is raised first so reopening Chrome lands there. A blocked window sitting
+    behind a focused allowed one is now left until it is switched to (side by side, it can be read).
+  - While a hard lock runs, the front app is checked every 0.3 s instead of 1.5 s. Screen time and the sweep
+    of every running app keep the 1.5 s pace, so the extra cost is one front-window check. Windows unchanged.
+
+2026-12-07  Mac hard lock is event-driven; background blocked profiles are minimized; groups in the picker
+  - Polling faster costs battery, so macOS's app launched / activated / unhidden notifications now trigger
+    enforcement at once (mac_os/app_events_mac.py). The 0.3 s poll from earlier today now runs only while a
+    profile browser is in front with a profile blocked, since switching profiles is not an app switch.
+  - A blocked profile window behind or beside an allowed one is minimized: hiding takes the whole browser,
+    and minimize is the only way to take one window. Cmd+H is still used when the blocked window is in front.
+  - The picker has search, built-in groups and your own saved groups ("appGroups" in config, this computer only).
+  - Dock badges: not built. Writing another app's badge with lsappinfo did not change what the Dock shows.
+
+2026-12-07  The Mac menu-bar card does everything on hover and never activates Carmen
+  - It had two forms: hover (just Pause) and clicked (the actions). Now one form, shown on hover, with the
+    pause questions inline: reasons, long-break lengths, "checking what?", and "What was that pause?" before
+    resuming an unnamed pause. Inline rather than opening the popups, which would activate the app.
+  - Activating Carmen brings its main window forward, so the card is a non-activating panel: touching it
+    leaves the front app in front. "Open" is the only way into the main window; idle has no big button.
+  - End follows the app's rules: soft lock ends with two clicks, hard lock only through Nuclear End.
