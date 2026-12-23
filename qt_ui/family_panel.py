@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
 )
 
 import family_rules
+from qt_ui.safe_link import is_safe_http_url, open_safe_url
 from qt_ui.ui_kit import (
     AMBER, DANGER_STYLE, GREEN, GREY, SECONDARY_STYLE, accent, chip, dialog_title, field_label, note, role_label,
 )
@@ -420,7 +421,24 @@ class FamilyPanel(QWidget):
             line.setStyleSheet(f"font-size:13px;font-weight:{weight};background:transparent;")
             box.addWidget(line)
             box.addWidget(note(f"{_when(n['atMs'])}" + (f"  ·  {n['by']}" if n.get("by") else ""), size=11.5))
+            if n.get("kind") == "link_push" and is_safe_http_url(n.get("url")):
+                link = QPushButton("Open link")
+                link.setStyleSheet(SECONDARY_STYLE)
+                link.setFixedHeight(34)
+                link.setObjectName("openLink")
+                link.setToolTip(n["url"])
+                link.clicked.connect(lambda _c=False, i=n["id"]: self._open_link(i))
+                row = QHBoxLayout()
+                row.addWidget(link)
+                row.addStretch(1)
+                box.addLayout(row)
             layout.addWidget(card)
+
+    def _open_link(self, notice_id):
+        def done(url):
+            if isinstance(url, str):
+                open_safe_url(url)
+        self._run(lambda: self._sync.open_pushed_link(notice_id), done)
 
     def _mark_read(self):
         self._sync.store.mark_notices_read()
