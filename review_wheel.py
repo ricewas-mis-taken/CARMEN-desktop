@@ -85,7 +85,7 @@ def current():
         clear()
         return None
     since = _state.get("since") or ""           # missing in a pick made before this field existed
-    reviewed = bool(since and (problem.get("lastReviewedAt") or "") > since)
+    reviewed = bool(since and (problem.get("lastReviewedAt") or "") >= since)      # Windows clocks tick ~15 ms apart
     due = _day(problem.get("nextReviewDate"))
     # Without a recorded time the pick can't be compared to the last review, so a pick that is no
     # longer due (only due reviews are on the wheel) counts as done.

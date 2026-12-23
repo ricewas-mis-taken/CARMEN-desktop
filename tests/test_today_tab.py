@@ -76,7 +76,8 @@ def test_tomorrow_shows_the_plan_made_for_it(qtbot):
     assert not [b for b in tab.findChildren(QPushButton) if b.text() == "Start"]      # nothing to start yet
 
 
-def test_a_task_past_the_usual_stop_is_flagged(qtbot):
+def test_a_task_past_the_usual_stop_is_flagged(qtbot, monkeypatch):
+    monkeypatch.setattr(shutdown_model, "usual_stop_minutes", lambda day: 0)      # past it at any hour the test runs
     plan_store.save_plan(TODAY, [{"text": "huge job 8 h", "kind": "task", "minutes": 480, "tags": []},
                                  {"text": "huge job two 8 h", "kind": "task", "minutes": 480, "tags": []}])
     tab = _tab(qtbot)

@@ -1,0 +1,3 @@
+# Everything the test suite needs: the app and the sync server.
+-r requirements.txt
+-r sync_server/requirements.txt

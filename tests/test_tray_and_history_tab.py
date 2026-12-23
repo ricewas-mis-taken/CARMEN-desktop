@@ -4,9 +4,15 @@ import tray
 import qt_ui.history_viewer as history_viewer
 
 
+# pystray names its Windows window class after id(icon) and only frees it on stop(), so an icon that was
+# collected would hand its id, and the taken name, to the next one. The app builds one icon per run.
+_icons = []
+
+
 def _items(monkeypatch, signed_in):
     monkeypatch.setattr(auth_manager, "is_logged_in", lambda: signed_in)
     icon = tray.build_tray_icon(lambda: None)
+    _icons.append(icon)
     return {str(i.text): i for i in icon.menu.items}
 
 

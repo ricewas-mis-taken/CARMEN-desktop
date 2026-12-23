@@ -67,6 +67,7 @@ def test_a_page_entrance_leaves_no_veils_behind(qtbot, window, moving):
     window._show_tab("history")
     page = window._pages["history"]
     stages = lambda: page.findChildren(motion._Stage)
+    qtbot.waitUntil(lambda: hasattr(page, "_motion_veils"), timeout=4000)     # the entrance starts on a later turn
     qtbot.waitUntil(lambda: not page._motion_veils and not stages(), timeout=4000)
 
 

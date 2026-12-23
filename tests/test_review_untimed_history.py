@@ -26,7 +26,8 @@ def setup(isolate_state, tmp_path, monkeypatch):
 
 def test_an_untimed_review_is_filed_and_counts_for_the_task(setup):
     task, topic, problem = setup
-    entry = review_tab._file_untimed_review(problem, 600)
+    noon = datetime.now().replace(hour=12, minute=0)      # ten minutes ago is still today
+    entry = review_tab._file_untimed_review(problem, 600, now=noon)
     assert entry["source"] == "review" and entry["eventId"] == task["id"]
     assert entry["eventTitle"] == "usaco - Sorting review" and entry["reviewProblemName"] == "Kayaking"
     history = session_history.load_all()

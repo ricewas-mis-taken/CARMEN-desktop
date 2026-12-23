@@ -126,11 +126,14 @@ def test_the_restart_waits_until_the_user_is_idle(repo_pair, tmp_path, monkeypat
     calls = []
     stop_event = threading.Event()
     thread = auto_updater.start(stop_event, lambda: calls.append(1))
-    time.sleep(0.5)
+    deadline = time.monotonic() + 60                              # git can take seconds on Windows
+    while (clone / "f.txt").read_text() != "hello\nworld\n" and time.monotonic() < deadline:
+        time.sleep(0.05)
+    time.sleep(0.5)                                               # several more checks while you are busy
     assert (clone / "f.txt").read_text() == "hello\nworld\n"      # pulled already
     assert calls == [] and not auto_updater.restart_was_requested()   # but still open: you are typing
     idle["now"] = auto_updater.IDLE_BEFORE_RESTART_SECONDS + 1
-    thread.join(timeout=2)
+    thread.join(timeout=30)
     assert calls == [1] and auto_updater.restart_was_requested()
     stop_event.set()
 

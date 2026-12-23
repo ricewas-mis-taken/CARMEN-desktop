@@ -7,6 +7,7 @@ is enforced here, in the desktop app, so a client (the browser extension) can't 
 
 Points: a detailed unblock inside the budget earns UNBLOCK_BONUS; one past the budget costs OVER_BUDGET_COST.
 A client that sends no plan is never penalised for it (an old extension and the lock overlay can't ask)."""
+import math
 import threading
 import time
 from datetime import date, datetime
@@ -53,7 +54,7 @@ def check(key, now=None):
             return False, WAIT_SECONDS
         left = WAIT_SECONDS - (now - started)
         if left > 0:
-            return False, int(left) + 1
+            return False, math.ceil(left)      # never more than the whole wait, even asked again within one clock tick
         del _waiting[key]
         return True, 0
 

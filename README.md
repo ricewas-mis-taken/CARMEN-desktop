@@ -17,4 +17,6 @@ pip install -r requirements.txt
 python main.py
 ```
 
+To run the tests, install `requirements-dev.txt` instead (it adds what the sync server tests need), then `python -m pytest tests`.
+
 Requires Windows. Minimizes to the system tray on close.

@@ -1,4 +1,5 @@
 import importlib
+import os
 import sys
 import types
 
@@ -23,6 +24,9 @@ def test_reloading_points_other_modules_at_the_new_function(tmp_path, monkeypatc
     sys.modules["hot_user"] = user
     try:
         (tmp_path / "hot_a.py").write_text("def f():\n    return 2\n")
+        # Python tells a changed file by its size and whole-second time; a real update is never this close
+        later = (tmp_path / "hot_a.py").stat().st_mtime + 10
+        os.utime(tmp_path / "hot_a.py", (later, later))
         importlib.invalidate_caches()
         hot_update.reload_module("hot_a")
         assert user.f() == 2
