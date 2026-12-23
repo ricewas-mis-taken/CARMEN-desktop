@@ -2,6 +2,7 @@
 detached tray thread as background threads, then runs Qt's event loop on
 the main thread (Qt requirement: only the thread that constructs
 QApplication may create/touch widgets — see qt_gui_thread.py)."""
+import logging
 import os
 import subprocess
 import sys
@@ -128,6 +129,12 @@ def main():
             app.styleHints().setColorScheme(Qt.ColorScheme.Light)
         except Exception:
             pass
+        # Popups and floating windows must show even while Carmen is not the active app (see qt_ui/mac_windows.py).
+        try:
+            from qt_ui import mac_windows
+            mac_windows.install(app)
+        except Exception:
+            logging.getLogger(__name__).exception("could not install the Mac window rules")
     import gc_guard
     gc_guard.install(app)            # cycle collection only ever runs on this thread (see gc_guard)
     # Background threads (sync, saving, the API) share the interpreter lock with the interface. The default

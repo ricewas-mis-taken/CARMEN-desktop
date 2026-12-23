@@ -6,6 +6,8 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 import session_manager
 from qt_ui.ui_kit import INK, MUTED
 
+from qt_ui import tool_window
+
 _OPEN = []
 
 _CHOICES = (
@@ -27,14 +29,14 @@ def length_text(seconds):
 def ask(timestamp, seconds, done=None):
     popup = _Popup(timestamp, seconds, done)
     _OPEN.append(popup)
-    popup.show()
-    popup.raise_()
+    tool_window.bring_up(popup)
     return popup
 
 
 class _Popup(QWidget):
     def __init__(self, timestamp, seconds, done):
         super().__init__(None, Qt.Tool | Qt.WindowStaysOnTopHint)
+        tool_window.keep_visible(self)
         self.setObjectName("PopupBg")
         self.setWindowTitle("What was that pause?")
         self.setMinimumWidth(420)

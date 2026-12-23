@@ -112,7 +112,12 @@ def save_plan(day, entries):
         title = plan_ml.strip_duration(text) if plan_ml.parse_minutes(text) else text
         item = {"id": uuid.uuid4().hex, "text": title, "kind": kind, "tags": tags,
                 "minutes": int(minutes) if minutes else None, "done": False, "doneAt": None,
-                "ref": None, "start": None}
+                "ref": None, "start": None,
+                # which of your tasks this line is (its rules are used when you start it), and in plain words
+                # where its minutes came from; both only for tasks, None otherwise
+                "taskId": entry.get("taskId") if kind == "task" else None,
+                "why": (entry.get("why") or None) if kind == "task" else None,
+                "link": entry.get("link") if kind == "task" and entry.get("link") in ("review",) else None}
         predicted = entry.get("predicted") or {}
         changed = bool(predicted) and (predicted.get("label") != kind or sorted(predicted.get("tags") or []) != sorted(tags))
         plan_ml.teach(text, kind, tags=tags, minutes=item["minutes"], corrected=changed)
@@ -235,9 +240,44 @@ def set_minutes(day, item_id, minutes):
         if target is None or target["kind"] != "task":
             return False
         target["minutes"] = max(plan_ml.MIN_MINUTES, min(plan_ml.MAX_MINUTES, int(minutes)))
+        target["why"] = "You set it"
         _store_day(day, loaded["items"], loaded["madeAt"])
     plan_ml.teach(target["text"], "task", tags=target["tags"], minutes=target["minutes"])
     return True
+
+
+def refresh_estimates(day):
+    """Brings a day's task lengths up to date with what Carmen knows now. A line with no reason yet (planned
+    before estimates came from real data) gets one if real data has an answer, plus its task or review link;
+    a review line that is not done is re-counted, since what is due changes during the day. Lengths you typed
+    or set are never touched. Returns True if anything changed."""
+    import plan_estimate
+    changed = False
+    with _lock:
+        loaded = load_day(day)
+        for item in loaded["items"]:
+            if item["kind"] != "task" or item.get("done"):
+                continue
+            why = item.get("why")
+            if why in ("You set it", "You wrote it"):
+                continue
+            if why is not None and item.get("link") != "review":
+                continue
+            found = plan_estimate.estimate(item["text"], day)
+            if not found:
+                continue
+            if found.get("taskId") and not item.get("taskId"):
+                item["taskId"] = found["taskId"]
+                changed = True
+            if found.get("kind") == "review" and item.get("link") != "review":
+                item["link"] = "review"
+                changed = True
+            if found.get("minutes") and (found["minutes"] != item.get("minutes") or found.get("why") != why):
+                item["minutes"], item["why"] = found["minutes"], found.get("why")
+                changed = True
+        if changed:
+            _store_day(day, loaded["items"], loaded["madeAt"])
+    return changed
 
 
 def remove_item(day, item_id):

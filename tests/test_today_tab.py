@@ -80,7 +80,7 @@ def test_a_task_past_the_usual_stop_is_flagged(qtbot):
     plan_store.save_plan(TODAY, [{"text": "huge job 8 h", "kind": "task", "minutes": 480, "tags": []},
                                  {"text": "huge job two 8 h", "kind": "task", "minutes": 480, "tags": []}])
     tab = _tab(qtbot)
-    assert "Past the time you usually stop" in _texts(tab)
+    assert "Runs past the time you usually stop" in _texts(tab)
 
 
 def test_the_menu_can_turn_a_line_into_another_kind(qtbot):

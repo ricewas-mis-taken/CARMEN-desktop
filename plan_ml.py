@@ -305,9 +305,11 @@ def apply_remote_examples(items):
     return changed
 
 
-def predict(line):
-    """The whole guess for a line: {"label", "probs", "confidence", "auto", "tags", "minutes", "minutesSource"}.
-    `auto` is True only when it is sure enough to file the line without asking."""
+def predict(line, day=None):
+    """The whole guess for a line: {"label", "probs", "confidence", "auto", "tags", "minutes", "minutesSource",
+    "taskId"}. `auto` is True only when it is sure enough to file the line without asking. Minutes come, in
+    order, from what was typed ("45 min"), then from real data (plan_estimate: reviews due, a task's goal,
+    counted work), then from what you gave this exact line before, then from similar lines."""
     text = (line or "").strip()
     model = _current_model()
     exact = _exact_lesson(text)
@@ -326,14 +328,25 @@ def predict(line):
         tags = predict_tags(text, model)
         minutes, source = None, None
     typed = parse_minutes(text)
+    import plan_estimate
+    if label != "task" and exact is None and plan_estimate.match_task(text) is not None:
+        label = "task"                      # it names one of your tasks: that is what it is
+    found = plan_estimate.estimate(text, day) if label == "task" else None
+    task_id = (found or {}).get("taskId")
     if typed:
-        minutes, source = typed, "typed"
-    elif label == "task" and not minutes:
+        minutes, source = typed, "You wrote it"
+    elif found and found.get("minutes") and (found["kind"] == "review" or not minutes):
+        minutes, source = found["minutes"], found["why"]
+    elif label == "task" and minutes:
+        source = "What you gave this line before"
+    elif label == "task":
         minutes, source = estimate_minutes(text, tags, model)
-    elif label == "task" and "quick" in tags:
-        minutes = minutes or QUICK_MINUTES
+        if "quick" in tags:
+            minutes = min(minutes, QUICK_MINUTES)
     return {"label": label, "probs": probs, "confidence": probs[label], "auto": auto, "tags": tags,
-            "minutes": minutes if label == "task" else None, "minutesSource": source if label == "task" else None}
+            "minutes": minutes if label == "task" else None, "minutesSource": source if label == "task" else None,
+            "taskId": task_id if label == "task" else None,
+            "estimateKind": (found or {}).get("kind") if label == "task" else None}
 
 
 def _exact_lesson(text):
@@ -371,15 +384,15 @@ def estimate_minutes(line, tags=None, model=None):
     model = model or _current_model()
     first = (_WORD.findall((line or "").lower()) or [""])[0]
     pool = model.minutes.get("first:" + first) or []
-    source = "your earlier " + first + " lines" if pool else None
+    source = "Like your earlier \"" + first + "\" lines" if pool else None
     for tag in tags or []:
         if pool:
             break
         pool = model.minutes.get("tag:" + tag) or []
-        source = "your earlier " + tag + " tasks" if pool else None
+        source = "Like your earlier " + tag + " tasks" if pool else None
     overall = _median(model.minutes.get("all") or []) or DEFAULT_MINUTES
     if not pool:
-        return overall, ("your usual task" if model.minutes.get("all") else "a guess")
+        return overall, ("Your usual task length" if model.minutes.get("all") else "A first guess; change it and Carmen learns")
     k = 2.0                       # as if two typical answers sat beside the person's own
     typical = overall
     est = (k * math.log(typical) + sum(math.log(m) for m in pool)) / (k + len(pool))

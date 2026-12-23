@@ -164,6 +164,8 @@ class _EndButton(QPushButton):
 class MiniTimer(QWidget):
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        from qt_ui import tool_window
+        tool_window.keep_visible(self)      # the mini timer floats over other apps on a Mac too
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setMouseTracking(True)
         self.setMinimumSize(*MIN_SIZE)
@@ -375,7 +377,8 @@ class MiniTimer(QWidget):
             else:
                 pause_reason.ask(self, self.refresh)
         elif kind == "parked":
-            session_manager.swap_with_parked(view["parkId"])        # it becomes the running one
+            from qt_ui import review_tab
+            review_tab.switch_to_parked(view["parkId"])             # it becomes the running one
             self._key = ("session",)
             self.refresh()
         else:
