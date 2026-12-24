@@ -1435,3 +1435,7 @@ link) are optional; the extension does not read plans.
   login (weeks away). Fork: launchd KeepAlive, or the supervisor Windows already uses. KeepAlive true would
   reopen Carmen after a deliberate Quit; SuccessfulExit=false would not know about the update restart. The
   supervisor restarts after a crash or kill, stays closed after Quit and handles the relaunch code.
+
+2026-12-24 - Linked guides defaults to the real family server.
+The sign-in box used to preselect the development server on localhost, so a student's sign-in would fail. The default
+backend is now "supabase"; the server fields are only shown to someone whose config already says "dev".

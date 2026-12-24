@@ -362,6 +362,8 @@ def test_make_transport_picks_the_backend(monkeypatch):
     monkeypatch.setattr(config, "load_config", lambda: {"familyBackend": "supabase"})
     assert family_sync.make_transport().name == "supabase"
     monkeypatch.setattr(config, "load_config", lambda: {})
+    assert family_sync.make_transport().name == "supabase"      # the default a student gets
+    monkeypatch.setattr(config, "load_config", lambda: {"familyBackend": "dev"})
     assert family_sync.make_transport().name == "rest"
 
 

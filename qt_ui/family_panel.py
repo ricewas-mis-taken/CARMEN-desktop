@@ -101,7 +101,7 @@ class FamilyPanel(QWidget):
         outer.addWidget(dialog_title("Linked guides"))
         outer.addWidget(role_label(
             "A parent or instructor can link to you. You see who is linked and what they can see, "
-            "and you can end any link in one click.", "subtitle", wrap=True))
+            "and you can end any link from here.", "subtitle", wrap=True))
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -199,13 +199,17 @@ class FamilyPanel(QWidget):
             self._password = QLineEdit()
             self._password.setEchoMode(QLineEdit.Password)
             box.addWidget(self._password)
-            box.addWidget(field_label("Family server"))
+            self._server_label = field_label("Family server")
+            box.addWidget(self._server_label)
             self._backend = QComboBox()
-            self._backend.addItem("Carmen family server (development)", "dev")
-            self._backend.addItem("Supabase project", "supabase")
-            self._backend.setCurrentIndex(1 if snap.get("backend") == "supabase" else 0)
+            self._backend.addItem("Carmen", "supabase")
+            # the development server only exists for someone who already chose it
+            if snap.get("backend") == "dev" and snap.get("base"):
+                self._backend.addItem("Development server", "dev")
+                self._backend.setCurrentIndex(1)
             box.addWidget(self._backend)
-            box.addWidget(field_label("Server address"))
+            self._base_label = field_label("Server address")
+            box.addWidget(self._base_label)
             self._urls = {"dev": snap["base"] or "http://localhost:8420",
                           "supabase": snap.get("supabaseUrl") or "https://wwkoiwegmgweblyaxmdw.supabase.co"}
             self._shown_backend = self._backend.currentData()
@@ -218,7 +222,11 @@ class FamilyPanel(QWidget):
             box.addWidget(self._key)
             self._backend.currentIndexChanged.connect(self._backend_changed)
             self._backend_changed()
-            box.addWidget(note("Only change this if you were given a different address. It must be https:// unless it is on this computer."))
+            hint = note("Only change this if you were given a different address. It must be https:// unless it is on this computer.")
+            box.addWidget(hint)
+            if snap.get("backend") != "dev":            # nothing for a student to choose: keep the fields out of sight
+                for widget in (self._server_label, self._backend, self._base_label, self._base, self._key_label, self._key, hint):
+                    widget.setVisible(False)
             self._message = QLabel("")
             self._message.setWordWrap(True)
             self._message.setVisible(False)
@@ -237,8 +245,9 @@ class FamilyPanel(QWidget):
             now = self._backend.currentData()
             self._shown_backend = now
             self._base.setText(self._urls[now])
-            self._key.setVisible(now == "supabase")
-            self._key_label.setVisible(now == "supabase")
+            if self._backend.count() > 1:
+                self._key.setVisible(now == "supabase")
+                self._key_label.setVisible(now == "supabase")
         except RuntimeError:
             pass
 

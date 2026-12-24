@@ -681,7 +681,7 @@ class FamilySync:
         last_ok = data.get("lastOkMs")
         return {
             "enabled": self.enabled(), "signedIn": bool(self.enabled() and self.t.is_signed_in()),
-            "base": self.settings.get("familyApiBase", ""), "backend": self.settings.get("familyBackend", "dev") or "dev",
+            "base": self.settings.get("familyApiBase", ""), "backend": self.settings.get("familyBackend", "supabase") or "supabase",
             "supabaseUrl": self.settings.get("familySupabaseUrl", ""), "supabaseKey": self.settings.get("familySupabaseKey", ""), "user": data.get("user"),
             "links": out_links, "notices": list(reversed(data.get("notices") or [])),
             "unreadNotices": sum(1 for n in data.get("notices") or [] if not n.get("read") and not n.get("silent")),
@@ -741,10 +741,10 @@ class _ConfigSettings:
 
 
 def make_transport(backend=None, base=None, key=None):
-    """The ONE place that chooses the backend: config "familyBackend" ("dev" default, or "supabase"), or the arguments."""
+    """The ONE place that chooses the backend: config "familyBackend" ("supabase" default, or "dev"), or the arguments."""
     import config
     cfg = config.load_config()
-    backend = backend or cfg.get("familyBackend") or "dev"
+    backend = backend or cfg.get("familyBackend") or "supabase"
     if backend == "supabase":
         import family_supabase
         return family_supabase.SupabaseFamilyTransport(base or cfg.get("familySupabaseUrl") or family_supabase.DEFAULT_URL,

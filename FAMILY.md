@@ -75,8 +75,8 @@ running session: `{name, kind, ...}`) so the extension can say "Set by <name>"; 
 
 ## Backends
 
-`family_transport.py` is the interface. Two implementations, chosen by the config key `familyBackend` (`dev` by default,
-or `supabase`) in `family_sync.make_transport()`, and by the **Family server** choice in Options -> Linked guides -> sign-in:
+`family_transport.py` is the interface. Two implementations, chosen by the config key `familyBackend` (`supabase` by default,
+or `dev`) in `family_sync.make_transport()`, and by the **Family server** choice in Options -> Linked guides -> sign-in:
 
 * `family_rest.py` talks to the CarmenLinked dev backend (`familyApiBase`, default `http://localhost:8420`).
 * `family_supabase.py` talks to the real Supabase project (`familySupabaseUrl`, default `https://wwkoiwegmgweblyaxmdw.supabase.co`;
