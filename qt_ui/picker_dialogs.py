@@ -39,6 +39,7 @@ import session_history
 import session_manager
 import window_tracker
 import qt_ui.checklist as checklist
+from qt_ui import app_groups
 from qt_ui.ui_kit import accent, danger, dialog_title, field_label, role_label
 
 _open_windows = set()
@@ -90,6 +91,10 @@ class _Checklist:
 
     def add_separator_label(self, text):
         self._add_row.add_separator_label(text)
+
+    @property
+    def boxes(self):
+        return self._checkboxes_by_key
 
     def checked_keys(self):
         return checklist.get_checked(self._checkboxes_by_key)
@@ -164,7 +169,11 @@ class _BlocklistPicker(QWidget):
 
             self._add_browser_profile_rows()
 
-            layout.addWidget(field_label("Not listed?", "add an app by its .exe name, or browse for it"))
+            app_keys = [k for _box, k in self._checklist.boxes.values() if k not in self._profile_aumi_keys]
+            self.groups = app_groups.GroupBar(self._checklist.boxes, app_keys)
+            layout.insertWidget(layout.indexOf(self._checklist.widget), self.groups)
+
+            layout.addWidget(field_label("Not listed?", "add an app by name, or browse for it"))
 
             manual_row = QHBoxLayout()
             self._manual_edit = QLineEdit()
@@ -278,7 +287,10 @@ class _BlocklistPicker(QWidget):
         if not process_name:
             self._manual_status.setText("Enter an exe name or browse for a file.")
             return
-        if not process_name.lower().endswith(".exe"):
+        if sys.platform == "darwin":
+            if process_name.lower().endswith(".app"):
+                process_name = process_name[:-4]
+        elif not process_name.lower().endswith(".exe"):
             self._manual_status.setText("Process name must end in .exe.")
             return
         self._checklist.add_row(process_name, process_name, checked=True)
@@ -286,9 +298,12 @@ class _BlocklistPicker(QWidget):
         self._manual_edit.setText("")
 
     def _browse_for_exe(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Pick an executable", "", "Executables (*.exe);;All files (*.*)"
-        )
+        if sys.platform == "darwin":
+            path, _ = QFileDialog.getOpenFileName(self, "Pick an app", "/Applications", "Apps (*.app);;All files (*)")
+        else:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Pick an executable", "", "Executables (*.exe);;All files (*.*)"
+            )
         if path:
             self._add_manual_entry(os.path.basename(path))
 

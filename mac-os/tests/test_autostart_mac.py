@@ -22,12 +22,12 @@ def test_writes_plist_without_starting_a_second_copy_when_missing(tmp_path, monk
     assert written["Label"] == "com.carmenfocus.app"
     assert written["RunAtLoad"] is True
     assert written["KeepAlive"] is False
-    expected_main_py = os.path.join(
+    expected_entry = os.path.join(
         os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(autostart_mac.__file__)))),
-        "main.py",
+        "supervisor.py",
     )
-    assert written["ProgramArguments"] == [sys.executable, expected_main_py, "--autostart"]
-    assert written["WorkingDirectory"] == os.path.dirname(expected_main_py)
+    assert written["ProgramArguments"] == [sys.executable, expected_entry, "--autostart"]
+    assert written["WorkingDirectory"] == os.path.dirname(expected_entry)
 
     assert calls == [], "loading it now would start a second copy of the running app"
 
