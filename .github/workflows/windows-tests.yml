@@ -1,0 +1,40 @@
+name: windows-tests
+
+on:
+  push:
+    branches: [tmp-win-midnight]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [tmp-win-midnight, family-guide-rules, family-supabase-transport]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-dev.txt pytest-github-actions-annotate-failures
+      - name: tests at the real time
+        continue-on-error: true
+        run: python -m pytest tests -q -p no:randomly --continue-on-collection-errors
+      - name: family tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ -d tests_family ]; then python -m pytest tests_family -q; fi
+      - name: clock-sensitive tests just after local midnight
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $h = [DateTime]::UtcNow.Hour
+          if ($h -ge 1 -and $h -le 12) { tzutil /s ("UTC-{0:00}" -f $h) } elseif ($h -ge 13) { Write-Host "no whole-hour zone tried" }
+          python -c "import datetime; print('local time', datetime.datetime.now())"
+          python -m pytest tests/test_goal_notify.py tests/test_home_tab.py tests/test_review_counts_for_task.py tests/test_api_server_socket.py -q -p no:randomly
