@@ -2,8 +2,12 @@
 task card's live count, and after it ends, from the session history."""
 from datetime import date, datetime, timedelta
 
+import pytest
+
 import session_manager
 import tasks_store
+
+pytestmark = pytest.mark.usefixtures("midday")
 
 
 def test_running_and_finished_reviews_count_toward_the_linked_task(isolate_state, tmp_path, monkeypatch):

@@ -156,7 +156,7 @@ def test_milestones_and_welcome_lines():
     assert home.importance_colour(10) != home.importance_colour(1)
 
 
-def test_a_running_task_session_counts_toward_today_as_it_goes(isolate_state, tmp_path, monkeypatch):
+def test_a_running_task_session_counts_toward_today_as_it_goes(midday, isolate_state, tmp_path, monkeypatch):
     import session_manager as sm
     monkeypatch.setattr(tasks_store, "TASKS_PATH", str(tmp_path / "tasks.json"))
     task = tasks_store.create_task({"name": "Essay", "targetMinutes": 60})

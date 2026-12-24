@@ -39,6 +39,10 @@ def running_server(monkeypatch):
     thread = threading.Thread(target=api_server.run_server, daemon=True)
     thread.start()
     assert _wait_until_listening(port)
+    # the socket listens from inside make_server(), a moment before run_server stores the server
+    deadline = time.monotonic() + 5
+    while api_server._server is None and time.monotonic() < deadline:
+        time.sleep(0.01)
     yield port
     api_server._server.shutdown()
     api_server._server.server_close()

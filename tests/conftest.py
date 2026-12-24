@@ -297,3 +297,23 @@ def _stop_leftover_review_banners():
             banner._tick_timer.stop()
         except (RuntimeError, AttributeError):      # already deleted by Qt, or never started a clock
             pass
+
+
+@pytest.fixture
+def midday(monkeypatch, request):
+    """Pins "now" to noon today. Tests that say "started 31 minutes ago" and count
+    today's time would otherwise lose part of it to yesterday just after midnight."""
+    import datetime as dt
+
+    import session_manager
+    import tasks_store
+
+    noon = dt.datetime.combine(dt.date.today(), dt.time(12))
+
+    class Noon(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return noon if tz is None else noon.astimezone(tz)
+
+    for module in (session_manager, tasks_store, request.module):
+        monkeypatch.setattr(module, "datetime", Noon, raising=False)

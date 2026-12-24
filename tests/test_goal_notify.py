@@ -6,6 +6,8 @@ import goal_notify
 import session_manager as sm
 import tasks_store
 
+pytestmark = pytest.mark.usefixtures("midday")
+
 
 @pytest.fixture
 def world(tmp_path, monkeypatch, isolate_state):
