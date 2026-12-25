@@ -47,14 +47,18 @@ _CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if hasattr(subprocess, "CREATE_N
 
 
 def _run_git(*args):
-    return subprocess.run(
-        ["git", *args],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        timeout=30,
-        creationflags=_CREATE_NO_WINDOW,
-    )
+    try:
+        return subprocess.run(
+            ["git", *args],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired:
+        # A slow or dead network is an ordinary failed fetch, not a crash report every minute.
+        return subprocess.CompletedProcess(["git", *args], 1, "", f"git {args[0]} timed out")
 
 
 def _current_branch():
