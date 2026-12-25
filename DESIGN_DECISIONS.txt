@@ -1230,6 +1230,32 @@ instead of being cut off. Per-dialog resize() calls stay as the preferred size. 
   computer was last used) and which nudges it already showed. Not synced: plan_reports.jsonl (reports are for me to
   read, not for the model).
 
+2026-11-24  Linked guides (family features): a guide's rules run as ordinary Carmen sessions, behind a transport seam
+  Forks and what was chosen:
+  - A guide-started session / study block is a normal session_manager session (source "guide" plus a "guide" record
+    shown as "Set by <name>"), not a second enforcement path. The same window tracker, lock popups and history apply.
+    Rejected: a parallel overlay-only mode (two enforcers to keep in step, and the history/summary would miss it).
+    The student can end it early (the guide sees it); a guide session refuses student-added sites (that would undo
+    the guide's deny list). A guide ending a session is filed "natural" so it reads as completed on REST and in the
+    Supabase projection (which maps only "manual" to ended_early).
+  - Fail-safe, not fail-open and not fail-closed: server data is replaced only by a complete valid copy
+    (family_rules.sanitize_*); one malformed study block rejects the whole schedule; a malformed command is declined;
+    offline keeps the cached rules/blocks. Same rule as the browser extension's rules cache.
+  - Deny first, and an allow list cannot say "except": denied hosts are dropped from the session's allow list; the full
+    deny list is exposed read-only at GET /family/rules for the extension. Extension-side use is NOT done yet.
+  - Transport seam: family_transport.py (interface), family_rest.py (dev backend), family_supabase.py (documented stub,
+    never called; the user chose a new Supabase project, ref wwkoiwegmgweblyaxmdw). Rejected: calling Supabase tables
+    directly from family_sync (the Supabase schema forbids client writes to student_status/session_summaries; the
+    existing sync rows feed them through a trigger), and writing an unrunnable Supabase client.
+  - Consent is time-bound: uploads are gated by the active links' scopes and start at the moment of consent (history
+    watermark, screen-time marks), hostnames only; with no link only the heartbeat is sent.
+  - Study blocks never interrupt a session the student started (parity with the extension); ending one early skips it for
+    that day and tells the backend (POST /me/schedule/skips).
+  - Refresh sends the device id so the backend's grace replay survives a crash; https is required off-loopback.
+  - Off by default (config familyEnabled); per computer, not in SHARED_SETTINGS.
+  Left for later: extension consumption of /family/rules, requests/assignments/kudos UI, per-violation timeline events.
+  Cross-reference: carmen-extension (and carmen-guide-extension) DESIGN_DECISIONS.txt -- add a matching 2026-11-24
+  "Linked guides" entry pointing here; /family/rules is the contract between the two.
 2026-11-26  A review started over its own paused pomodoro, and resuming that pomodoro
   Starting a review while its task's pomodoro is paused already gives the review its own blocking session and leaves
   the pomodoro paused and waiting (it is never auto-resumed). The fork was what "Switch to this" on that waiting
@@ -1334,6 +1360,26 @@ link) are optional; the extension does not read plans.
   follow the screen the mouse is on, not always the primary screen.
   Tested against a stand-in for the native window (tests/test_mac_windows.py) and checked once against real
   NSPanels created hidden. Windows is unchanged.
+
+2026-12-23  Family uploads: consent is a moment, and pushed links are opened from their note
+  - Screen time: the first pass after a sign-in only records today's per-site totals as a baseline. Those totals
+    are cumulative, so treating "nothing counted yet" as zero sent the whole day from before consent. Signing in
+    again (also for the same account) resets the upload marks, so time spent signed out is never sent.
+  - Finished sessions: the watermark follows session_history.sync_stamp and only moves forward. A second mark,
+    consentAt, is when a linked guide could first see sessions (cleared while nobody can). Sessions that ended
+    before it are never built, however often they are edited. Fork: take consent to be the sign-in, or the moment
+    a link can see sessions. The second: signed in with nobody linked, nothing is meant for anyone.
+  - "Open link" on a pushed-link note allows that site in the running session only when the session is by the
+    guide who sent it, so an old note from an ended link cannot widen another guide's lock. The browser guide
+    extension (openPushedLink) allows it in any running session.
+  - The extensions read /family/rules only; nothing changes for them.
+
+2026-12-23  A session that straddles consent is cut at the consent moment, not dropped
+  A session running when a guide first could see it used to go up whole, with the earlier visits, unblocks and
+  pause time. Fork: withhold the whole session, or report only the part from consent on. The second: the guide
+  still sees that the student was working, and nothing earlier. family_report.since_consent does the cut for both
+  the finished-session upload and the live status (which has its own mark, statusSince, because a link can share
+  status without sharing sessions). The extensions upload nothing from the desktop, so nothing changes for them.
 
 2026-12-07  Carmen replaces its own menu-bar item when macOS drops it
   Seen: Carmen running, but its status item parked at the bottom-left corner, off the menu bar. The cause is
