@@ -45,6 +45,13 @@ from qt_ui.ui_kit import accent, danger, dialog_title, field_label, role_label
 _open_windows = set()
 
 
+def app_label(display_name, process_name, gap=" "):
+    """"Name (file)", or just the name when the two are the same (on a Mac they almost always are)."""
+    if display_name.lower() == process_name.lower():
+        return display_name
+    return f"{display_name}{gap}({process_name})"
+
+
 def _track(win):
     _open_windows.add(win)
     win.destroyed.connect(lambda: _open_windows.discard(win))
@@ -163,7 +170,7 @@ class _BlocklistPicker(QWidget):
             for app in apps:
                 self._checklist.add_row(
                     app["process_name"],
-                    f"{app['display_name']}   ({app['process_name']})",
+                    app_label(app["display_name"], app["process_name"], "   "),
                     checked=app["process_name"].lower() in self._saved,
                 )
 
