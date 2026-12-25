@@ -302,7 +302,8 @@ class _SessionCard(QFrame):
         if pomodoro:
             chips.addWidget(chip(f"Pomodoro {pomodoro.get('currentCycle')}/{pomodoro.get('totalCycles')}",
                                  "#6C3FA8"))
-        chips.addWidget(chip("Hard lock" if session.get("lockMode") == "hard" else "Soft lock"))
+        self.lock_chip = chip("Hard lock" if session.get("lockMode") == "hard" else "Soft lock")
+        chips.addWidget(self.lock_chip)
         if session.get("beside"):
             chips.addWidget(chip("Beside session"))
         if end_type == "nuclear":
@@ -322,6 +323,13 @@ class _SessionCard(QFrame):
         self.arrow.setStyleSheet(f"font-size:12px;color:{FAINT};background:transparent;")
         row.addWidget(self.arrow)
         self._outer.addLayout(row)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # In a narrow window the lock tag gives its room to the session's name, which was cut to "Math olympiad p...".
+        narrow = event.size().width() < 600
+        self.lock_chip.setVisible(not narrow)
+        self.setToolTip(self.lock_chip.text() if narrow else "")
 
     @property
     def expanded(self):
@@ -585,6 +593,8 @@ class HistoryTab(QWidget):
             self._stat_grid.removeWidget(stat)
         for index, stat in enumerate(self._stats):
             self._stat_grid.addWidget(stat, index // columns, index % columns)
+        for column in range(4):          # an unused column must not keep half the row for itself
+            self._stat_grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
