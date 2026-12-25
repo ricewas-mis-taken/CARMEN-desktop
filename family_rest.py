@@ -337,6 +337,9 @@ class FamilyRest(FamilyTransport):
     def post_screentime(self, items):
         return self._request("POST", "/me/screentime", body=items)
 
+    def post_score(self, items):
+        return self._request("POST", "/me/score-events", body=items)
+
     def commands(self):
         return self._request("GET", "/me/commands")
 

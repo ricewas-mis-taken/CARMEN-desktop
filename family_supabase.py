@@ -715,7 +715,7 @@ class SupabaseFamilyTransport(FamilyTransport):
             raise FamilyError("malformed", "The server's reply was not understood.", status, offline=True)
         return parsed
 
-    def _rest(self, method, path, body=None, timeout=None, retry=True):
+    def _rest(self, method, path, body=None, timeout=None, retry=True, headers=None):
         """A PostgREST call with the user's access token. A 401 renews the token once and retries once."""
         with self._lock:
             token = self._access
@@ -726,10 +726,10 @@ class SupabaseFamilyTransport(FamilyTransport):
                     token = self._access
             if not token:
                 raise FamilyError("signed_out", "Not signed in.", 401)
-        status, parsed, _headers, raw = self._send(method, path, body, {"Authorization": f"Bearer {token}"}, timeout)
+        status, parsed, _headers, raw = self._send(method, path, body, {**(headers or {}), "Authorization": f"Bearer {token}"}, timeout)
         if (status == 401 or (isinstance(parsed, dict) and parsed.get("code") in ("PGRST301", "PGRST302", "PGRST303"))) and retry:
             self.refresh(token)                      # raises session_lost / offline
-            return self._rest(method, path, body, timeout, retry=False)
+            return self._rest(method, path, body, timeout, retry=False, headers=headers)
         if status >= 400:
             raise error_from_rest(status, parsed)
         if parsed is None and raw:
@@ -800,6 +800,14 @@ class SupabaseFamilyTransport(FamilyTransport):
         done = [validate_summary(s, i) for i, s in enumerate(items)]
         reply = self.rpc("me_push_summaries", {"p_items": [{"id": o["id"], "data": to_session_history(o)} for o in done], "p_fields": SUMMARY_FIELDS})
         return {"accepted": (reply or {}).get("accepted", len(done))}
+
+    def post_score(self, items):
+        uid = self._uid()
+        rows = [{"student_id": uid, "key": x["key"], "day": x["date"], "kind": x["kind"], "points": x["points"], "note": x["note"]}
+                for x in items[:200]]
+        self._rest("POST", "/rest/v1/score_events?on_conflict=student_id,key", rows,
+                   headers={"Prefer": "resolution=ignore-duplicates,return=minimal"})
+        return {"accepted": len(rows)}
 
     def post_screentime(self, items):
         if not isinstance(items, list) or len(items) > 5000:

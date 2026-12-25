@@ -90,6 +90,10 @@ class FamilyTransport:
         """POST /me/screentime [ {day, hostname, seconds, at} ]  (hostnames only)"""
         raise NotImplementedError
 
+    def post_score(self, items):
+        """POST /me/score-events [ {key, date, kind, points, note} ]  (a key already there is left alone)"""
+        raise NotImplementedError
+
     # ---- what guides send ----
     def commands(self):
         """GET /me/commands -> pending, unexpired commands from guides who still have an active link."""

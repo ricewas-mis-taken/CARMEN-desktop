@@ -154,6 +154,15 @@ def test_07_status_summary_screentime_reach_the_guide(world):
     assert world.b.guide("GET", f"/students/{world.sid}/status")[1]["state"] != "live"
 
 
+def test_07b_score_points_land_once_and_the_guide_sees_them(world):
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    point = {"key": "review:abc", "date": day, "kind": "review", "points": 6, "note": "a review"}
+    world.t.post_score([point])
+    world.t.post_score([dict(point, points=20)])          # same key: ignored
+    status, score = world.b.guide("GET", f"/students/{world.sid}/score")
+    assert status == 200 and [e["delta"] for e in score["events"]] == [6], score
+
+
 def test_08_transparency_lists_and_notifications(world):
     shared = world.t.shared_log(50)
     assert {"heartbeat", "status", "summaries", "screentime"} <= {s["kind"] for s in shared}

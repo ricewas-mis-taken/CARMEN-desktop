@@ -394,3 +394,19 @@ def test_live_status_of_a_session_running_at_consent_leaves_out_what_came_before
     st = t.statuses[-1]
     assert st["startedAt"] == family_report.to_utc_iso("2026-11-23T10:00:00")
     assert st["violations"] == 1 and st["pausedMin"] == 15
+
+
+def test_score_points_upload_once_without_names_and_only_from_when_a_link_began(tmp_path):
+    s, t, host, _, _ = make(tmp_path)
+    host.score_ledger = [
+        {"key": "review:Two Sum:2026-11-23T10:00:00", "date": "2026-11-23", "kind": "review", "points": 6, "note": "Two Sum: on time"},
+        {"key": "goal:2000-01-01", "date": "2000-01-01", "kind": "goals", "points": 12, "note": "before any link"},
+    ]
+    t.links = []
+    s.tick(force=True)
+    assert t.score == []
+    t.links = [link(scopes=["score"])]
+    s.tick(force=True)
+    s.tick(force=True)
+    assert [(r["kind"], r["points"], r["note"]) for r in t.score] == [("review", 6, "a review")]
+    assert "Two Sum" not in repr(t.score)

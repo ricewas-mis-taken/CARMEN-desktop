@@ -20,6 +20,7 @@ class FakeTransport(FamilyTransport):
         self.cmds = []
         self.acked = {}
         self.summaries, self.screen, self.statuses, self.hbs, self.skips = [], [], [], [], []
+        self.score = []
         self.raw = {}              # name -> raw value to return instead (to test malformed replies)
 
     def _go(self, name, value=None):
@@ -45,6 +46,7 @@ class FakeTransport(FamilyTransport):
     def post_status(self, payload): r = self._go("status", {"ok": True}); self.statuses.append(payload); return r
     def post_summaries(self, items): r = self._go("summaries", {"accepted": len(items)}); self.summaries += items; return r
     def post_screentime(self, items): r = self._go("screentime", {"accepted": len(items)}); self.screen += items; return r
+    def post_score(self, items): r = self._go("score", {"accepted": len(items)}); self.score += items; return r
     def commands(self): return self._go("commands", [c for c in self.cmds if c["id"] not in self.acked])
     def ack_command(self, cid, applied): r = self._go("ack", {"ok": True}); self.acked[cid] = applied; return r
     def rules(self): return self._go("rules", self.rules_doc)
@@ -69,6 +71,7 @@ class FakeTransport(FamilyTransport):
 
 class FakeHost:
     def __init__(self):
+        self.score_ledger = []
         self.session = {"isActive": False, "isPaused": False, "isBreak": False, "sessionId": None, "guide": None,
                         "lockMode": "soft", "domainWhitelist": [], "violationLog": [], "violationCount": 0}
         self.actions = []
@@ -96,6 +99,7 @@ class FakeHost:
     def now_local_iso(self): return "2026-11-23T00:00:00"
     def history_after(self, wm): return [e for e in self.history if wm is None or session_history.sync_stamp(e) > wm]
     def domain_seconds_today(self): return "2026-11-23", dict(self.domains)
+    def score_events(self): return list(self.score_ledger)
     def notify(self, notice): self.notices.append(notice)
 
 

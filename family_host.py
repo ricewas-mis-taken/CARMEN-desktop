@@ -95,6 +95,13 @@ class DesktopHost:
         except Exception:
             return day, {}
 
+    def score_events(self):
+        import score_store
+        try:
+            return score_store.events()
+        except Exception:
+            return []
+
     def notify(self, notice):
         """A desktop notice, so nothing a guide does is silent. Best effort: the note is stored either way."""
         if notice.get("silent"):

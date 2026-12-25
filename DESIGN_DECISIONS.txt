@@ -1439,3 +1439,10 @@ link) are optional; the extension does not read plans.
 2026-12-24 - Linked guides defaults to the real family server.
 The sign-in box used to preselect the development server on localhost, so a student's sign-in would fail. The default
 backend is now "supabase"; the server fields are only shown to someone whose config already says "dev".
+
+2026-12-25 - Linked guides receive score points, stripped of names.
+No client uploaded the score ledger, so no guide ever saw a grade. The desktop now sends each point, from the day a
+link began, with a fixed note per kind and a hashed key: the ledger's own notes and keys hold task and review
+problem names, and every linked guide can read a point. The server ignores a key it already has. The alternative,
+computing the score on the server from uploaded summaries, would have disagreed with the number the app shows.
+The Carmen Guide extension scores its own sessions with the same numbers (carmen-guide-extension core/score.js).

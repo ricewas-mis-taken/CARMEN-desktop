@@ -39,6 +39,7 @@ STATUS_REFRESH_MS = 5 * 60 * 1000          # a status is re-sent at least this o
 HEARTBEAT_LOG_MS = 10 * 60 * 1000
 MAX_SUMMARY_BATCH = 200
 MAX_SCREEN_BATCH = 5000
+MAX_SCORE_BATCH = 200
 RECENT_OK_MS = 5 * 60 * 1000
 
 _FRIENDLY = {
@@ -618,6 +619,33 @@ class FamilySync:
                 data["queues"]["screentime"] = []
         store.update(put_screen)
         self._flush_queue("screentime", self.t.post_screentime, remote, now, MAX_SCREEN_BATCH)
+        self._upload_score(remote, flags, now)
+
+    def _upload_score(self, remote, flags, now):
+        """Score points not sent yet, from the day a guide could first see them (every link sees the score)."""
+        marks = self.store.get("uploadMarks")
+        since = marks.get("scoreSince") if flags["any"] else None
+        if flags["any"] and not since:
+            since = self.host.now_local_iso()[:10]
+        sent = marks.get("scoreSent") or []
+        if since != marks.get("scoreSince"):
+            marks["scoreSince"] = since
+            self.store.set(uploadMarks=marks)
+        if not since:
+            return
+        have = set(sent)
+        batch = [r for r in family_report.score_rows(self.host.score_events(), since) if r["key"] not in have][:MAX_SCORE_BATCH]
+        if not batch:
+            return
+        ok, value = remote("score", self.t.post_score, batch)
+        refused = not ok and not value.offline and value.status not in (401, 429) and 400 <= value.status < 500
+        if not ok and not refused:
+            return                                  # try again on a later pass
+        self.store.update(lambda d: d["uploadMarks"].__setitem__("scoreSent", sent + [r["key"] for r in batch]))
+        if ok:
+            self.store.log_sent("score", batch, now)
+        else:                                       # refused as invalid: do not wedge on it, and say so
+            self.store.log_sent("score", [], now, rejected=value.code, dropped=len(batch))
 
     def _flush_queue(self, name, send, remote, now, batch_size):
         queue = self.store.get("queues")[name]

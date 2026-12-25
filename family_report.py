@@ -294,3 +294,26 @@ def merge_screentime(queue, rows):
             out.append(copy)
             index[(copy["hostname"], copy["at"])] = copy
     return out[-2000:]
+
+
+# ---- Carmen Score points ----
+# The ledger's own notes and keys name tasks and review problems, and every linked guide can read a point, so a point
+# leaves this computer with a fixed note and a hashed key. The hash is stable, so the server still counts it once.
+SCORE_NOTES = {"goals": "the day's goals", "period": "a week or month goal", "extra": "beyond a goal",
+               "review": "a review", "overdue": "a review left overdue", "pauses": "pauses to look at other things",
+               "unblocks": "unblocking", "plan": "the daily plan", "fate": "a break on the review wheel"}
+
+
+def score_rows(events, since_day):
+    """The ledger's events dated `since_day` (YYYY-MM-DD) or later, in the shape /me/score-events takes."""
+    rows = []
+    for e in events or []:
+        if not isinstance(e, dict) or e.get("isDeleted") or e.get("kind") not in SCORE_NOTES:
+            continue
+        key, day, points = e.get("key"), e.get("date"), e.get("points")
+        if not isinstance(key, str) or not isinstance(day, str) or day < since_day or not isinstance(points, (int, float)):
+            continue
+        digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:32]
+        rows.append({"key": f"{e['kind']}:{digest}", "date": day[:10], "kind": e["kind"],
+                     "points": max(-30, min(20, int(points))), "note": SCORE_NOTES[e["kind"]]})
+    return rows
