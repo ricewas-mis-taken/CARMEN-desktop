@@ -17,6 +17,7 @@ If the live connection cannot be had (a network that blocks it, Realtime not
 switched on in Supabase), polling speeds back up to RETRY_SECONDS so nothing
 gets slower than before this module existed.
 """
+import base64
 import ctypes
 import json
 import sys
@@ -45,6 +46,8 @@ RETRY_SECONDS = 5                # poll interval while live is wanted but not wo
 MAX_BACKOFF_SECONDS = 60
 SETUP_BACKOFF_SECONDS = 300      # the server refused the subscription: do not hammer it
 JOIN_TIMEOUT_SECONDS = 10
+# A login handed to a new connection must outlast the next renewal, or the server cuts us off first.
+MIN_TOKEN_SECONDS = TOKEN_REFRESH_SECONDS + 5 * 60
 CHANNEL_TOPIC = "realtime:carmen-sync"
 
 _connect = _real_connect        # tests swap in a scripted socket
@@ -156,11 +159,31 @@ def _is_slow_lane_news(message, me):
     return record.get("device_id") != me
 
 
+def _seconds_left(token):
+    """How long a login token is still good for, or None if it cannot be read."""
+    try:
+        body = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        return float(claims["exp"]) - time.time()
+    except Exception:
+        return None
+
+
+def _current_token():
+    """The login token, renewed first if it has expired or soon will. get_access_token() alone never
+    notices that, and Supabase then refuses the subscription."""
+    token = auth_manager.get_access_token()
+    left = _seconds_left(token) if token else None
+    if left is not None and left < MIN_TOKEN_SECONDS and auth_manager.refresh_access_token():
+        token = auth_manager.get_access_token()
+    return token
+
+
 def _session():
     """One connection, from connecting until it ends. Returns why it ended:
     "idle" (no longer wanted), "dropped" (the line went away or went silent)."""
     user = auth_manager.get_current_user()
-    token = auth_manager.get_access_token()
+    token = _current_token()
     if not user or not token:
         return "dropped"
     me = device_id.get_device_id()

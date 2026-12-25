@@ -1373,3 +1373,18 @@ link) are optional; the extension does not read plans.
   login (weeks away). Fork: launchd KeepAlive, or the supervisor Windows already uses. KeepAlive true would
   reopen Carmen after a deliberate Quit; SuccessfulExit=false would not know about the update restart. The
   supervisor restarts after a crash or kill, stays closed after Quit and handles the relaunch code.
+
+2026-12-24  Bug sweep
+- Live sync renews a login that has expired or is about to before connecting (it was refused, and reported as a missing SQL setup).
+- Only one sync pass runs at a time (two shared a temporary cursor file and one failed).
+- The menu-bar card stays on the screen its item is on.
+- A git command that times out is a failed fetch, not an error report every minute.
+
+2026-12-24  Mac visual pass
+- Styled cards spell out their own button colours; the shared accent rule lost its background inside one.
+- Mac wording: Command in shortcut names, no "Windows", no app name repeated in brackets.
+- Long review names are shortened in the week view so the day workload stays on screen.
+
+2026-12-24  Keyboard closing and tab keys
+- Esc and Ctrl/Cmd+W close any popup through its own closeEvent; Esc is ignored once something has been typed.
+- Cmd/Ctrl+1 to 9 switch sidebar tabs, Cmd/Ctrl+W closes the main window (Carmen keeps running).
