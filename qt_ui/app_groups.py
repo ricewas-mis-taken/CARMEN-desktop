@@ -103,7 +103,7 @@ class GroupBar(QWidget):
         menu.exec(chip.mapToGlobal(chip.rect().bottomLeft()))
 
     def _chip(self, text, checkable=True):
-        chip = QPushButton(text)
+        chip = QPushButton(text.replace("&", "&&"))      # a single & is a hidden shortcut mark, not a letter
         chip.setCheckable(checkable)
         chip.setCursor(Qt.PointingHandCursor)
         chip.setStyleSheet(_CHIP)
