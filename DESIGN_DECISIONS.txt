@@ -1373,3 +1373,9 @@ link) are optional; the extension does not read plans.
   login (weeks away). Fork: launchd KeepAlive, or the supervisor Windows already uses. KeepAlive true would
   reopen Carmen after a deliberate Quit; SuccessfulExit=false would not know about the update restart. The
   supervisor restarts after a crash or kill, stays closed after Quit and handles the relaunch code.
+
+2026-12-24  Bug sweep
+- Live sync renews a login that has expired or is about to before connecting (it was refused, and reported as a missing SQL setup).
+- Only one sync pass runs at a time (two shared a temporary cursor file and one failed).
+- The menu-bar card stays on the screen its item is on.
+- A git command that times out is a failed fetch, not an error report every minute.
