@@ -5,8 +5,8 @@ One application-wide filter instead of sizing each dialog by hand: a dialog that
 content (a long description, a photo) used to open far bigger than the screen allows."""
 from qt_ui import filter_guard
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
-from PySide6.QtGui import QCursor, QGuiApplication
-from PySide6.QtWidgets import QApplication, QFrame, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtGui import QCursor, QGuiApplication, QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QFrame, QLineEdit, QScrollArea, QTextEdit, QVBoxLayout, QWidget
 
 MIN_WIDTH = 380
 MAX_WIDTH = 560          # wider than this is never needed for a form; long text wraps or scrolls
@@ -71,6 +71,20 @@ def fit(widget, anchor=None):
     widget.move(top_left)
 
 
+def _half_typed(widget):
+    """True when a box in this popup has been typed in: Esc must not throw that away."""
+    return (any(e.isModified() and e.text() for e in widget.findChildren(QLineEdit))
+            or any(e.document().isModified() and e.toPlainText() for e in widget.findChildren(QTextEdit)))
+
+
+def add_close_keys(widget):
+    """⌘W (Ctrl+W) and Esc close a popup, like its title-bar button (so its closeEvent still has the say).
+    Popups that handle keys themselves keep their own Esc."""
+    QShortcut(QKeySequence("Ctrl+W"), widget, widget.close)
+    if type(widget).keyPressEvent is QWidget.keyPressEvent:
+        QShortcut(QKeySequence(Qt.Key_Escape), widget, lambda: None if _half_typed(widget) else widget.close())
+
+
 class _Fitter(QObject):
     def eventFilter(self, obj, event):
         if filter_guard.busy():
@@ -83,6 +97,7 @@ class _Fitter(QObject):
                 and obj.objectName() == "PopupBg" and not obj.property("popupFitted")
                 and not (obj.windowFlags() & Qt.Popup) == Qt.Popup):
             obj.setProperty("popupFitted", True)
+            add_close_keys(obj)
             active = QApplication.activeWindow()
             fit(obj, active if active is not obj else None)
         return False

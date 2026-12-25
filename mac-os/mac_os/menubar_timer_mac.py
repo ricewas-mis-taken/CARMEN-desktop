@@ -204,6 +204,11 @@ def open_nuclear_end():
     nuclear_dialog.open_nuclear_reason_dialog(_NoTray(), tray.format_end_summary)
 
 
+def card_x(centre, width, screen_left, screen_width):
+    """Left edge for the card: centred under the menu-bar item and kept on the item's own screen."""
+    return max(screen_left + 4, min(centre - width // 2, screen_left + screen_width - width - 4))
+
+
 class _Panel(QWidget):
     WIDTH = 296
 
@@ -636,10 +641,14 @@ class MenubarTimer:
 
     def _place(self):
         left, top, width, height = self._button_rect()
-        x = left + width // 2 - self._panel.width() // 2
-        screen = NSScreen.screens()[0].frame().size.width
-        x = max(4, min(x, int(screen) - self._panel.width() - 4))
-        self._panel.move(x, top + height - 6)
+        centre = left + width // 2
+        screen_left, screen_width = 0, int(NSScreen.screens()[0].frame().size.width)
+        for screen in NSScreen.screens():          # x is the same in Cocoa and Qt coordinates
+            x, _y, w, _h = _rect(screen.frame())
+            if x <= centre < x + w:
+                screen_left, screen_width = int(x), int(w)
+                break
+        self._panel.move(card_x(centre, self._panel.width(), screen_left, screen_width), top + height - 6)
 
     def _check_leave(self):
         pos = QCursor.pos()

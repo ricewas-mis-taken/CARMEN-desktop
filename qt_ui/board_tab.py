@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qt_ui import motion
+from qt_ui.ui_kit import FlowLayout
 from qt_ui.wrap_edit import WrapEdit
 
 import board_store
@@ -421,19 +422,11 @@ class BoardTab(QWidget):
         return header
 
     def _build_tag_chips(self):
-        """One chip per tag, instead of a drop-down: click one to show only that tag."""
-        holder = QScrollArea()
-        holder.setFrameShape(QScrollArea.NoFrame)
-        holder.setWidgetResizable(True)
-        holder.setFixedHeight(38)
-        holder.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        holder.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        holder.setStyleSheet("QScrollArea{background:transparent;border:none;}")
-        inner = QWidget()
-        inner.setStyleSheet("background:transparent;")
-        row = QHBoxLayout(inner)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        """One chip per tag, instead of a drop-down: click one to show only that tag. They wrap onto a
+        second line in a narrow window: in one scrolling line the last tags were cut off with no sign of more."""
+        holder = QWidget()
+        holder.setStyleSheet("background:transparent;")
+        row = FlowLayout(holder, spacing=6)
         self._tag_chips = {}
         entries = [("all", "All")] + [(t["id"], t["label"]) for t in board_store.PRESET_TAGS]
         for tag_id, label in entries:
@@ -446,8 +439,6 @@ class BoardTab(QWidget):
             chip.clicked.connect(lambda _checked=False, t=tag_id: self._set_tag_filter(t))
             self._tag_chips[tag_id] = chip
             row.addWidget(chip)
-        row.addStretch(1)
-        holder.setWidget(inner)
         return holder
 
     def _set_tag_filter(self, tag_id):

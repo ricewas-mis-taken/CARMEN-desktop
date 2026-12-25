@@ -6,6 +6,7 @@ background, zoom and position on the board. Every change is written to
 private/scribe.json a moment later (see scribe_store.py), and again when the tab
 is hidden or the app quits. Shape maths lives in scribe_geometry.py.
 """
+import sys
 import collections
 import copy
 import gc
@@ -2069,19 +2070,26 @@ class ScribeCanvas(QWidget):
 
 
 # (key, name, hotkey) -- in the order the tool rail shows them, grouped by what they do.
+def _keys(text):
+    """Shortcut names as this computer shows them: Qt's "Ctrl" is the Command key on a Mac."""
+    if sys.platform != "darwin":
+        return text
+    return text.replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘")
+
+
 _TOOLS = [
     ("select", "Select", "V"), ("freehand", "Freehand", "P"), ("line", "Line", "L"),
     ("curve", "Curve", "C"), ("arrow", "Arrow", "A"),
     None,
     ("rect", "Rectangle", "R"), ("circle", "Circle", "O"),
     None,
-    ("text", "Text", "T"), ("fill", "Fill", "F"), ("eraser", "Eraser", "E"), ("insert", "Insert image", "Ctrl+V"),
+    ("text", "Text", "T"), ("fill", "Fill", "F"), ("eraser", "Eraser", "E"), ("insert", "Insert image", _keys("Ctrl+V")),
 ]
 
 # What each control does: shown when the pointer rests on it.
 # Hover text is a name and its key, never help text.
 TOOL_HELP = collections.defaultdict(str)
-HELP = collections.defaultdict(str, {"undo": "Undo  (Ctrl+Z)", "redo": "Redo  (Ctrl+Y)"})
+HELP = collections.defaultdict(str, {"undo": _keys("Undo  (Ctrl+Z)"), "redo": _keys("Redo  (Ctrl+Y)")})
 
 SCRIBE_INK = "#1F2328"
 _QUICK_COLORS = ["#000000", "#E03131", "#F08C00", "#FAB005", "#2F9E44", "#1971C2", "#7048E8", "#FFFFFF"]
@@ -2968,7 +2976,7 @@ class ScribeTab(QWidget):
         self._coords_button = QPushButton("")
         self._coords_button.setProperty("scribe", "ghost")
         self._coords_button.setMinimumWidth(176)
-        self._coords_button.setToolTip("Go to  (Ctrl+G)")
+        self._coords_button.setToolTip(_keys("Go to  (Ctrl+G)"))
         self._coords_button.setStyleSheet("font-size: 12px; font-weight: 600;")
         self._coords_button.clicked.connect(self._open_go_to)
         bar.addWidget(self._coords_button)
@@ -3207,9 +3215,9 @@ class ScribeTab(QWidget):
         actions.setVerticalSpacing(6)
         self._selection_buttons = []
         for n, (text, tip, fn, kind) in enumerate((
-                ("Front", "Bring to front  (Ctrl+Shift+])", lambda: self.canvas.arrange("front"), None),
-                ("Back", "Send to back  (Ctrl+Shift+[)", lambda: self.canvas.arrange("back"), None),
-                ("Duplicate", "Duplicate  (Ctrl+D)", self.canvas.duplicate_selection, None),
+                ("Front", _keys("Bring to front  (Ctrl+Shift+])"), lambda: self.canvas.arrange("front"), None),
+                ("Back", _keys("Send to back  (Ctrl+Shift+[)"), lambda: self.canvas.arrange("back"), None),
+                ("Duplicate", _keys("Duplicate  (Ctrl+D)"), self.canvas.duplicate_selection, None),
                 ("Delete", "Delete  (Del)", self.canvas.delete_selection, "danger"))):
             button = QPushButton(text)
             button.setToolTip(tip)

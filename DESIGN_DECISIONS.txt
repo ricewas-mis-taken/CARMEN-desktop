@@ -1446,3 +1446,18 @@ link began, with a fixed note per kind and a hashed key: the ledger's own notes 
 problem names, and every linked guide can read a point. The server ignores a key it already has. The alternative,
 computing the score on the server from uploaded summaries, would have disagreed with the number the app shows.
 The Carmen Guide extension scores its own sessions with the same numbers (carmen-guide-extension core/score.js).
+
+2026-12-24  Bug sweep
+- Live sync renews a login that has expired or is about to before connecting (it was refused, and reported as a missing SQL setup).
+- Only one sync pass runs at a time (two shared a temporary cursor file and one failed).
+- The menu-bar card stays on the screen its item is on.
+- A git command that times out is a failed fetch, not an error report every minute.
+
+2026-12-24  Mac visual pass
+- Styled cards spell out their own button colours; the shared accent rule lost its background inside one.
+- Mac wording: Command in shortcut names, no "Windows", no app name repeated in brackets.
+- Long review names are shortened in the week view so the day workload stays on screen.
+
+2026-12-24  Keyboard closing and tab keys
+- Esc and Ctrl/Cmd+W close any popup through its own closeEvent; Esc is ignored once something has been typed.
+- Cmd/Ctrl+1 to 9 switch sidebar tabs, Cmd/Ctrl+W closes the main window (Carmen keeps running).

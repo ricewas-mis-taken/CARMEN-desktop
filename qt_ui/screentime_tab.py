@@ -56,7 +56,7 @@ def _format_duration(seconds):
     if hours:
         return f"{hours}h {minutes}m"
     if minutes:
-        return f"{minutes}m {secs}s"
+        return f"{minutes}m {secs}s" if secs else f"{minutes}m"
     return f"{secs}s"
 
 

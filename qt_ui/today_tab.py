@@ -47,6 +47,8 @@ def _tag_colors(tags):
     return GREY
 
 
+NARROW_WIDTH = 640
+
 class _Rail(QWidget):
     """The thin line down the left of the timeline, with a dot where a block starts."""
 
@@ -312,9 +314,13 @@ class TodayTab(QWidget):
         self._draw_small(items)
         self._column.addStretch(1)
 
+    def _heading(self, name):
+        day = "%a %d" if self.width() < NARROW_WIDTH else "%A %d"      # "Today, Thursda" was cut off
+        return f"{name}, {self._view.strftime(day).replace(' 0', ' ')}"
+
     def _set_header(self, items, now):
         name = "Today" if self._is_today() else "Tomorrow"
-        self._title.setText(f"{name}, {self._view.strftime('%A %d').replace(' 0', ' ')}")
+        self._title.setText(self._heading(name))
         done, total = plan_store.progress(self._view)
         if not items:
             self._sub.setText("Nothing planned yet.")
@@ -333,6 +339,7 @@ class TodayTab(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._title.setText(self._heading("Today" if self._is_today() else "Tomorrow"))
         fill = self._bar.findChild(QFrame, "TodayFill")
         if fill is not None:
             fill.setGeometry(0, 0, int(self._bar.width() * getattr(self, "_share", 0)), 6)
@@ -354,6 +361,9 @@ class TodayTab(QWidget):
         text.setStyleSheet(f"font-size:15px;color:{MUTED};")
         layout.addWidget(text)
         button = accent(QPushButton("Plan this day"))
+        # Spelled out here: inside this styled card the app-wide accent rule lost its background (white on white).
+        button.setStyleSheet(f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:10px;"
+                             "padding:8px 16px;font-weight:600;}")
         button.setCursor(Qt.PointingHandCursor)
         button.clicked.connect(self._open_plan)
         layout.addWidget(button, 0, Qt.AlignLeft)
