@@ -1,4 +1,5 @@
 """Options: the popup behind the profile menu. For now it holds the colours."""
+import sys
 import os
 
 from PySide6.QtCore import QTimer, Qt
@@ -61,7 +62,8 @@ class OptionsDialog(QWidget):
         self._layout.addWidget(self._extension_note)
         self._config_box("Let AI agents (Claude in Chrome) work in their own tabs during a session", "allowAiAgents", True)
         self._layout.addWidget(field_label("Start-up"))
-        self._config_box("Open Carmen's window when I sign in to Windows", "openOnStartup", True)
+        sign_in = "to Windows" if sys.platform == "win32" else "to this computer"
+        self._config_box(f"Open Carmen's window when I sign in {sign_in}", "openOnStartup", True)
         if not setup:
             self._layout.addWidget(field_label("Help"))
             self._add_help()
@@ -73,6 +75,8 @@ class OptionsDialog(QWidget):
         row.addWidget(done)
         self._layout.addLayout(row)
         self._fill()
+        # The wrapping tour buttons make it taller than the set size, and the rows were squeezed onto each other.
+        self.resize(500, max(640, self._layout.totalHeightForWidth(500)))
         self.show()
 
     def _add_help(self):
