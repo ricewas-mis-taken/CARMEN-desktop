@@ -52,6 +52,7 @@ file name (never an absolute path from another machine).
 """
 import logging
 import os
+import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -1176,8 +1177,18 @@ def add_pulled_listener(listener):
     _pulled_listeners.append(listener)
 
 
+# The timer, push-on-change and the Sync button can all ask at once. Two passes together wrote the same
+# temporary cursor file (one then failed with FileNotFoundError), so they take turns.
+_sync_lock = threading.Lock()
+
+
 def sync_now():
     """Never raises. Returns a SyncResult describing what happened."""
+    with _sync_lock:
+        return _sync_now_locked()
+
+
+def _sync_now_locked():
     if not auth_manager.is_logged_in():
         return SyncResult(success=False, pushed=0, pulled=0, skipped=0, error="Not logged in.", not_logged_in=True)
 
