@@ -1388,3 +1388,8 @@ link) are optional; the extension does not read plans.
 2026-12-24  Keyboard closing and tab keys
 - Esc and Ctrl/Cmd+W close any popup through its own closeEvent; Esc is ignored once something has been typed.
 - Cmd/Ctrl+1 to 9 switch sidebar tabs, Cmd/Ctrl+W closes the main window (Carmen keeps running).
+
+2026-12-24  AI access to your data
+- A local MCP server over stdin/stdout, not a web address: nothing is put online and no account is needed. ChatGPT and others without local MCP get a copy button.
+- Read-only, reading the files directly (the stores write on open). Tokens, settings, blocklists, links and photos are left out.
+- No extension change: the data is the desktop app's own.
