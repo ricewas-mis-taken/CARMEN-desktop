@@ -1,4 +1,5 @@
 """Options: the popup behind the profile menu. For now it holds the colours."""
+import json
 import sys
 import os
 
@@ -24,6 +25,27 @@ def reapply_stylesheet():
                 ui_kit.with_check_icon(theme.apply_to_stylesheet(f.read(), theme.current_colours())))
     except OSError:
         pass
+
+
+def ai_summary():
+    import ai_data
+    return ai_data.summary_text()
+
+
+def _mcp_launch():
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    python = sys.executable.replace("pythonw.exe", "python.exe")       # pythonw has no stdin/stdout
+    return python, os.path.join(repo, "ai_mcp.py")
+
+
+def claude_code_command():
+    python, script = _mcp_launch()
+    return f'claude mcp add --scope user carmen -- "{python}" "{script}"'
+
+
+def claude_app_config():
+    python, script = _mcp_launch()
+    return json.dumps({"mcpServers": {"carmen": {"command": python, "args": [script]}}}, indent=2)
 
 
 class OptionsDialog(QWidget):
@@ -65,6 +87,7 @@ class OptionsDialog(QWidget):
         sign_in = "to Windows" if sys.platform == "win32" else "to this computer"
         self._config_box(f"Open Carmen's window when I sign in {sign_in}", "openOnStartup", True)
         if not setup:
+            self._add_ai_advice()
             self._layout.addWidget(field_label("Help"))
             self._add_help()
         self._layout.addStretch(1)
@@ -78,6 +101,31 @@ class OptionsDialog(QWidget):
         # The wrapping tour buttons make it taller than the set size, and the rows were squeezed onto each other.
         self.resize(500, max(640, self._layout.totalHeightForWidth(500)))
         self.show()
+
+    def _add_ai_advice(self):
+        """Lets an AI look at this data: paste a summary into any chatbot, or connect Claude so it asks itself."""
+        from qt_ui.ui_kit import FlowLayout
+        self._layout.addWidget(field_label("AI advice"))
+        self._layout.addWidget(role_label(
+            "Only reads your data. Whatever you paste or let an assistant read is sent to that AI company.",
+            "hint", wrap=True))
+        holder = QWidget()
+        row = FlowLayout(holder, spacing=6)
+        for text, make in (("Copy my week for any AI", ai_summary), ("Copy Claude Code setup", claude_code_command),
+                           ("Copy Claude app setup", claude_app_config)):
+            chip = QPushButton(text)
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+            chip.clicked.connect(lambda _=False, b=chip, m=make: self._copy(b, m))
+            row.addWidget(chip)
+        self._layout.addWidget(holder)
+
+    @staticmethod
+    def _copy(button, make):
+        QApplication.clipboard().setText(make())
+        label = button.text()
+        button.setText("Copied")
+        QTimer.singleShot(1500, button, lambda: button.setText(label))
 
     def _add_help(self):
         from qt_ui import tour_runner
