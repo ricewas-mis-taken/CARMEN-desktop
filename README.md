@@ -21,4 +21,4 @@ Requires Windows. Minimizes to the system tray on close.
 
 ## AI advice
 
-Options -> AI advice copies a summary of your week to paste into any chatbot, or the setup line that connects Claude to `ai_mcp.py`, a read-only local MCP server.
+Options -> AI advice copies your week, month or whole history to paste (or saves all of it as a .txt file) into any chatbot, or the setup line that connects Claude to `ai_mcp.py`, a read-only local MCP server.
