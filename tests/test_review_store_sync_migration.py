@@ -14,6 +14,9 @@ def test_review_topics_migrate_non_destructively(isolate_review_db):
     # shape (no sync_id/updated_at/device_id/is_deleted) and insert a row
     # directly, bypassing review_store's own (already-migrated) schema.
     conn = sqlite3.connect(calendar_store.DB_PATH)
+    # A background thread left over from an earlier test can open this database first and create the
+    # current table, so start from none and let the migration run again.
+    conn.execute("DROP TABLE IF EXISTS review_topics")
     conn.execute(
         """
         CREATE TABLE review_topics (
@@ -31,6 +34,7 @@ def test_review_topics_migrate_non_destructively(isolate_review_db):
     )
     conn.commit()
     conn.close()
+    review_store._schema_ready = False
 
     # Any review_store call triggers _get_conn() -> _init_schema(), which
     # must migrate the table above in place without losing the row.

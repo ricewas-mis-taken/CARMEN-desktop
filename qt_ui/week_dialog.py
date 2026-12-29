@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QMimeData, QPoint, Qt, QTimer
 from PySide6.QtGui import QCursor, QDrag
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget,
 )
@@ -54,6 +55,9 @@ def _weekday(day, today):
     return "Today" if day == today else "Tomorrow" if day == today + timedelta(days=1) else day.strftime("%A")
 
 
+_TAG_NAME_WIDTH = 230
+
+
 class _Tag(QFrame):
     """One review, as a small tag with its subject's colour. Press and drag to move it."""
 
@@ -72,8 +76,13 @@ class _Tag(QFrame):
         dot.setFixedSize(8, 8)
         dot.setStyleSheet(f"background:{colour};border-radius:4px;")
         row.addWidget(dot)
-        name = QLabel(problem["name"])
+        name = QLabel()
         name.setStyleSheet(f"color:{INK};font-size:13px;font-weight:600;background:transparent;")
+        # A long name made the row wider than the window and cut off the day's workload; the tooltip has it all.
+        font = name.font()
+        font.setPixelSize(13)
+        font.setWeight(QFont.DemiBold)
+        name.setText(QFontMetrics(font).elidedText(problem["name"], Qt.ElideRight, _TAG_NAME_WIDTH))
         row.addWidget(name)
         if day is not None:
             lost = -cost_for_day(problem, day)[0]

@@ -301,7 +301,8 @@ class ElidedChip(QLabel):
 
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        hint.setWidth(60)
+        # Enough to read a word or so: at 60 a subject shrank to "Co..." beside a long name.
+        hint.setWidth(min(120, self.fontMetrics().horizontalAdvance(self._full) + self._PAD))
         return hint
 
     def resizeEvent(self, event):

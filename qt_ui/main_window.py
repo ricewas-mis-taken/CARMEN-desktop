@@ -16,7 +16,7 @@ if sys.platform != "darwin":
 
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QEvent, QSize, QTimer
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QButtonGroup,
@@ -335,12 +335,19 @@ class _MainWindow(QWidget):
         self._add_page("openings", OpeningsTab())
 
         motion.install()
+        self._add_keys()
         self._show_tab("home")
         QTimer.singleShot(0, lambda: self._move_marker(animated=False))
         QTimer.singleShot(4000, self._maybe_show_report_card)
         from qt_ui import tour_runner
         tour_runner.register(self)
         QTimer.singleShot(1500, tour_runner.start_if_new)
+
+    def _add_keys(self):
+        """⌘W (Ctrl+W) closes the window, as anywhere else; ⌘1 to ⌘9 jump down the sidebar."""
+        QShortcut(QKeySequence("Ctrl+W"), self, self.close)
+        for number, key in enumerate(list(self._pages)[:9], 1):
+            QShortcut(QKeySequence(f"Ctrl+{number}"), self, lambda k=key: self._show_tab(k))
 
     def showEvent(self, event):
         _remembered["open"] = True

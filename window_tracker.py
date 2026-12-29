@@ -30,12 +30,14 @@ if sys.platform == "darwin":
     list_known_browser_profiles = _mac.list_known_browser_profiles
     POLL_INTERVAL_SECONDS = _mac.POLL_INTERVAL_SECONDS
     HARD_REDIRECT_COOLDOWN_SECONDS = _mac.HARD_REDIRECT_COOLDOWN_SECONDS
+    FAST_POLL_SECONDS = _mac.FAST_POLL_SECONDS
 else:
     import psutil
     import win32gui
     import win32process
 
     POLL_INTERVAL_SECONDS = 1.5
+    FAST_POLL_SECONDS = None          # Windows keeps the one interval
 
     # Some apps (observed with Discord) don't actually leave the foreground when
     # hard_lock_redirect() minimizes them -- a stray popup/overlay window belonging
@@ -217,6 +219,8 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
     last_hard_redirect = {"process": None, "hwnd": None, "time": 0.0}
     last_soft_warning = {}  # process_name -> {"hwnd": hwnd, "time": time.time()} of last soft-lock overlay shown
     last_error = None       # (repr, time) of the last tick failure that was logged -- see the bottom of the loop
+    fast = False            # polling faster because a hard lock is running (Mac only)
+    last_slow = 0.0         # when the once-per-POLL_INTERVAL work last ran
     # No process_name -> time cooldown tracker of this loop's own here
     # anymore -- both violation-logging call sites below go through
     # enforcer.record_violation_deduped() instead of calling
@@ -310,7 +314,11 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
             process_name = window["process_name"]
             pid = window["pid"]
             hwnd = window["hwnd"]
-            if process_name and not session_manager.is_exempt(process_name, pid) and activity.is_active(process_name):
+            # With the faster hard-lock polling, screen time and the sweep of every app keep their old pace.
+            slow_due = not fast or time.time() - last_slow >= POLL_INTERVAL_SECONDS
+            if slow_due:
+                last_slow = time.time()
+            if slow_due and process_name and not session_manager.is_exempt(process_name, pid) and activity.is_active(process_name):
                 screentime_store.add_app_seconds(process_name, POLL_INTERVAL_SECONDS)
 
             if status["isActive"] and not status["isPaused"] and not status["isBreak"]:
@@ -369,6 +377,8 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
                             last_hard_redirect["process"] = process_name
                             last_hard_redirect["hwnd"] = hwnd
                             last_hard_redirect["time"] = now
+                        elif getattr(enforcer, "rehide_blocked", None) is not None:
+                            enforcer.rehide_blocked(process_name, hwnd)
                         # hard_lock_redirect() forces focus back to the last
                         # acceptable (non-blocklisted) app right here, so the
                         # dedupe check above must not keep treating this
@@ -408,7 +418,7 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
                 # a poll tick, it just sits there open and usable. Sweeping
                 # every visible window each tick in hard-lock mode closes
                 # that gap independently of focus.
-                if session_manager.get_lock_mode() == "hard":
+                if slow_due and session_manager.get_lock_mode() == "hard":
                     swept = enforcer.sweep_minimize_blocked_windows()
                     for swept_process, _swept_hwnd in swept:
                         if session_manager.in_enforcement_grace():
@@ -437,4 +447,11 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
                 logger.exception("window_tracker: polling tick failed (will keep trying)")
                 last_error = (repr(exc), now_t)
 
-        stop_event.wait(POLL_INTERVAL_SECONDS)
+        try:
+            current = session_manager.get_status()
+            fast = bool(FAST_POLL_SECONDS and current["isActive"] and not current["isPaused"]
+                        and not current["isBreak"] and current.get("lockMode") == "hard"
+                        and enforcer.needs_fast_poll(get_active_window()["process_name"]))
+        except Exception:
+            fast = False
+        stop_event.wait(FAST_POLL_SECONDS if fast else POLL_INTERVAL_SECONDS)

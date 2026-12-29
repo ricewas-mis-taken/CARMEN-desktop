@@ -244,6 +244,7 @@ def mac_world(monkeypatch):
     application_services.AXUIElementCopyAttributeValue = ax_ui_element_copy_attribute_value
     application_services.AXUIElementSetAttributeValue = ax_ui_element_set_attribute_value
     application_services.AXValueGetValue = ax_value_get_value
+    application_services.AXUIElementPerformAction = lambda element, action: 0
     application_services.kAXWindowsAttribute = "kAXWindowsAttribute"
     application_services.kAXMinimizedAttribute = "kAXMinimizedAttribute"
     application_services.kAXTitleAttribute = "kAXTitleAttribute"

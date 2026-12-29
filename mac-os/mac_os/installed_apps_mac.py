@@ -13,7 +13,8 @@ _repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__f
 if _repo_root not in sys.path:
     sys.path.insert(0, _repo_root)
 
-APP_DIRS = ["/Applications", os.path.expanduser("~/Applications")]
+# /System/Applications is where Apple keeps its own apps (Messages, Mail, FaceTime, Music, TV...).
+APP_DIRS = ["/Applications", "/System/Applications", os.path.expanduser("~/Applications")]
 
 
 def _is_exempt(process_name):

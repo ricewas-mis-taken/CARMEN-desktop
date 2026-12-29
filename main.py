@@ -373,6 +373,14 @@ def main():
     if sys.platform == "darwin":
         # Live clock + hover card on the menu-bar dot (mac-os/mac_os/menubar_timer_mac.py).
         try:
+            _events_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac-os")
+            if _events_dir not in sys.path:
+                sys.path.insert(0, _events_dir)
+            from mac_os import app_events_mac
+            app_events_mac.install()          # hard lock reacts as the app opens, not on the next poll
+        except Exception:
+            logger.exception("instant app blocking unavailable")
+        try:
             _mac_os_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac-os")
             if _mac_os_dir not in sys.path:
                 sys.path.insert(0, _mac_os_dir)

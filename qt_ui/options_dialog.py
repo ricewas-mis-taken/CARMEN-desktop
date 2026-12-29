@@ -1,9 +1,13 @@
 """Options: the popup behind the profile menu. For now it holds the colours."""
+from datetime import date
+import json
+import sys
 import os
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
+    QFileDialog,
     QApplication, QCheckBox, QColorDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
@@ -23,6 +27,36 @@ def reapply_stylesheet():
                 ui_kit.with_check_icon(theme.apply_to_stylesheet(f.read(), theme.current_colours())))
     except OSError:
         pass
+
+
+def ai_summary(days=7):
+    import ai_data
+    return ai_data.summary_text(days)
+
+
+def ai_month():
+    return ai_summary(30)
+
+
+def ai_everything():
+    import ai_data
+    return ai_summary(ai_data.EVERYTHING)
+
+
+def _mcp_launch():
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    python = sys.executable.replace("pythonw.exe", "python.exe")       # pythonw has no stdin/stdout
+    return python, os.path.join(repo, "ai_mcp.py")
+
+
+def claude_code_command():
+    python, script = _mcp_launch()
+    return f'claude mcp add --scope user carmen -- "{python}" "{script}"'
+
+
+def claude_app_config():
+    python, script = _mcp_launch()
+    return json.dumps({"mcpServers": {"carmen": {"command": python, "args": [script]}}}, indent=2)
 
 
 class OptionsDialog(QWidget):
@@ -61,8 +95,10 @@ class OptionsDialog(QWidget):
         self._layout.addWidget(self._extension_note)
         self._config_box("Let AI agents (Claude in Chrome) work in their own tabs during a session", "allowAiAgents", True)
         self._layout.addWidget(field_label("Start-up"))
-        self._config_box("Open Carmen's window when I sign in to Windows", "openOnStartup", True)
+        sign_in = "to Windows" if sys.platform == "win32" else "to this computer"
+        self._config_box(f"Open Carmen's window when I sign in {sign_in}", "openOnStartup", True)
         if not setup:
+            self._add_ai_advice()
             self._layout.addWidget(field_label("Help"))
             self._add_help()
         self._layout.addStretch(1)
@@ -73,7 +109,57 @@ class OptionsDialog(QWidget):
         row.addWidget(done)
         self._layout.addLayout(row)
         self._fill()
+        # The wrapping tour buttons make it taller than the set size, and the rows were squeezed onto each other.
+        self.resize(500, max(640, self._layout.totalHeightForWidth(500)))
         self.show()
+
+    def _add_ai_advice(self):
+        """Lets an AI look at this data: paste a summary into any chatbot, or connect Claude so it asks itself."""
+        from qt_ui.ui_kit import FlowLayout
+        self._layout.addWidget(field_label("AI advice"))
+        self._layout.addWidget(role_label(
+            "Only reads your data. Whatever you paste or let an assistant read is sent to that AI company.",
+            "hint", wrap=True))
+        holder = QWidget()
+        row = FlowLayout(holder, spacing=6)
+        for text, make in (("Copy my week for any AI", ai_summary), ("Copy my month", ai_month),
+                           ("Copy everything", ai_everything), ("Copy Claude Code setup", claude_code_command),
+                           ("Copy Claude app setup", claude_app_config)):
+            chip = QPushButton(text)
+            chip.setCursor(Qt.PointingHandCursor)
+            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+            chip.clicked.connect(lambda _=False, b=chip, m=make: self._copy(b, m))
+            row.addWidget(chip)
+        save = QPushButton("Save everything as a .txt file")
+        save.setCursor(Qt.PointingHandCursor)
+        save.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+        save.clicked.connect(lambda _=False: self._save_text(save))
+        row.addWidget(save)
+        self._layout.addWidget(holder)
+
+    def _save_text(self, button):
+        """Everything, as a file to attach to a chat that will not take that much pasted text."""
+        downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+        name = f"carmen-data-{date.today().isoformat()}.txt"
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save your Carmen data", os.path.join(downloads, name), "Text files (*.txt)")
+        if not path:
+            return
+        label = button.text()
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(ai_everything())
+            button.setText("Saved")
+        except OSError:
+            button.setText("Could not save there")
+        QTimer.singleShot(2000, button, lambda: button.setText(label))
+
+    @staticmethod
+    def _copy(button, make):
+        QApplication.clipboard().setText(make())
+        label = button.text()
+        button.setText("Copied")
+        QTimer.singleShot(1500, button, lambda: button.setText(label))
 
     def _add_help(self):
         from qt_ui import tour_runner
