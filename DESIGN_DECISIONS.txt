@@ -1393,3 +1393,8 @@ link) are optional; the extension does not read plans.
 - A local MCP server over stdin/stdout, not a web address: nothing is put online and no account is needed. ChatGPT and others without local MCP get a copy button.
 - Read-only, reading the files directly (the stores write on open). Tokens, settings, blocklists, links and photos are left out.
 - No extension change: the data is the desktop app's own.
+
+2026-12-26  One review, one window
+- A start window re-checks what is running when pressed, not only when opened; review popups are one per thing and come back if minimised.
+- The banner refuses a second start and a second finish, so one review cannot be timed or filed twice.
+- No extension change: its review controls go through the same single active review.
