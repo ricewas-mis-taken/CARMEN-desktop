@@ -85,3 +85,24 @@ def test_damaged_files_and_odd_requests_get_an_answer(private):
                                "params": {"name": name, "arguments": {"days": "lots"}}})
         assert reply["result"]["isError"] is False, name
     assert "error" in ai_mcp.handle({"id": 2, "method": "tools/call", "params": [1]})
+
+
+def test_everything_has_no_date_or_length_cut(private):
+    (private / "session_history.json").write_text(json.dumps([
+        {"startTime": f"2020-01-01T{h // 60:02}:{h % 60:02}:00", "endTime": f"2020-01-01T{h // 60:02}:{h % 60:02}:30"}
+        for h in range(250)]))
+    assert len(ai_data.sessions(365, TODAY)["sessions"]) == 0
+    assert len(ai_data.sessions(ai_data.EVERYTHING, TODAY)["sessions"]) == 250
+    assert "All history." in ai_data.summary_text(ai_data.EVERYTHING, TODAY)
+
+
+def test_options_saves_everything_to_the_chosen_file(private, qtbot, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QFileDialog, QPushButton
+    from qt_ui.options_dialog import OptionsDialog
+    target = tmp_path / "out.txt"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))
+    dialog = OptionsDialog()
+    qtbot.addWidget(dialog)
+    button = next(b for b in dialog.findChildren(QPushButton) if b.text().endswith(".txt file"))
+    button.click()
+    assert "All history." in target.read_text(encoding="utf-8") and button.text() == "Saved"

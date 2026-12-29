@@ -20,6 +20,13 @@ def _load(name, default):
         return default
 
 
+EVERYTHING = 100_000          # days: far enough back to mean "all of it", with no cut on list lengths
+
+
+def _cut(rows, days, limit):
+    return rows if days >= EVERYTHING else rows[:limit]
+
+
 def _dicts(value):
     """The records in a list; anything else a damaged or half-synced file holds is skipped."""
     return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
@@ -43,6 +50,8 @@ def _rows(sql, args=()):
 
 
 def _first_day(days, today):
+    if days >= EVERYTHING:
+        return "0000-00-00"
     return (today - timedelta(days=max(1, min(days, 365)) - 1)).isoformat()
 
 
@@ -96,7 +105,7 @@ def sessions(days=14, today=None):
     counted = [s for s in listed if not s.get("insideAnotherSession")]
     return {"days": days, "totalMinutes": _minutes(sum(_worked(e) for e in entries if not e.get("beside"))), "count": len(counted),
             "violations": sum(s["violations"] or 0 for s in counted),
-            "sessions": sorted(listed, key=lambda s: s["start"], reverse=True)[:200]}
+            "sessions": _cut(sorted(listed, key=lambda s: s["start"], reverse=True), days, 200)}
 
 
 def tasks(days=14, today=None):
@@ -120,9 +129,9 @@ def tasks(days=14, today=None):
     return result
 
 
-def board(today=None):
+def board(today=None, days=14):
     """The Board's open items, what was finished lately, and QuickNote."""
-    first = _first_day(14, today or date.today())
+    first = _first_day(days, today or date.today())
     items = [t for t in _dicts(_load("board.json", {}).get("tasks")) if not t.get("isDeleted")]
 
     def row(t):
@@ -132,7 +141,7 @@ def board(today=None):
 
     return {"open": sorted((row(t) for t in items if not t.get("finished")),
                            key=lambda r: -r["importance"] if isinstance(r["importance"], (int, float)) else 0),
-            "finishedInLast14Days": [t.get("name") for t in items
+            "recentlyFinished": [t.get("name") for t in items
                                      if t.get("finished") and str(t.get("finishedAt", ""))[:10] >= first],
             "quickNotes": _load("quicknote.json", {}).get("items") or []}
 
@@ -148,10 +157,10 @@ def reviews(days=30, today=None):
     attempts = _rows(
         "SELECT p.name, a.started_at, a.duration_seconds, a.self_solved, a.shakiness FROM review_sessions a"
         " JOIN review_problems p ON p.id = a.problem_id WHERE a.is_deleted = 0 AND a.started_at >= ?"
-        " ORDER BY a.started_at DESC LIMIT 200", (_first_day(days, today),))
+        " ORDER BY a.started_at DESC LIMIT ?", (_first_day(days, today), -1 if days >= EVERYTHING else 200))
     return {"total": len(problems),
             "dueNow": [p for p in problems if str(p["next_review_date"] or "9999")[:10] <= today.isoformat()],
-            "problems": problems[:300], "recentAttempts": attempts}
+            "problems": _cut(problems, days, 300), "recentAttempts": attempts}
 
 
 def screen_time(days=7, today=None):
@@ -195,11 +204,11 @@ def score(days=14, today=None):
                         for e in events if e["date"] >= first]}
 
 
-def calendar(today=None):
+def calendar(today=None, days=7):
     """Calendar events from a week ago onwards; repeating ones are listed once with their rule."""
-    first = ((today or date.today()) - timedelta(days=7)).isoformat()
+    first = _first_day(days, today or date.today())
     return _rows("SELECT title, start, end, rrule AS repeats FROM events WHERE deleted_at IS NULL"
-                 " AND (start >= ? OR rrule IS NOT NULL) ORDER BY start LIMIT 200", (first,))
+                 " AND (start >= ? OR rrule IS NOT NULL) ORDER BY start LIMIT ?", (first, -1 if days >= EVERYTHING else 200))
 
 
 ADVICE_PROMPT = (
@@ -209,13 +218,16 @@ ADVICE_PROMPT = (
 
 
 def summary_text(days=7, today=None):
-    """One block of text to paste into any chatbot."""
+    """One block of text to paste into any chatbot. A week is the short version (only the reviews that are
+    due); longer ranges add every problem and attempt, and EVERYTHING cuts nothing."""
+    review = reviews(days, today)
     parts = {
         "Score": score(days, today), "Focus sessions": sessions(days, today), "Recurring tasks": tasks(days, today),
-        "Day plans": plans(days, today), "To-do board": board(today),
-        "Reviews due": reviews(days, today)["dueNow"], "Screen time (minutes)": screen_time(days, today),
-        "Calendar": calendar(today),
+        "Day plans": plans(days, today), "To-do board": board(today, max(days, 14)),
+        "Reviews due" if days <= 7 else "Reviews": review["dueNow"] if days <= 7 else review,
+        "Screen time (minutes)": screen_time(days, today), "Calendar": calendar(today, max(days, 7)),
     }
     body = "\n\n".join(f"## {title}\n{json.dumps(value, ensure_ascii=False, separators=(',', ':'))}"
                        for title, value in parts.items())
-    return f"{ADVICE_PROMPT}\n\nToday is {(today or date.today()).isoformat()}. Last {days} days.\n\n{body}\n"
+    span = "All history." if days >= EVERYTHING else f"Last {days} days."
+    return f"{ADVICE_PROMPT}\n\nToday is {(today or date.today()).isoformat()}. {span}\n\n{body}\n"
