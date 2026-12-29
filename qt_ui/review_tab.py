@@ -1021,6 +1021,7 @@ class _TopicView(QWidget):
     def __init__(self, topic_id, review_tab=None):
         super().__init__()
         self._topic_id = topic_id
+        self._agreed_to_replace = {}
         self._due_only = True
         self._problems = []
         self._review_tab = review_tab
@@ -1256,12 +1257,12 @@ class _TopicView(QWidget):
 
         missed_button = button("Log a mistake", SECONDARY_STYLE, height=36)
         missed_button.clicked.connect(
-            lambda: _register_popup(_MissDialog(self._topic_id, on_done=self._after_quick_add)))
+            lambda: _open_once(("miss", self._topic_id), lambda: _MissDialog(self._topic_id, on_done=self._after_quick_add)))
         header.addWidget(missed_button)
 
         paste_button = button("Paste a list", SECONDARY_STYLE, height=36)
         paste_button.clicked.connect(
-            lambda: _register_popup(_BatchDialog(self._topic_id, on_done=self._after_quick_add)))
+            lambda: _open_once(("batch", self._topic_id), lambda: _BatchDialog(self._topic_id, on_done=self._after_quick_add)))
         header.addWidget(paste_button)
 
         add_button = button("+ Add problem", _PRIMARY_INK, height=36)
@@ -1505,7 +1506,7 @@ class _TopicView(QWidget):
             row = _ProblemRow(
                 problem, is_current=problem["id"] == current_id, on_start=self._start_problem,
                 on_open=lambda p: _DescriptionPopup(p), on_edit=self._open_edit_problem,
-                on_score=lambda p: _register_popup(_ScoreDialog(p, on_done=self.refresh)),
+                on_score=lambda p: _open_once(("score", p["id"]), lambda: _ScoreDialog(p, on_done=self.refresh)),
                 on_delete=self._delete_problem, on_aside=self._toggle_aside)
             self._rows.append(row)
             self._list_layout.addWidget(row)
@@ -1552,7 +1553,8 @@ class _TopicView(QWidget):
         self.refresh()
 
     def _open_edit_problem(self, problem):
-        _register_popup(_AddProblemDialog(self._topic_id, on_added=lambda _p: self.refresh(), problem=problem))
+        _open_once(("edit", problem["id"]), lambda: _AddProblemDialog(
+            self._topic_id, on_added=lambda _p: self.refresh(), problem=problem))
 
     def _start_problem(self, problem):
         fated = self._active_fate()
@@ -1566,7 +1568,7 @@ class _TopicView(QWidget):
         tab = self._review_tab
         if tab is None:
             if not self._review_banner.is_running():
-                _ReviewStartDialog(problem, on_start=self._begin_review)
+                self._open_start_window(problem, None)
             return
         if tab.banner.current_problem_id() == problem["id"] or tab.banner.is_finishing():
             return
@@ -1578,9 +1580,37 @@ class _TopicView(QWidget):
         if tab.banner.is_running():
             if not tab.confirm_switch("start", problem["name"]):
                 return
-            _ReviewStartDialog(problem, on_start=self._switch_to_review)
+            self._open_start_window(problem, tab.banner._problem)
         else:
-            _ReviewStartDialog(problem, on_start=self._begin_review)
+            self._open_start_window(problem, None)
+
+    def _open_start_window(self, problem, agreed_to_replace):
+        # The review the user has already agreed to set aside for this one, if any.
+        self._agreed_to_replace[problem["id"]] = agreed_to_replace
+        _open_once(("start", problem["id"]),
+                   lambda: _ReviewStartDialog(problem, on_start=self._start_from_window), fresh=True)
+
+    def _start_from_window(self, problem):
+        """The start window's button. A window can sit minimised while other reviews start, so what is
+        running is looked at again when it is pressed, not only when the window opened."""
+        agreed = self._agreed_to_replace.get(problem["id"])
+        tab = self._review_tab
+        if tab is None:
+            if not self._review_banner.is_running():
+                self._begin_review(problem)
+            return
+        if tab.banner.current_problem_id() == problem["id"] or tab.banner.is_finishing():
+            return
+        parked = tab.parked_row_for_problem(problem["id"])
+        if parked is not None:
+            tab._resume_row(parked)
+            return
+        if not tab.banner.is_running():
+            self._begin_review(problem)
+            return
+        if tab.banner._problem is not agreed and not tab.confirm_switch("start", problem["name"]):
+            return
+        self._switch_to_review(problem)
 
     def _switch_to_review(self, problem):
         # Only now (the start dialog confirmed) does the running review step
@@ -1602,6 +1632,8 @@ class _TopicView(QWidget):
         # since the review started, pause or no pause, forever diverging
         # from the correct pause-aware number this banner actually displays
         # (see _elapsed_seconds_now()'s end_session_on_finish branch).
+        if self._review_banner.is_running():
+            return                    # one banner, one review: a second would leave the first still counting
         end_session_on_finish = False
         topic = review_store.get_topic(self._topic_id)
         # See _make_room_for(): the review gets its own blocking session unless the
@@ -1658,7 +1690,7 @@ class _TopicView(QWidget):
         self.refresh()
 
     def _open_add_problem(self):
-        _register_popup(_AddProblemDialog(
+        _open_once(("add", self._topic_id), lambda: _AddProblemDialog(
             self._topic_id, on_added=self._after_add_problem,
             on_start_first_attempt=self._start_first_attempt,
         ))
@@ -2313,6 +2345,9 @@ class _ReviewBanner(QWidget):
         self._on_finished()
 
     def _finish(self):
+        if self._finishing:
+            _raise_window(_open_popups.get(("finish", self)))       # already asking how it went
+            return
         self._tick_timer.stop()
         self._finishing = True
         review_store.clear_first_attempt()
@@ -2333,13 +2368,14 @@ class _ReviewBanner(QWidget):
         self._first_attempt_callback = None
         self._first_attempt_cancelled_callback = None
         self.hide()
-        _PostReviewDialog(
+        self._finishing_token = token
+        _open_once(("finish", self), lambda: _PostReviewDialog(
             problem_name=problem["name"],
             on_submit=lambda self_solved, shakiness: self._complete_finish(
                 token, end_session, self_solved, shakiness, elapsed,
                 first_attempt_callback, problem, started_at_iso, fated,
             ),
-        )
+        ))
 
     def _complete_finish(
         self, token, end_session, self_solved, shakiness, elapsed,
@@ -2369,6 +2405,7 @@ class _ReviewBanner(QWidget):
         else:
             _file_untimed_review(problem, elapsed, fated=fated)
         self._finishing = False
+        _open_popups.pop(("finish", self), None)
         self._on_finished()
 
 
@@ -2436,6 +2473,9 @@ def finish_review_from_card(token, name, seconds):
             if banner.is_running() and banner._session_token == token:
                 banner._finish()
                 return True
+            if banner.is_finishing() and banner._finishing_token == token:
+                _raise_window(_open_popups.get(("finish", banner)))
+                return True
         except RuntimeError:
             _live_banners.discard(banner)
 
@@ -2444,8 +2484,9 @@ def finish_review_from_card(token, name, seconds):
     fated = bool(problem) and review_wheel.fate() == problem["id"]
 
     def submit(self_solved, shakiness):
-        review_store.finish_review(token, self_solved=self_solved, shakiness=shakiness, duration_seconds=seconds)
-        if problem:
+        saved = review_store.finish_review(
+            token, self_solved=self_solved, shakiness=shakiness, duration_seconds=seconds)
+        if problem and saved is not None:       # None: it was already recorded somewhere else
             _file_untimed_review(problem, seconds, fated=fated)
         if fated:
             review_wheel.clear()
@@ -2455,7 +2496,7 @@ def finish_review_from_card(token, name, seconds):
             except RuntimeError:
                 _live_banners.discard(banner)
 
-    _register_popup(_PostReviewDialog(problem_name=name, on_submit=submit))
+    _open_once(("finish", token), lambda: _PostReviewDialog(problem_name=name, on_submit=submit))
     return True
 
 
@@ -3251,6 +3292,38 @@ class _ScoreDialog(QWidget):
 
 
 _popup_refs = set()
+
+
+_open_popups = {}
+
+
+def _raise_window(window):
+    """Brings a window back, out of the Dock if it was minimised. False if there is none to bring."""
+    try:
+        if window is None or not window.isVisible():
+            return False
+        window.setWindowState((window.windowState() & ~Qt.WindowMinimized) | Qt.WindowActive)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return True
+    except RuntimeError:          # Qt has already deleted it
+        return False
+
+
+def _open_once(key, make, fresh=False):
+    """One window per thing: asking again brings the open one back instead of stacking a second copy.
+    fresh=True replaces the open one instead, for a window whose contents go out of date."""
+    existing = _open_popups.get(key)
+    if fresh:
+        if _raise_window(existing):
+            existing.close()
+    elif _raise_window(existing):
+        return existing
+    window = make()
+    if window is not None:
+        _open_popups[key] = _register_popup(window)
+    return window
 
 
 def _register_popup(popup):
