@@ -34,6 +34,8 @@ DEFAULT_CONFIG = {
     "nightlyPrompt": True,      # a nudge shortly before the usual stop, asking you to plan tomorrow (plan_prompt.py)
     "allowAiAgents": True,      # the browser extension leaves an AI agent's own tabs (Claude in Chrome) alone during a session
     "tourDone": False,         # the welcome tour has been shown (or skipped) once
+    "breaks": [],               # days off that freeze the streak and reviews (breaks.py); shared
+    "breaksShifted": [],        # breaks whose review dates this computer has already moved
     "reportCardWeek": "",       # the Monday of the week whose report card was last shown
     "quickNoteGeometry": None,
     "last_hide_taskbar_badges": False,
@@ -59,7 +61,7 @@ SHARED_SETTINGS = (
     "processBlocklist", "domainWhitelist", "last_duration_minutes", "last_lock_mode",
     "last_hide_taskbar_badges", "last_stop_taskbar_flashing",
     "discordPresence", "discordShowNames", "allowAiAgents", "openOnStartup",
-    "scribeOptionsHidden", "tourDone", "reportCardWeek", "theme", "nightlyPrompt",
+    "scribeOptionsHidden", "tourDone", "reportCardWeek", "theme", "nightlyPrompt", "breaks",
 )
 _SHARED_FLAGS = ("last_hide_taskbar_badges", "last_stop_taskbar_flashing", "discordPresence",
                  "discordShowNames", "allowAiAgents", "openOnStartup", "scribeOptionsHidden", "tourDone",
@@ -243,6 +245,14 @@ def _clean_shared_settings(data):
     week = data.get("reportCardWeek")
     if isinstance(week, str) and len(week) <= 20:
         clean["reportCardWeek"] = week
+    breaks = data.get("breaks")
+    if isinstance(breaks, list) and len(breaks) <= 500:
+        clean["breaks"] = [{"start": b["start"], "end": b["end"],
+                            **({"by": b["by"]} if isinstance(b.get("by"), str) and len(b["by"]) <= 100 else {}),
+                            **({"shifted": b["shifted"]} if isinstance(b.get("shifted"), bool) else {})}
+                           for b in breaks
+                           if isinstance(b, dict) and all(isinstance(b.get(k), str) and len(b[k]) == 10
+                                                          for k in ("start", "end"))]
     theme = data.get("theme")
     if isinstance(theme, dict) and isinstance(theme.get("name"), str) and len(theme["name"]) <= 40:
         picked = {"name": theme["name"]}

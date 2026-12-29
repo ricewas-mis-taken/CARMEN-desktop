@@ -889,6 +889,33 @@ def move_review(problem_id, new_date, today=None):
     return get_problem(problem_id)
 
 
+def shift_due_dates(days, untouched_since=None):
+    """Moves every live review (overdue and upcoming alike) by `days`; the original due date moves with it, so
+    nothing costs more for the gap. `untouched_since` skips problems reviewed on or after that day. Returns
+    how many moved."""
+    if not days:
+        return 0
+    delta = f"{int(days):+d} days"
+    where = "is_deleted = 0 AND out_of_rotation = 0"
+    params = [delta, delta, datetime.now().isoformat(), device_id.get_device_id()]
+    if untouched_since is not None:
+        where += " AND (last_reviewed_at IS NULL OR substr(last_reviewed_at, 1, 10) < ?)"
+        params.append(untouched_since.isoformat())
+    with _lock:
+        try:
+            conn = _get_conn()
+            moved = conn.execute(
+                "UPDATE review_problems SET next_review_date = date(next_review_date, ?), "
+                "original_due_date = date(original_due_date, ?), updated_at = ?, device_id = ? "
+                f"WHERE {where}", params).rowcount
+            conn.commit()
+        except Exception:
+            logger.exception("review_store.shift_due_dates failed")
+            return 0
+    sync_trigger.note_change()
+    return moved
+
+
 def overdue_on(day):
     """[(problem id, due date)] of the problems that were overdue on `day`: due before it, not set aside."""
     with _lock:
