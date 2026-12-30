@@ -26,7 +26,7 @@ class _NuclearReasonDialog(QWidget):
     def __init__(self, icon, format_end_summary):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Nuclear End")
+        self.setWindowTitle("Nuclear End")
         self.resize(440, 320)
         self._icon = icon
         self._format_end_summary = format_end_summary

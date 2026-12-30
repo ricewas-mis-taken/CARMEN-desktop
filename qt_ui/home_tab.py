@@ -1186,7 +1186,7 @@ class HomeTab(QWidget):
             row.setCursor(Qt.PointingHandCursor)
             row.setFixedHeight(52)
             row.setStyleSheet(
-                f"QPushButton{{background:{tint(colour, 0.13)};border:none;border-left:6px solid {colour};"
+                f"QPushButton{{background:{tint(colour, 0.13)};border:none;"
                 f"border-radius:12px;text-align:left;}}QPushButton:hover{{background:{tint(colour, 0.24)};}}")
             inner = QHBoxLayout(row)
             inner.setContentsMargins(16, 0, 14, 0)

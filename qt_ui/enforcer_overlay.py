@@ -525,7 +525,7 @@ class _UnblockReasonDialog(QWidget):
         layout.setContentsMargins(22, 18, 22, 18)
         layout.setSpacing(10)
 
-        prompt = QLabel(f"Unblock {process_name} for the rest of this session — why?")
+        prompt = QLabel(f"Unblock {process_name} for the rest of this session. Why?")
         prompt.setObjectName("LockOverlayMessage")
         prompt.setWordWrap(True)
         prompt.setAlignment(Qt.AlignCenter)
@@ -567,7 +567,7 @@ class _UnblockReasonDialog(QWidget):
             # anymore, and applying it anyway would silently bleed into
             # whatever session starts next.
             self._status_label.setStyleSheet("color: #E06C75;")
-            self._status_label.setText("Session already ended — nothing to unblock.")
+            self._status_label.setText("Session already ended, nothing to unblock.")
             return
         # Bring the app's own (already-minimized, from the violation that
         # triggered this dialog) window straight up, rather than leaving the

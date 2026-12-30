@@ -110,7 +110,7 @@ class _PlanRow(QWidget):
         fill, ink = KIND_COLORS[kind]
         label = KIND_NAMES[kind]
         if kind == "task":
-            label += f" · {_minutes_text(self.minutes())}"
+            label += f", {_minutes_text(self.minutes())}"
         if self.tags():
             label += "  " + " ".join("#" + t for t in self.tags()[:2])
         if not self.sure():
@@ -200,7 +200,7 @@ class PlanDialog(QWidget):
     def __init__(self, day=None, on_saved=None):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Plan")
+        self.setWindowTitle("Plan")
         self.resize(540, 640)
         self._day = day or date.today() + timedelta(days=1)
         self._on_saved = on_saved
@@ -335,7 +335,7 @@ class PlanDialog(QWidget):
             n = sum(1 for e in entries if e["kind"] == kind)
             if n:
                 parts.append(f"{n} {word}{'s' if n != 1 else ''}")
-        self._summary.setText(" · ".join(parts))
+        self._summary.setText(", ".join(parts))
 
     def save(self):
         entries = self.entries()

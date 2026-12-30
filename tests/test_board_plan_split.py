@@ -38,7 +38,7 @@ def test_planned_cards_are_set_apart_from_the_rest(qtbot):
     tab = board_tab.BoardTab()
     qtbot.addWidget(tab)
     texts = _texts(tab)
-    assert "From your plan  ·  1" in texts and "Everything else  ·  1" in texts
+    assert "From your plan (1)" in texts and "Everything else (1)" in texts
     assert texts.index("portfolio website") < texts.index("renew passport")
 
 
@@ -55,7 +55,7 @@ def test_quicknote_groups_planned_lines_and_tags_them(qtbot):
     tab = board_tab.BoardTab()
     qtbot.addWidget(tab)
     texts = _texts(tab)
-    assert "From your plan  ·  1" in texts and "Loose notes  ·  1" in texts
+    assert "From your plan (1)" in texts and "Loose notes (1)" in texts
     assert "Shopping" in texts and "Admin" in texts           # the plan's tag, and one guessed for the loose line
 
 

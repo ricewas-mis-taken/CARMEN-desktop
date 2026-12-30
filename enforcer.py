@@ -387,7 +387,7 @@ else:
             message = f"Finish {status.get('reviewProblemName') or 'this review'} first"
         else:
             last_ok = status["lastAcceptableProcess"] or "your focus app"
-            message = f"You're off track — back to {last_ok}?"
+            message = f"You're off track. Back to {last_ok}?"
 
         # Covers just the offending window's own rectangle, not the whole
         # screen -- soft lock's point is a warning the user can't just keep
@@ -429,7 +429,7 @@ else:
     _VIOLATION_NOTICE_COOLDOWN_SECONDS = 3
 
     _VIOLATION_MOTIVATIONS = (
-        "Stay focused — you've got this.",
+        "Stay focused. You've got this.",
         "Back on track. Keep going.",
         "One distraction closer to done.",
         "Eyes on the prize.",
@@ -457,7 +457,7 @@ else:
             message = f"Finish {status.get('reviewProblemName') or 'this review'} first"
         else:
             label = process_name or "That app"
-            title = f"{label} blocked — violation #{status['violationCount']}"
+            title = f"{label} blocked, violation #{status['violationCount']}"
             message = f"{title}\n{random.choice(_VIOLATION_MOTIVATIONS)}"
         _show_lock_overlay(
             message,

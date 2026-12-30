@@ -52,7 +52,7 @@ class TaskHistoryDialog(QWidget):
     def __init__(self, task):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle(f"{task.get('name') or 'Task'} — History")
+        self.setWindowTitle(f"{task.get('name') or 'Task'}: history")
         self.resize(780, 780)
         self._task = task
         self.sessions = task_sessions(task.get("id"), session_history.load_all())

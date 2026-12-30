@@ -259,7 +259,7 @@ class _AuthDialog(QWidget):
     def __init__(self, on_success):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Sign In")
+        self.setWindowTitle("Sign In")
         self.resize(400, 400)
         self._on_success = on_success
 
