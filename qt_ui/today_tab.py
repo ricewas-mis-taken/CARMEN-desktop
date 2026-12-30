@@ -128,7 +128,7 @@ class _Block(QFrame):
         title.setStyleSheet(f"color:{INK};font-size:17px;font-weight:700;background:transparent;")
         column.addWidget(title)
         span = f"{today_flow.clock_text(entry['start'])} to {today_flow.clock_text(entry['end'])}"
-        timing = QLabel(f"{span}  ·  {today_flow.length_text(minutes)}" + ("  ·  pinned" if entry["pinned"] else ""))
+        timing = QLabel(f"{span}, {today_flow.length_text(minutes)}" + (", pinned" if entry["pinned"] else ""))
         timing.setStyleSheet(f"color:{ink};font-size:14.5px;font-weight:600;background:transparent;")
         column.addWidget(timing)
         if item.get("why") and not item["done"]:
@@ -425,7 +425,7 @@ class TodayTab(QWidget):
         if not stop_shown:
             gap = stop - (previous_end or stop)
             text = (f"Free until you usually stop, around {today_flow.clock_text(stop)}"
-                    + (f"  ·  {today_flow.length_text(gap)} to spare" if gap >= 15 else ""))
+                    + (f", {today_flow.length_text(gap)} to spare" if gap >= 15 else ""))
             self._row("", _Rail("#D5DAE3", dot=False, dashed=True), self._note_line(text))
 
     def _draw_small(self, items):

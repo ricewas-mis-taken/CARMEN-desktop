@@ -179,7 +179,7 @@ class _TaskEditor(QWidget):
         self._on_saved = on_saved
         self._color = (task or {}).get("color", COLOR_PALETTE[0])
 
-        self.setWindowTitle("Carmen Focus — Edit Task" if task else "Carmen Focus — New Task")
+        self.setWindowTitle("Edit Task" if task else "New Task")
 
         # The form scrolls and the Save/Cancel row stays put, so a screen shorter than the form
         # (a laptop, or the smaller monitor) never pushes the buttons out of reach.

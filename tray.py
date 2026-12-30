@@ -70,7 +70,7 @@ def format_end_summary(summary):
     prefix = "NUCLEAR session end" if end_type == "nuclear" else "Session ended"
     reason = summary.get("reason")
     if end_type == "nuclear" and reason:
-        prefix += f" — reason: {reason}"
+        prefix += f", reason: {reason}"
 
     # violationLog also carries "kind": "pause"/"resume" bookkeeping entries
     # (see session_manager's pause_session()/resume_session()) alongside
@@ -80,7 +80,7 @@ def format_end_summary(summary):
     # anything, and show a bogus "? x1" breakdown entry.
     log = [e for e in summary.get("violationLog", []) if e.get("kind") in ("process", "domain")]
     if not log:
-        return f"{prefix}. No violations — nice work."
+        return f"{prefix}. No violations. Nice work."
 
     counts = {}
     for entry in log:

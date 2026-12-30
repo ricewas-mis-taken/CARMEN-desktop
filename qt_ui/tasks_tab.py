@@ -1079,7 +1079,7 @@ class _TaskCard(QFrame):
     def _open_blocklist_viewer(self):
         from PySide6.QtWidgets import QPlainTextEdit
         dlg = QDialog(self.window())
-        dlg.setWindowTitle(f"{self._task['name']} — Restrictions")
+        dlg.setWindowTitle(f"{self._task['name']}: restrictions")
         dlg.setObjectName("PopupBg")
         dlg.setStyleSheet(_DIALOG_STYLE)
         dlg.setMinimumWidth(360)

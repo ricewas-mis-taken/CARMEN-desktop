@@ -325,7 +325,7 @@ def main():
                     info["phase"], info["cycle"], info["totalCycles"])
         if info["phase"] == "break":
             calendar_toast.show_toast(
-                "Break time", f"Cycle {info['cycle']} of {info['totalCycles']} done — take a break."
+                "Break time", f"Cycle {info['cycle']} of {info['totalCycles']} done. Take a break."
             )
         else:
             calendar_toast.show_toast(

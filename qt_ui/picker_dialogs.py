@@ -114,7 +114,7 @@ class _BlocklistPicker(QWidget):
     def __init__(self, for_next_session=False):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Session Rules" if for_next_session else "Carmen Focus — Pick Apps to Blocklist")
+        self.setWindowTitle("Session Rules" if for_next_session else "Pick Apps to Blocklist")
         self.resize(460, 760 if for_next_session else 640)
         self._domains_checklist = None
         self.on_saved = None  # the Focus tab refreshes its summary line through this
@@ -258,7 +258,7 @@ class _BlocklistPicker(QWidget):
         prev_apps = prev_session.get("processBlocklist", []) if prev_session else []
 
         if prev_apps:
-            self._checklist.add_separator_label("From your last session — quick re-add:")
+            self._checklist.add_separator_label("From your last session (click to add again):")
             for process_name in prev_apps:
                 self._checklist.add_row(process_name, process_name, checked=False)
 
@@ -319,7 +319,7 @@ class _BlocklistPicker(QWidget):
 
         if self._session_active:
             if not selected:
-                self._status_label.setText("Nothing selected — nothing to unblock.")
+                self._status_label.setText("Nothing selected, so nothing to unblock.")
                 return
             self.close()
             _track(_ReasonDialog(selected)).show()
@@ -354,7 +354,7 @@ class _ReasonDialog(QWidget):
     def __init__(self, process_names):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Explain Unblocks")
+        self.setWindowTitle("Explain Unblocks")
         self.resize(460, 500)
         self._process_names = process_names
 
@@ -421,7 +421,7 @@ class _ReasonDialog(QWidget):
             # before every entry could be applied.
             QMessageBox.warning(
                 None, "Carmen Focus",
-                f"Session ended before all apps could be unblocked — "
+                f"Session ended before all apps could be unblocked: "
                 f"{unblocked} of {len(reasons)} were unblocked.",
             )
         else:
@@ -434,7 +434,7 @@ class _TimerDialog(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Start Session")
+        self.setWindowTitle("Start Session")
         self.resize(380, 380)
 
         cfg = config.load_config()
@@ -594,7 +594,7 @@ class _EditSessionRulesDialog(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Edit Session Rules")
+        self.setWindowTitle("Edit Session Rules")
         self.resize(460, 520)
 
         layout = QVBoxLayout(self)
@@ -663,7 +663,7 @@ class _EditSessionRulesDialog(QWidget):
 
     def _save(self):
         if not session_manager.get_status()["isActive"]:
-            self._status_label.setText("Session already ended — nothing to update.")
+            self._status_label.setText("Session already ended, nothing to update.")
             return
         process_blocklist = self._parse_list(self._process_edit.toPlainText())
         domain_whitelist = self._parse_list(self._domain_edit.toPlainText())

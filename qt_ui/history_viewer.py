@@ -847,7 +847,7 @@ def _format_violation(entry):
         resolution = "never corrected before session ended"
         color = "#c62828"
 
-    return f"[{kind}] {name}  —  {time_text}  —  {resolution}", color
+    return f"[{kind}] {name}, {time_text}, {resolution}", color
 
 
 def _format_pause_event(entry):
@@ -862,7 +862,7 @@ def _format_exception(kind_label, entry, key):
     reason = entry.get("reason") or "(no reason given)"
     ts = _parse(entry.get("timestamp"))
     time_text = ts.strftime("%H:%M:%S") if ts else "?"
-    return f"[{kind_label}] {name}  —  {time_text}  —  {reason}"
+    return f"[{kind_label}] {name}, {time_text}: {reason}"
 
 
 def _format_dt(dt):

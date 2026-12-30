@@ -215,7 +215,7 @@ def _subject_and_task_text(problem):
     task_id = topic.get("linkedTaskId") if topic else None
     task = tasks_store.get_task(task_id) if task_id else None
     if task:
-        text = f"{text} — {task['name']}"
+        text = f"{text}, {task['name']}"
     return text
 
 
@@ -793,7 +793,7 @@ class ReviewTab(QWidget):
             view = _TopicView(topic["id"], review_tab=self)
             self._topic_views[topic["id"]] = view
             self._topic_names[topic["id"]] = topic["name"]
-            label = topic["name"] + (" 🔗" if topic.get("linkedTaskId") else "")
+            label = topic["name"] + (" (linked)" if topic.get("linkedTaskId") else "")
             self._tabs.addTab(view, label)
 
         self._plus_index = self._tabs.addTab(QWidget(), "+")
@@ -844,7 +844,7 @@ class ReviewTab(QWidget):
             topic = review_store.get_topic(topic_id)
             name = self._topic_names.get(topic_id, "")
             has_link = topic and topic.get("linkedTaskId")
-            self._tabs.setTabText(idx, name + (" 🔗" if has_link else ""))
+            self._tabs.setTabText(idx, name + (" (linked)" if has_link else ""))
 
     def _topic_id_at_tab(self, index):
         widget = self._tabs.widget(index)
@@ -916,7 +916,7 @@ class _AddTopicDialog(QWidget):
     def __init__(self, on_added):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — New Review Topic")
+        self.setWindowTitle("New Review Topic")
         self._on_added = on_added
         self.resize(440, 300)
 
@@ -2705,7 +2705,7 @@ class _PostReviewDialog(QWidget):
     def __init__(self, problem_name, on_submit):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Review complete")
+        self.setWindowTitle("Review complete")
         self.resize(440, 400)
         self._on_submit = on_submit
         self._self_solved = None
@@ -2852,7 +2852,7 @@ class _TopicTaskLinkDialog(QWidget):
     def __init__(self, topic, on_saved):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle(f"Link tab — {topic['name']}")
+        self.setWindowTitle(f"Link tab: {topic['name']}")
         self.resize(440, 300)
         self._topic = topic
         self._on_saved = on_saved
@@ -3395,7 +3395,7 @@ class _AddProblemDialog(QWidget):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
         self._editing = problem is not None
-        self.setWindowTitle(f"Carmen Focus — {'Edit' if self._editing else 'Add'} Problem")
+        self.setWindowTitle(f"{'Edit' if self._editing else 'Add'} Problem")
         self.resize(500, 760)
         self._topic_id = topic_id
         self._on_added = on_added

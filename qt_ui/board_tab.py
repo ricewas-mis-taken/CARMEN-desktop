@@ -314,7 +314,7 @@ class BoardTab(QWidget):
 
     @staticmethod
     def _note_group_title(title, count):
-        label = QLabel(f"{title}  ·  {count}")
+        label = QLabel(f"{title} ({count})")
         label.setStyleSheet(f"color:{MUTED};font-size:14px;font-weight:700;background:transparent;border:none;"
                             "padding:10px 0 2px 0;")
         return label
@@ -539,7 +539,7 @@ class BoardTab(QWidget):
 
     @staticmethod
     def _section_title(text, count):
-        label = QLabel(f"{text}  ·  {count}")
+        label = QLabel(f"{text} ({count})")
         label.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {MUTED}; background: transparent; "
                             "padding: 6px 2px 0 2px;")
         return label
@@ -1086,7 +1086,7 @@ class _AddTaskDialog(QWidget):
     def __init__(self, on_added):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Add Board Task")
+        self.setWindowTitle("Add Board Task")
         self.resize(500, 780)
         self._on_added = on_added
         self._photo_path = None
@@ -1224,7 +1224,7 @@ class _EditTaskDialog(QWidget):
     def __init__(self, task, on_saved):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Edit Board Task")
+        self.setWindowTitle("Edit Board Task")
         self.resize(500, 740)
         self._task_id = task["id"]
         self._on_saved = on_saved
