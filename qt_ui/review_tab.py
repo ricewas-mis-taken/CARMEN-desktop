@@ -459,9 +459,9 @@ class _ProblemRow(QFrame):
         outer.setContentsMargins(14, 12, 14, 12)
         outer.setSpacing(14)
         bar = QFrame()
-        bar.setFixedWidth(5)
-        bar.setStyleSheet(f"background:{color};border:none;border-radius:2px;")
-        outer.addWidget(bar)
+        bar.setFixedSize(10, 10)          # the subject's colour, as a dot beside the name
+        bar.setStyleSheet(f"background:{color};border:none;border-radius:5px;")
+        outer.addWidget(bar, 0, Qt.AlignVCenter)
 
         text = QVBoxLayout()
         text.setSpacing(5)

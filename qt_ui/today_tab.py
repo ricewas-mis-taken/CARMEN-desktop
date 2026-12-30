@@ -101,14 +101,12 @@ class _Block(QFrame):
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(lambda pos: on_menu(item, self.mapToGlobal(pos)))
         row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 14, 0)
+        row.setContentsMargins(14, 0, 14, 0)
         row.setSpacing(14)
-        # the colour strip is its own widget: a border-left on a rounded frame bent into a "(" at the corners
-        strip = QFrame()
-        strip.setFixedWidth(6)
-        strip.setStyleSheet(f"background:{ink};border:none;border-top-left-radius:14px;"
-                            "border-bottom-left-radius:14px;")
-        row.addWidget(strip)
+        dot = QFrame()                    # the block's colour
+        dot.setFixedSize(10, 10)
+        dot.setStyleSheet(f"background:{ink};border:none;border-radius:5px;")
+        row.addWidget(dot, 0, Qt.AlignVCenter)
         from qt_ui.quicknote import _Tick
         tick = _Tick()
         tick.setFixedSize(22, 22)
