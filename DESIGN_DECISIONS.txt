@@ -1424,3 +1424,13 @@ when tomorrow is a day off; calendar reminders you set yourself still fire.
 Stores stamp changes with either this computer's clock or the cloud-corrected one, so a cut-off from one clock
 could skip edits stamped by the other. Taking the earlier (less 1s) may send a record twice, which the server
 ignores; moving every store to one clock was the larger alternative and was not done.
+2026-11-29 — Selectable text: one app-wide filter, not a flag per label
+Users wanted to highlight and copy text anywhere it makes sense. Setting
+TextSelectableByMouse on every QLabel by hand would touch hundreds of call
+sites and miss new ones. Instead qt_ui/selectable_text.py installs an event
+filter that makes each QLabel selectable when it is polished. A selectable
+label swallows mouse presses, so labels are skipped when they sit on
+anything clickable (a button, a pointing-hand widget, or any widget/window
+with its own mousePressEvent — cards, rows, the draggable mini timer), show a
+picture, or opt out via setProperty("selectable", False). Trade-off: some
+labels inside clickable cards stay unselectable; clicks never break.
