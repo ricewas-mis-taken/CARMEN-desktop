@@ -51,7 +51,7 @@ _OVERLAY_STYLESHEET = """
     }
     QLabel#LockOverlayTime {
         color: #9AA1AC;
-        font-size: 11px;
+        font-size: 14px;
     }
     QProgressBar {
         background: #33373F;

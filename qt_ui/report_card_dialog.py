@@ -100,7 +100,7 @@ class ReportCardDialog(QWidget):
     def _line(self, text, colour=MUTED):
         label = QLabel(text)
         label.setWordWrap(True)
-        label.setStyleSheet(f"color:{colour};font-size:13.5px;background:transparent;")
+        label.setStyleSheet(f"color:{colour};font-size:14px;background:transparent;")
         return label
 
     def _row(self, label, points):

@@ -63,7 +63,7 @@ STRIP_DAYS = 14
 _TONE_BY_KIND = {"task": None, "review": ("#E4ECFB", "#2F4D9A"), "manual": GREY, "calendar": TEAL}
 _PILL_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
@@ -188,7 +188,7 @@ class _Stat(QFrame):
         self.value.setStyleSheet(f"font-size:32px;{NUM_CSS}color:{INK};background:transparent;")
         box.addWidget(self.value)
         self.caption = QLabel(caption)
-        self.caption.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.caption.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         box.addWidget(self.caption)
 
 
@@ -235,7 +235,7 @@ class _ActivityStrip(QWidget):
         peak = max(self._peak, 1)
         today = date.today()
         font = p.font()
-        font.setPixelSize(10)
+        font.setPixelSize(14)
         p.setFont(font)
         for i, (day, minutes) in enumerate(self._days):
             x = i * (bar_w + gap)
@@ -284,7 +284,7 @@ class _SessionCard(QFrame):
         self.title_label.setStyleSheet(f"font-size:14.5px;font-weight:700;color:{INK};background:transparent;")
         text.addWidget(self.title_label)
         self.time_label = QLabel(_time_range(session))
-        self.time_label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.time_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.time_label)
         row.addLayout(text, 1)
 
@@ -320,7 +320,7 @@ class _SessionCard(QFrame):
         self.duration_label.setStyleSheet(f"font-size:20px;{NUM_CSS}color:{INK};background:transparent;")
         row.addWidget(self.duration_label)
         self.arrow = QLabel("▸")
-        self.arrow.setStyleSheet(f"font-size:12px;color:{FAINT};background:transparent;")
+        self.arrow.setStyleSheet(f"font-size:14px;color:{FAINT};background:transparent;")
         row.addWidget(self.arrow)
         self._outer.addLayout(row)
 
@@ -429,7 +429,7 @@ class _SessionCard(QFrame):
             label = QLabel(text_html)
             label.setWordWrap(True)
             label.setTextFormat(Qt.RichText)
-            label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+            label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
             box.addWidget(label)
             return label
 
@@ -568,7 +568,7 @@ class HistoryTab(QWidget):
         strip_box.setContentsMargins(18, 12, 18, 10)
         strip_box.setSpacing(6)
         strip_title = QLabel("Last two weeks")
-        strip_title.setStyleSheet(f"font-size:12.5px;font-weight:700;color:{MUTED};background:transparent;")
+        strip_title.setStyleSheet(f"font-size:14px;font-weight:700;color:{MUTED};background:transparent;")
         strip_box.addWidget(strip_title)
         self.strip = _ActivityStrip()
         strip_box.addWidget(self.strip)
@@ -678,12 +678,12 @@ class HistoryTab(QWidget):
             hrow = QHBoxLayout(heading)
             hrow.setContentsMargins(2, 8, 2, 0)
             name = QLabel(day_label(day))
-            name.setStyleSheet(f"font-size:13px;font-weight:700;color:{INK};background:transparent;")
+            name.setStyleSheet(f"font-size:14px;font-weight:700;color:{INK};background:transparent;")
             hrow.addWidget(name)
             counted = _counted(items)
             total = QLabel(f"{_duration_text(sum(worked_seconds(s) for s in counted))}, "
                            f"{len(counted)} session{'s' if len(counted) != 1 else ''}")
-            total.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+            total.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
             hrow.addWidget(total)
             hrow.addStretch(1)
             self._timeline.addWidget(heading)
@@ -707,7 +707,7 @@ def _stat_time(seconds):
 
 
 def _wrap_html(body):
-    return f'<div style="font-family: Consolas, monospace; font-size: 10pt;">{body}</div>'
+    return f'<div style="font-family: Consolas, monospace; font-size: 11pt;">{body}</div>'
 
 
 def format_session_html(session):

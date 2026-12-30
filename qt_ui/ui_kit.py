@@ -191,7 +191,7 @@ class Ring(QWidget):
         p.setPen(QColor(self._faint if self._dim else self._ink))
         p.drawText(QRectF(0, self.height() / 2 - 14, self.width(), 30), Qt.AlignCenter, self._big)
         small = QFont(TEXT_FONT)
-        small.setPixelSize(11)
+        small.setPixelSize(14)
         p.setFont(small)
         p.setPen(QColor(self._faint if self._dim else self._muted))
         p.drawText(QRectF(0, self.height() / 2 + 16, self.width(), 18), Qt.AlignCenter, self._small)
@@ -244,7 +244,7 @@ class Ring(QWidget):
         top = self.height() / 2 - 22 if self._small else self.height() / 2 - 15
         p.drawText(QRectF(0, top, self.width(), 30), Qt.AlignCenter, self._big)
         small = QFont(TEXT_FONT)
-        small.setPixelSize(11)
+        small.setPixelSize(14)
         p.setFont(small)
         p.setPen(QColor(self._faint if self._dim else self._muted))
         p.drawText(QRectF(0, self.height() / 2 + 6, self.width(), 18), Qt.AlignCenter, self._small)
@@ -323,11 +323,11 @@ def chip(text, color=None, solid=False, tone=None, elide=False):
         css = f"background:{tint(color, 0.14)};color:{darker(color, .55)};"
     else:
         css = f"background:#F2F4F7;color:{MUTED};"
-    label.setStyleSheet(css + "border-radius:10px;padding:2px 10px;font-size:11.5px;font-weight:600;")
+    label.setStyleSheet(css + "border-radius:10px;padding:2px 10px;font-size:14px;font-weight:600;")
     return label
 
 
-def note(text="", color=MUTED, size=12.5):
+def note(text="", color=MUTED, size=14):
     label = QLabel(text)
     label.setWordWrap(True)
     label.setStyleSheet(f"font-size:{size}px;color:{color};background:transparent;")
@@ -344,24 +344,24 @@ def primary_style(color):
 
 SECONDARY_STYLE = (
     f"QPushButton{{background:#F2F4F7;color:{INK};border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 16px;}"
+    "font-size:14px;font-weight:600;padding:0 16px;}"
     "QPushButton:hover{background:#E7EAF0;}")
 
 
 def accent_style(color):
     return (
         f"QPushButton{{background:{tint(color, .12)};color:{darker(color, .55)};border:none;"
-        "border-radius:12px;font-size:13.5px;font-weight:600;padding:0 16px;}"
+        "border-radius:12px;font-size:14px;font-weight:600;padding:0 16px;}"
         f"QPushButton:hover{{background:{tint(color, .2)};}}")
 
 
 DANGER_STYLE = (
     "QPushButton{background:#FEF3F2;color:#B42318;border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 20px;}"
+    "font-size:14px;font-weight:600;padding:0 20px;}"
     "QPushButton:hover{background:#FEE4E2;}")
 
 LINK_STYLE = (
-    f"QPushButton{{border:none;background:transparent;color:{MUTED};font-size:12.5px;padding:0;text-align:left;}}"
+    f"QPushButton{{border:none;background:transparent;color:{MUTED};font-size:14px;padding:0;text-align:left;}}"
     f"QPushButton:hover:enabled{{color:{INK};text-decoration:underline;}}"
     f"QPushButton:disabled{{color:{FAINT};}}")
 

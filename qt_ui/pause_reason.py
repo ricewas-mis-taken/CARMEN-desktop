@@ -54,7 +54,7 @@ def ask(anchor, done=None, on_stuck=None):
 
 
 _CHIP = ("QPushButton{background:#F4F5F8;color:%s;border:none;border-radius:14px;padding:9px 14px;"
-         "font-size:13.5px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
+         "font-size:14px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
          "QPushButton:checked{background:#E7E3FB;border:1.5px solid #8B7BE8;}")
 _MINUTE_CHIPS = (15, 30, 60, 90)
 _TIPS = {
@@ -97,7 +97,7 @@ class _Popup(QWidget):
         layout.addWidget(self._go_button)
 
         hint = QLabel("Or say why now")
-        hint.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;margin-top:4px;")
+        hint.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;margin-top:4px;")
         layout.addWidget(hint)
 
         grid = QGridLayout()
@@ -134,7 +134,7 @@ class _Popup(QWidget):
         other = QHBoxLayout()
         other.setSpacing(8)
         other_label = QLabel("Another length")
-        other_label.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;")
+        other_label.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         other.addWidget(other_label)
         self._minutes = QSpinBox()
         self._minutes.setRange(1, pause_budget.LONG_BREAK_MAX_MINUTES)
@@ -143,7 +143,7 @@ class _Popup(QWidget):
         self._minutes.setMinimumWidth(110)
         self._minutes.setStyleSheet(
             f"QSpinBox{{background:#FFFFFF;color:{INK};border:1px solid #E6E9EF;border-radius:10px;"
-            "padding:6px 8px;font-size:13px;}")
+            "padding:6px 8px;font-size:14px;}")
         self._minutes.setToolTip("Another length, then press Enter")
         self._minutes.lineEdit().returnPressed.connect(lambda: self._choose("long_break"))
         other.addWidget(self._minutes, 1)
@@ -161,14 +161,14 @@ class _Popup(QWidget):
         self._note.setPlaceholderText("What are you checking?")
         self._note.setStyleSheet(
             f"QLineEdit{{background:#FFFFFF;color:{INK};border:1px solid #E6E9EF;border-radius:10px;"
-            "padding:9px 12px;font-size:13.5px;}QLineEdit:focus{border-color:#8B7BE8;}")
+            "padding:9px 12px;font-size:14px;}QLineEdit:focus{border-color:#8B7BE8;}")
         self._note.returnPressed.connect(lambda: self._choose("checking", self._note.text()))
         nrow.addWidget(self._note, 1)
         confirm = QPushButton("Pause")
         confirm.setCursor(Qt.PointingHandCursor)
         confirm.setStyleSheet(
             "QPushButton{background:#1F2328;color:#FFFFFF;border:none;border-radius:10px;padding:9px 16px;"
-            "font-size:13.5px;font-weight:700;}QPushButton:hover{background:#2F353D;}")
+            "font-size:14px;font-weight:700;}QPushButton:hover{background:#2F353D;}")
         confirm.clicked.connect(lambda: self._choose("checking", self._note.text()))
         nrow.addWidget(confirm)
         self._note_row.hide()
@@ -177,7 +177,7 @@ class _Popup(QWidget):
         cancel = QPushButton("Keep working")
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.setStyleSheet(
-            f"QPushButton{{background:transparent;color:{MUTED};border:none;padding:6px;font-size:13px;}}"
+            f"QPushButton{{background:transparent;color:{MUTED};border:none;padding:6px;font-size:14px;}}"
             f"QPushButton:hover{{color:{INK};}}")
         cancel.clicked.connect(self.close)
         layout.addWidget(cancel, 0, Qt.AlignHCenter)
@@ -260,7 +260,7 @@ class BudgetRing(QWidget):
         p.setPen(QPen(QColor(self._colour), 3.5, Qt.SolidLine, Qt.RoundCap))
         p.drawArc(rect, 90 * 16, -int(self._fraction * 360 * 16))
         font = QFont(self.font())
-        font.setPixelSize(13)
+        font.setPixelSize(14)
         font.setWeight(QFont.DemiBold)
         p.setFont(font)
         p.setPen(QColor(self._colour))

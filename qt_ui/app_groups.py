@@ -16,7 +16,7 @@ BUILT_IN = ("Social & chat", "Games", "Entertainment", "Browsers")
 _MAX_PER_ROW = 4
 
 _CHIP = ("QPushButton{background:#F4F5F8;border:1.5px solid transparent;border-radius:13px;padding:6px 11px;"
-         "font-size:12.5px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
+         "font-size:14px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
          "QPushButton:checked{background:#E7E3FB;border-color:#8B7BE8;}")
 
 

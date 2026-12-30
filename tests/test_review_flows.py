@@ -1,4 +1,4 @@
-"""Every short sequence of start, first attempt, pause, resume and finish: no button does nothing,
+"""Every short sequence of start, first attempt, pause, resume, finish and both End buttons: no button does nothing,
 and no unfinished review goes missing."""
 import itertools
 import os
@@ -12,7 +12,7 @@ import session_manager
 import tasks_store
 from qt_ui import review_tab
 
-ACTIONS = ("start1", "start2", "first", "pause", "resume", "finish")
+ACTIONS = ("start1", "start2", "first", "pause", "resume", "finish", "end", "endrow")
 LENGTH = int(os.environ.get("CARMEN_FLOW_LENGTH", "3"))
 
 
@@ -35,6 +35,7 @@ def _run(qtbot, linked, steps):
     tab = review_tab.ReviewTab()
     qtbot.addWidget(tab)
     tab.confirm_switch = lambda *a: True
+    review_tab._confirm = lambda *a: True       # restored by the test's monkeypatch
     view = tab._topic_views[topic["id"]]
     done = []
     for step in steps:
@@ -79,6 +80,17 @@ def _run(qtbot, linked, steps):
             left = list(before)
             left.remove(shown)
             assert _open_reviews(tab) == left, done
+        elif step == "end" and tab.banner.is_running():
+            left = list(before)
+            left.remove(tab.banner.current_problem_id() or 0)
+            tab.banner._end_early()
+            assert _open_reviews(tab) == left, done
+        elif step == "endrow" and tab._parked_rows():
+            row = tab._parked_rows()[0]
+            left = list(before)
+            left.remove(row["problemId"] or 0)
+            tab._end_row(row)
+            assert _open_reviews(tab) == left, done
 
 
 def _reset():
@@ -91,6 +103,7 @@ def _reset():
 
 @pytest.mark.parametrize("linked", [False, True])
 def test_review_flows(qtbot, linked, tmp_path, monkeypatch, isolate_review_db, isolate_state, isolate_config):
+    monkeypatch.setattr(review_tab, "_confirm", lambda *a: True)
     failures = {}
     for number, steps in enumerate(itertools.product(ACTIONS, repeat=LENGTH)):
         for path in (review_store.ACTIVE_SESSION_PATH, review_store._parked_path(), review_store._first_attempt_path()):

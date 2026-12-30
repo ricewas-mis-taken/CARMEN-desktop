@@ -79,7 +79,7 @@ def _tag_chip(tag):
     fill, ink = (preset["bg"], preset["color"]) if preset else GREY
     label = QLabel(preset["label"] if preset else tag.capitalize())
     label.setStyleSheet(f"background:#FFFFFF;color:{ink};border:1px solid {ink}33;border-radius:11px;"
-                        "padding:2px 10px;font-size:13px;font-weight:600;")
+                        "padding:2px 10px;font-size:14px;font-weight:600;")
     return label
 
 

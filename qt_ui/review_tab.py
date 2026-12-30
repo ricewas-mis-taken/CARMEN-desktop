@@ -84,13 +84,13 @@ _URL_RE = re.compile(r"^https?://[^\s]+\.[^\s]+$", re.IGNORECASE)
 
 _SEGMENT_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
 _PRIMARY_INK = (
     f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 18px;}"
+    "font-size:14px;font-weight:600;padding:0 18px;}"
     "QPushButton:hover{background:#2B3445;}"
     "QPushButton:disabled{background:#EEF0F4;color:#A3ABB8;}")
 
@@ -269,17 +269,17 @@ def _timeline_row(number, session):
     badge = QLabel(number_text)
     badge.setFixedSize(34, 26)
     badge.setAlignment(Qt.AlignCenter)
-    badge.setStyleSheet("background:#FFFFFF;color:#4A5160;border-radius:8px;font-size:12px;font-weight:700;")
+    badge.setStyleSheet("background:#FFFFFF;color:#4A5160;border-radius:8px;font-size:14px;font-weight:700;")
     box.addWidget(badge)
     time_label = QLabel(duration)
     time_label.setStyleSheet("font-size:15px;font-weight:700;color:#1E2430;")
     box.addWidget(time_label)
     verdict = QLabel(shakiness_text.replace(" (A)", "") if solved else "Checked the answer")
-    verdict.setStyleSheet(f"font-size:12px;font-weight:600;color:{'#2F7D4F' if solved else '#B26A00'};")
+    verdict.setStyleSheet(f"font-size:14px;font-weight:600;color:{'#2F7D4F' if solved else '#B26A00'};")
     box.addWidget(verdict)
     box.addStretch(1)
     date_label = QLabel(date_text)
-    date_label.setStyleSheet("font-size:12px;color:#8A8F98;")
+    date_label.setStyleSheet("font-size:14px;color:#8A8F98;")
     box.addWidget(date_label)
     return row
 
@@ -374,7 +374,7 @@ class _CategoryRow(QPushButton):
             p.drawEllipse(QPointF(18, rect.center().y()), 5, 5)
         text_left = 32 if self._color else 14
         font = p.font()
-        font.setPixelSize(13)
+        font.setPixelSize(14)
         font.setBold(self.isChecked() or self._color is None)
         p.setFont(font)
         p.setPen(ink)
@@ -471,13 +471,13 @@ class _ProblemRow(QFrame):
         self.name_label.setStyleSheet(f"font-size:15px;font-weight:650;color:{INK};background:transparent;")
         top.addWidget(self.name_label)
         self.stars_label = QLabel(_star_text(problem["stars"]))
-        self.stars_label.setStyleSheet("font-size:12px;color:#F5A623;background:transparent;")
+        self.stars_label.setStyleSheet("font-size:14px;color:#F5A623;background:transparent;")
         top.addWidget(self.stars_label)
         top.addWidget(chip(problem["subjectName"], color, elide=True))
         top.addStretch(1)
         text.addLayout(top)
         self.meta_label = ElidedLabel(_problem_meta(problem))
-        self.meta_label.setStyleSheet(f"font-size:12px;color:{MUTED};background:transparent;")
+        self.meta_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.meta_label)
         outer.addLayout(text, 1)
 
@@ -582,7 +582,7 @@ class ReviewTab(QWidget):
             "QTabWidget::tab-bar { left: 28px; }"
             "QTabBar { background: transparent; }"
             f"QTabBar::tab {{ background: #FFFFFF; color: {INK}; border: 1px solid #E1E5EC; border-radius: 14px;"
-            " padding: 6px 16px; margin: 0 6px 8px 0; font-size: 13px; font-weight: 600; }"
+            " padding: 6px 16px; margin: 0 6px 8px 0; font-size: 14px; font-weight: 600; }"
             "QTabBar::tab:hover:!selected { background: #F6F7FA; }"
             f"QTabBar::tab:selected {{ background: {INK}; color: #FFFFFF; border-color: {INK}; }}")
         self._tabs.tabBarClicked.connect(self._on_tab_bar_clicked)
@@ -1039,7 +1039,7 @@ class _TopicView(QWidget):
 
         layout.addLayout(self._build_header())
         self._summary_label = QLabel()
-        self._summary_label.setStyleSheet(f"font-size: 13px; color: {MUTED}; background: transparent;")
+        self._summary_label.setStyleSheet(f"font-size: 14px; color: {MUTED}; background: transparent;")
         self._summary_label.setMinimumWidth(0)
         self._summary_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         summary_row = QHBoxLayout()
@@ -1337,7 +1337,7 @@ class _TopicView(QWidget):
 
         def heading(text):
             label = QLabel(text)
-            label.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {MUTED}; background: transparent;")
+            label.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {MUTED}; background: transparent;")
             return label
 
         box.addWidget(heading("Find"))
@@ -1346,7 +1346,7 @@ class _TopicView(QWidget):
         self._search_edit.setClearButtonEnabled(True)
         self._search_edit.setStyleSheet(
             "QLineEdit { background: #F7F8FA; border: 1px solid #E6E9EF; border-radius: 10px; padding: 7px 10px; "
-            f"font-size: 13px; color: {INK}; }} QLineEdit:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }}")
+            f"font-size: 14px; color: {INK}; }} QLineEdit:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }}")
         self._search_edit.textChanged.connect(self._set_search)
         box.addWidget(self._search_edit)
 
@@ -1367,7 +1367,7 @@ class _TopicView(QWidget):
         self._sort_combo.setCursor(Qt.PointingHandCursor)
         self._sort_combo.setStyleSheet(
             "QComboBox { background: #F7F8FA; border: 1px solid #E6E9EF; border-radius: 10px; padding: 7px 10px; "
-            f"font-size: 13px; color: {INK}; }} QComboBox:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }} "
+            f"font-size: 14px; color: {INK}; }} QComboBox:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }} "
             "QComboBox::drop-down { border: none; width: 24px; }")
         for key, label in SORT_CHOICES:
             self._sort_combo.addItem(label, key)
@@ -3426,7 +3426,7 @@ class _AddProblemDialog(QWidget):
             layout.addWidget(first_attempt_button)
 
             self._first_attempt_status = QLabel()
-            self._first_attempt_status.setStyleSheet("color: #157F3B; font-size: 12.5px;")
+            self._first_attempt_status.setStyleSheet("color: #157F3B; font-size: 14px;")
             self._first_attempt_status.setWordWrap(True)
             self._first_attempt_status.setVisible(False)
             layout.addWidget(self._first_attempt_status)

@@ -11,7 +11,7 @@ from qt_ui import pause_reason
 from qt_ui.ui_kit import INK, MUTED
 
 _CHIP = (f"QPushButton{{background:#F4F5F8;color:{INK};border:1.5px solid transparent;border-radius:12px;"
-         "padding:7px 8px;font-size:12px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
+         "padding:7px 8px;font-size:14px;font-weight:600;}QPushButton:hover{background:#E7E3FB;}"
          "QPushButton:checked{background:#E7E3FB;border-color:#8B7BE8;}")
 _REASONS = (("break", "Break"), ("long_break", "Long break"), ("interrupted", "Interrupted"),
             ("stuck", "Stuck"), ("checking", "Checking something"))
@@ -51,7 +51,7 @@ def _grid(buttons, columns):
 def _hint(text):
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet(f"font-size:12px;color:{MUTED};")
+    label.setStyleSheet(f"font-size:14px;color:{MUTED};")
     return label
 
 
@@ -83,7 +83,7 @@ class PauseSection(QWidget):
         self.note.setMaxLength(200)
         self.note.setPlaceholderText("What are you checking?")
         self.note.setStyleSheet(f"QLineEdit{{background:#FFFFFF;color:{INK};border:1px solid #E6E9EF;"
-                                "border-radius:10px;padding:7px 10px;font-size:12.5px;}")
+                                "border-radius:10px;padding:7px 10px;font-size:14px;}")
         self.note.returnPressed.connect(self._check)
         row.addWidget(self.note, 1)
         row.addWidget(_chip("Pause", self._check))
@@ -151,6 +151,6 @@ class PauseSection(QWidget):
             found = pause_reason.budget_note(status)         # (text, colour)
             if found:
                 note, colour = found
-        self._budget.setStyleSheet(f"font-size:12px;color:{colour};")
+        self._budget.setStyleSheet(f"font-size:14px;color:{colour};")
         self._budget.setText(note)
         self._budget.setVisible(bool(note))

@@ -265,7 +265,7 @@ class _Card(QWidget):
         self._progress = _Segments()
         layout.addWidget(self._progress)
         self._chapter = QLabel("")
-        self._chapter.setStyleSheet(f"color:{MUTED};font-size:12.5px;font-weight:600;background:transparent;border:none;")
+        self._chapter.setStyleSheet(f"color:{MUTED};font-size:14px;font-weight:600;background:transparent;border:none;")
         layout.addWidget(self._chapter)
         self._title = QLabel("")
         self._title.setWordWrap(True)
@@ -284,7 +284,7 @@ class _Card(QWidget):
         row = QHBoxLayout()
         row.setSpacing(6)
         self._count = QLabel("")
-        self._count.setStyleSheet(f"color:{FAINT};font-size:12.5px;background:transparent;border:none;")
+        self._count.setStyleSheet(f"color:{FAINT};font-size:14px;background:transparent;border:none;")
         row.addWidget(self._count)
         row.addStretch(1)
         self._back = self._flat("Back", tour.back)
@@ -319,7 +319,7 @@ class _Card(QWidget):
         button.setCursor(Qt.PointingHandCursor)
         colour = FAINT if muted else INK
         button.setStyleSheet(
-            f"QPushButton{{background:transparent;color:{colour};border:none;padding:6px 8px;font-size:13px;"
+            f"QPushButton{{background:transparent;color:{colour};border:none;padding:6px 8px;font-size:14px;"
             "font-weight:600;}QPushButton:hover{text-decoration:underline;}")
         button.clicked.connect(handler)
         return button
@@ -347,7 +347,7 @@ class _Card(QWidget):
             extra.setCursor(Qt.PointingHandCursor)
             extra.setStyleSheet(
                 "QPushButton{background:#EFEBFF;color:#241B55;border:none;border-radius:10px;padding:7px 14px;"
-                "font-size:13px;font-weight:600;}QPushButton:hover{background:#E2DBFF;}")
+                "font-size:14px;font-weight:600;}QPushButton:hover{background:#E2DBFF;}")
             extra.clicked.connect(handler)
             self._extras.addWidget(extra)
         self._extras.addStretch(1)

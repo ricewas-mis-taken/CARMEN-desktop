@@ -72,7 +72,7 @@ def _apply_theme():
         f"QPushButton:hover{{background:{tint_hex(INK, 0.85)};}}")
     SECONDARY_STYLE = (
         f"QPushButton{{background:{tint(ACCENT, 0.13)};color:{INK};border:none;"
-        "border-radius:12px;font-size:13.5px;font-weight:600;padding:0 16px;}"
+        "border-radius:12px;font-size:14px;font-weight:600;padding:0 16px;}"
         f"QPushButton:hover{{background:{tint(ACCENT, 0.24)};}}")
 
 
@@ -289,7 +289,7 @@ def _plain(text, size=13, colour=None, weight=400):
     return label
 
 
-def _text(text, size=13, colour=None, weight=400):
+def _text(text, size=14, colour=None, weight=400):
     label = ElidedLabel(text)
     colour = colour or MUTED
     label.setStyleSheet(f"color:{colour};font-size:{size}px;font-weight:{weight};background:transparent;")
@@ -472,7 +472,7 @@ class _Grid(QWidget):
         radius = max(1.5, side * 0.25)
         today = date.today()
         font = p.font()
-        font.setPixelSize(11)
+        font.setPixelSize(14)
         p.setFont(font)
         p.setPen(QColor(FAINT))
         for row, name in ((0, "Mon"), (2, "Wed"), (4, "Fri")):
@@ -961,7 +961,7 @@ class HomeTab(QWidget):
             pill = QLabel("Paused" if paused else "Live")
             pill.setStyleSheet(
                 f"color:{'#FFFFFF'};background:{FAINT if paused else '#2FB67C'};border-radius:11px;"
-                "padding:3px 12px;font-size:12.5px;font-weight:700;")
+                "padding:3px 12px;font-size:14px;font-weight:700;")
             title.addWidget(pill, 0, Qt.AlignVCenter)
             text.addLayout(title)
             if can_pause:
@@ -986,7 +986,7 @@ class HomeTab(QWidget):
                 days = top["days_left"]
                 text.addWidget(_text(
                     f"{format_minutes(top['period_left'])} left {top['period_phrase']}, over {days} day{'s' if days != 1 else ''}",
-                    13, FAINT))
+                    14, FAINT))
             action = button("Start a session", _PRIMARY, height=44)
             task_id = top["task"].get("id")
             action.clicked.connect(lambda: self._on_navigate("tasks", task_id))     # that task's card, Start open
@@ -1048,7 +1048,7 @@ class HomeTab(QWidget):
                            f"{format_minutes(item['left'])} left", item["logged"] / item["required"])
         more = len(data["open"]) - skip - 5
         if more > 0:
-            layout.addWidget(_text(f"and {more} more", 12.5, FAINT))
+            layout.addWidget(_text(f"and {more} more", 14, FAINT))
         for task in data["done_tasks"][:5]:
             self._task_row(layout, safe_color(task.get("color")), task.get("name", "Task"), "done", 1.0)
         for item in data["suggested"][:4]:
@@ -1113,7 +1113,7 @@ class HomeTab(QWidget):
         moved = QLabel(f"{'+' if change > 0 else ''}{change} this week" if change else "No change this week")
         moved.setStyleSheet(
             f"color:{'#2F9E44' if change > 0 else '#D9363E' if change < 0 else MUTED};"
-            "font-size:13.5px;font-weight:600;background:transparent;")
+            "font-size:14px;font-weight:600;background:transparent;")
         layout.addWidget(moved)
         last = button("Last week's report", SECONDARY_STYLE, height=34)
         last.clicked.connect(self._show_report_card)
@@ -1163,7 +1163,7 @@ class HomeTab(QWidget):
         name = ElidedLabel(title)
         name.setStyleSheet(f"color:{INK};font-size:16px;font-weight:600;background:transparent;")
         texts.addWidget(name)
-        texts.addWidget(_text(caption, 13))
+        texts.addWidget(_text(caption, 14))
         line.addLayout(texts, 1)
         if action:
             go = button(action, SECONDARY_STYLE, height=32)
@@ -1199,7 +1199,7 @@ class HomeTab(QWidget):
             rank.setFixedSize(32, 26)
             rank.setAlignment(Qt.AlignCenter)
             rank.setAttribute(Qt.WA_TransparentForMouseEvents)
-            rank.setStyleSheet(f"color:#FFFFFF;background:{colour};border-radius:13px;font-size:13px;font-weight:700;")
+            rank.setStyleSheet(f"color:#FFFFFF;background:{colour};border-radius:13px;font-size:14px;font-weight:700;")
             inner.addWidget(rank)
             row.clicked.connect(lambda _c=False: self._go("board"))
             layout.addWidget(row)
@@ -1290,7 +1290,7 @@ class HomeTab(QWidget):
         head = QHBoxLayout()
         for text, size, colour, weight, align in (
                 (f"{streak}-day streak" if streak else "No streak yet", 17, INK, 700, Qt.AlignLeft),
-                (f"{active} active days, {format_minutes(total)} this year", 13, MUTED, 400, Qt.AlignRight)):
+                (f"{active} active days, {format_minutes(total)} this year", 14, MUTED, 400, Qt.AlignRight)):
             label = QLabel(text)
             label.setAlignment(align | Qt.AlignVCenter)
             label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)     # shrinks with the window
@@ -1299,7 +1299,7 @@ class HomeTab(QWidget):
         layout.addLayout(head)
         grid = _Grid(data["grid"])
         layout.addWidget(grid)
-        readout = _text(" ", 13, MUTED)
+        readout = _text(" ", 14, MUTED)
         readout.setMinimumHeight(20)
         grid.hovered.connect(lambda text: readout.setText(text or " "))
         layout.addWidget(readout)

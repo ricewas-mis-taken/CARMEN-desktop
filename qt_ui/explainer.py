@@ -28,7 +28,7 @@ def _font(size, weight=QFont.Normal):
     return font
 
 
-def _text(painter, rect, text, size=11, weight=QFont.Normal, colour=None, align=Qt.AlignCenter):
+def _text(painter, rect, text, size=14, weight=QFont.Normal, colour=None, align=Qt.AlignCenter):
     painter.setFont(_font(size, weight))
     painter.setPen(colour or QColor(MUTED))
     painter.drawText(rect, align, text)
@@ -90,12 +90,12 @@ class _GradeRail(QWidget):
             path = QPainterPath()
             path.addRoundedRect(QRectF(x0 + 1.5, top, x1 - x0 - 3, height), 6, 6)
             p.fillPath(path, _ink(0.10 + 0.17 * i))
-            _text(p, QRectF(x0, top + height + 4, x1 - x0, 16), letter, 13, QFont.Bold, _ink(0.85))
+            _text(p, QRectF(x0, top + height + 4, x1 - x0, 16), letter, 14, QFont.Bold, _ink(0.85))
             if i:
-                _text(p, QRectF(x0 - 20, top + height + 20, 40, 14), str(edges[i]), 10, colour=QColor(FAINT))
+                _text(p, QRectF(x0 - 20, top + height + 20, 40, 14), str(edges[i]), 14, colour=QColor(FAINT))
             else:
-                _text(p, QRectF(left, top + height + 20, 40, 14), "0", 10, colour=QColor(FAINT), align=Qt.AlignLeft)
-        _text(p, QRectF(right - 44, top + height + 20, 44, 14), "1000", 10, colour=QColor(FAINT), align=Qt.AlignRight)
+                _text(p, QRectF(left, top + height + 20, 40, 14), "0", 14, colour=QColor(FAINT), align=Qt.AlignLeft)
+        _text(p, QRectF(right - 44, top + height + 20, 44, 14), "1000", 14, colour=QColor(FAINT), align=Qt.AlignRight)
         x = left + span * max(0, min(1000, self._value)) / 1000
         marker = QPainterPath()
         marker.moveTo(x, top - 3)
@@ -103,7 +103,7 @@ class _GradeRail(QWidget):
         marker.lineTo(x + 5, top - 11)
         marker.closeSubpath()
         p.fillPath(marker, _ink())
-        _text(p, QRectF(x - 30, 0, 60, 16), f"{self._value}", 13, QFont.Bold, _ink())
+        _text(p, QRectF(x - 30, 0, 60, 16), f"{self._value}", 14, QFont.Bold, _ink())
 
 
 class _Ladder(QWidget):
@@ -131,17 +131,17 @@ class _Ladder(QWidget):
             p.fillPath(path, _ink(0.92 - 0.2 * i))
             ratio = round(1 / rate)
             _text(p, QRectF(x - 4, base - h - 22, width + 8, 18), f"{ratio} for 1" if ratio > 1 else "1 for 1",
-                  12, QFont.Bold, _ink())
-            _text(p, QRectF(x - 6, base + 8, width + 12, 16), labels[i], 10.5, colour=QColor(MUTED))
+                  14, QFont.Bold, _ink())
+            _text(p, QRectF(x - 6, base + 8, width + 12, 16), labels[i], 14, colour=QColor(MUTED))
         x = left + (cells - 1) * (width + gap)
         p.setPen(QPen(_ink(0.25), 2, Qt.SolidLine, Qt.RoundCap))
         p.drawLine(QPointF(x, base - 1), QPointF(x + width, base - 1))
-        _text(p, QRectF(x - 4, base - 40, width + 8, 18), "nothing", 12, QFont.Bold, QColor(FAINT))
-        _text(p, QRectF(x - 6, base + 8, width + 12, 16), labels[-1], 10.5, colour=QColor(MUTED))
+        _text(p, QRectF(x - 4, base - 40, width + 8, 18), "nothing", 14, QFont.Bold, QColor(FAINT))
+        _text(p, QRectF(x - 6, base + 8, width + 12, 16), labels[-1], 14, colour=QColor(MUTED))
         p.setPen(QPen(_ink(0.14), 1))
         p.drawLine(QPointF(left, base + 3), QPointF(right, base + 3))
         _text(p, QRectF(left, base + 28, right - left, 16), "time worked past your goal, as a share of the goal",
-              10.5, colour=QColor(FAINT))
+              14, colour=QColor(FAINT))
 
 
 class _Streak(QWidget):
@@ -168,7 +168,7 @@ class _Streak(QWidget):
             p.setPen(QPen(QColor("#FFFFFF"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             p.drawPolyline([QPointF(x - 3.6, y + 0.3), QPointF(x - 1, y + 3), QPointF(x + 3.8, y - 2.6)])
             _text(p, QRectF(x - 30, y + 14, 60, 16), f"+{int(round(vacation.STREAK_STEP * 100 * (i + 1)))}%",
-                  11, QFont.DemiBold, _ink(0.8))
+                  14, QFont.DemiBold, _ink(0.8))
 
 
 # --- the pages -------------------------------------------------------------------------------------------
@@ -180,9 +180,9 @@ def _row(left, right, tone=None):
     row.setSpacing(10)
     a = QLabel(left)
     a.setWordWrap(True)          # a longer line wraps instead of being cut off (a Mac's font is wider)
-    a.setStyleSheet(f"color:{INK};font-size:13.5px;background:transparent;")
+    a.setStyleSheet(f"color:{INK};font-size:14px;background:transparent;")
     b = QLabel(right)
-    b.setStyleSheet(f"color:{tone or INK};font-size:13.5px;font-weight:700;background:transparent;")
+    b.setStyleSheet(f"color:{tone or INK};font-size:14px;font-weight:700;background:transparent;")
     b.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
     row.addWidget(a, 1)
     row.addWidget(b)
@@ -199,7 +199,7 @@ def _rule():
 def _caption(text):
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet(f"color:{MUTED};font-size:13px;background:transparent;")
+    label.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
     return label
 
 
@@ -286,7 +286,7 @@ class Explainer(QWidget):
             tab.setCursor(Qt.PointingHandCursor)
             tab.setStyleSheet(
                 f"QPushButton{{background:transparent;color:{MUTED};border:none;border-radius:15px;"
-                "padding:7px 16px;font-size:13.5px;font-weight:600;}"
+                "padding:7px 16px;font-size:14px;font-weight:600;}"
                 f"QPushButton:checked{{background:{INK};color:#FFFFFF;}}"
                 "QPushButton:hover:!checked{background:rgba(0,0,0,0.05);}")
             tab.clicked.connect(lambda _=False, i=index: self._stack.setCurrentIndex(i))
