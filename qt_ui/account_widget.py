@@ -112,7 +112,7 @@ class AccountArea(QWidget):
         layout.addWidget(self._account_row)
 
         self._status_label = QLabel("")
-        self._status_label.setStyleSheet("color: #8A8F98; font-size: 14px; padding: 0px 14px;")
+        self._status_label.setStyleSheet("color: #667085; font-size: 14px; padding: 0px 14px;")
         # Wraps instead of being cut off at the sidebar edge: a sync error can be
         # a whole sentence, and the part that says what to do is at the end.
         self._status_label.setWordWrap(True)
