@@ -631,8 +631,9 @@ class _BoardCard(QFrame):
             self._done_button.setFixedSize(34, 34)
             self._done_button.setCursor(Qt.PointingHandCursor)
             self._done_button.setToolTip("Mark done")
+            self._done_button.setAccessibleName("Mark done")
             self._done_button.setStyleSheet(
-                "QPushButton{background:transparent;color:#9AA3B2;border:2px solid #C9CFD9;border-radius:17px;"
+                "QPushButton{background:transparent;color:#667085;border:2px solid #C9CFD9;border-radius:17px;"
                 "font-size:16px;font-weight:700;padding:0;}"
                 "QPushButton:hover{background:#157F3B;color:#FFFFFF;border-color:#157F3B;}")
             self._done_button.clicked.connect(self._handle_mark_done)
