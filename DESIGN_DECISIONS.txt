@@ -1419,3 +1419,8 @@ when tomorrow is a day off; calendar reminders you set yourself still fire.
 - A start window re-checks what is running when pressed, not only when opened; review popups are one per thing and come back if minimised.
 - The banner refuses a second start and a second finish, so one review cannot be timed or filed twice.
 - No extension change: its review controls go through the same single active review.
+
+2026-12-30 -- Sync push cut-off takes the earlier of two clocks
+Stores stamp changes with either this computer's clock or the cloud-corrected one, so a cut-off from one clock
+could skip edits stamped by the other. Taking the earlier (less 1s) may send a record twice, which the server
+ignores; moving every store to one clock was the larger alternative and was not done.
