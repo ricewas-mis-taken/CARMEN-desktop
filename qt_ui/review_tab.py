@@ -1702,8 +1702,15 @@ class _TopicView(QWidget):
         problem even has a name/subject/description yet. The dialog hides
         while the banner runs and reopens once you finish, pre-filled with
         the recorded time/outcome, to actually save the problem."""
-        if self._review_tab and not self._review_tab.can_start_review():
+        tab = self._review_tab
+        if tab and tab.banner.is_finishing():
+            _raise_window(_open_popups.get(("finish", tab.banner)))     # rate that one first
             return
+        if tab and tab.banner.is_running():
+            # A paused review still sits in the banner: offer to set it aside, as starting a problem does.
+            if not tab.confirm_switch("start", "a first attempt"):
+                return
+            tab.park_current_review()
         add_problem_dialog.hide()
 
         end_session_on_finish = False
