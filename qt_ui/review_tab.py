@@ -1706,6 +1706,12 @@ class _TopicView(QWidget):
         if tab and tab.banner.is_finishing():
             _raise_window(_open_popups.get(("finish", tab.banner)))     # rate that one first
             return
+        topic = review_store.get_topic(self._topic_id)
+        task = tasks_store.get_task(topic["linkedTaskId"]) if topic and topic.get("linkedTaskId") else None
+        if task and _first_attempt_open(task["id"]):
+            # A task's sessions are told apart by the task, so a second one would hide the first.
+            add_problem_dialog.say(f"A first attempt for {task['name']} is already open. Finish that one first.")
+            return
         if tab and tab.banner.is_running():
             # A paused review still sits in the banner: offer to set it aside, as starting a problem does.
             if not tab.confirm_switch("start", "a first attempt"):
@@ -1715,8 +1721,6 @@ class _TopicView(QWidget):
 
         end_session_on_finish = False
         event_id = None
-        topic = review_store.get_topic(self._topic_id)
-        task = tasks_store.get_task(topic["linkedTaskId"]) if topic and topic.get("linkedTaskId") else None
         if task and _make_room_for(task):
             session_manager.start_session(
                 duration_minutes=tasks_store.BURNOUT_MINUTES,
@@ -2449,6 +2453,13 @@ def _file_untimed_review(problem, seconds, now=None, fated=False):
         entry["beside"] = True
     session_history.append_entry(entry)
     return entry
+
+
+def _first_attempt_open(task_id):
+    """True if a first attempt for this task is being timed or waiting on a session."""
+    status = session_manager.get_status()
+    sessions = ([status] if status.get("isActive") else []) + list(status.get("parkedSessions") or [])
+    return any(s.get("eventId") == task_id and session_manager.is_first_attempt(s) for s in sessions)
 
 
 def _can_drive_over(status):
@@ -3692,6 +3703,10 @@ class _AddProblemDialog(QWidget):
             ) or problem
         self.close()
         self._on_added(problem)
+
+    def say(self, message):
+        self._first_attempt_status.setText(message)
+        self._first_attempt_status.setVisible(True)
 
     def _start_first_attempt(self):
         self._on_start_first_attempt(self)
