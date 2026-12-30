@@ -140,6 +140,8 @@ def main():
             logging.getLogger(__name__).exception("could not install the Mac window rules")
     from qt_ui import selectable_text
     selectable_text.install(app)     # highlight-and-copy for labels (see selectable_text)
+    from qt_ui import focus_ring
+    focus_ring.install(app)          # a visible ring for keyboard users
     import gc_guard
     gc_guard.install(app)            # cycle collection only ever runs on this thread (see gc_guard)
     # Background threads (sync, saving, the API) share the interpreter lock with the interface. The default
