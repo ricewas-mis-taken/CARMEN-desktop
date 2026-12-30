@@ -1342,8 +1342,9 @@ class _TopicView(QWidget):
 
         box.addWidget(heading("Find"))
         self._search_edit = QLineEdit()
-        self._search_edit.setPlaceholderText("Search name, subject or notes")
+        self._search_edit.setPlaceholderText("Search problems")
         self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.setToolTip("Searches names, subjects and notes")
         self._search_edit.setStyleSheet(
             "QLineEdit { background: #F7F8FA; border: 1px solid #E6E9EF; border-radius: 10px; padding: 7px 10px; "
             f"font-size: 14px; color: {INK}; }} QLineEdit:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }}")

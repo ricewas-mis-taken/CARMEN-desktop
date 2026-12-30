@@ -64,8 +64,8 @@ def _apply_theme():
     INK, MUTED, FAINT, ACCENT = colours["ink"], colours["muted"], colours["faint"], colours["accent"]
     _GRID_BLUE = ACCENT
     _SKY = theme.current_sky()
-    _CARD = ("QFrame#HomeCard{background:rgba(255,255,255,0.95);border:1px solid rgba(255,255,255,0.95);"
-             "border-radius:18px;}")
+    _CARD = ("QFrame#HomeCard{background:transparent;border:none;border-bottom:1px solid #E8E8F0;"
+             "border-radius:0;}")
     _PRIMARY = (
         f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
         "font-size:14px;font-weight:700;padding:0 22px;}"
@@ -264,22 +264,12 @@ def _card():
 
 
 def _heading(text):
-    """A card's title: centred and large, a rule under it, then the content."""
-    box = QWidget()
-    column = QVBoxLayout(box)
-    column.setContentsMargins(0, 0, 0, 4)
-    column.setSpacing(8)
+    """A section's title."""
     label = QLabel(text)
-    label.setAlignment(Qt.AlignCenter)
-    label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)      # shrinks with the card, never widens the page
-    label.setMinimumHeight(28)
-    label.setStyleSheet(f"color:{INK};font-size:19px;font-weight:700;background:transparent;")
-    column.addWidget(label)
-    rule = QFrame()
-    rule.setFixedHeight(2)
-    rule.setStyleSheet(f"background:{tint(ACCENT, 0.35)};border:none;border-radius:1px;")
-    column.addWidget(rule)
-    return box
+    label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)      # shrinks with the page, never widens it
+    label.setMinimumHeight(30)
+    label.setStyleSheet(f"color:{INK};font-size:20px;font-weight:700;background:transparent;")
+    return label
 
 
 def _plain(text, size=13, colour=None, weight=400):
@@ -404,7 +394,7 @@ class _Grid(QWidget):
     """A year of days, one square each, darker the more focus that day, months along the top.
     Hover a day to read it (the line under the grid and the tooltip both say it)."""
     hovered = Signal(str)
-    MAX_STEP, LEFT, TOP = 26, 30, 20
+    MAX_STEP, LEFT, TOP = 26, 44, 24
 
     def __init__(self, columns):
         super().__init__()
@@ -550,12 +540,18 @@ def _paint_sky(p, rect, drift=None):
 
 
 class _SkyBody(QWidget):
-    """The page itself: the animated dusk behind every card."""
+    """The page itself: the animated dusk behind the welcome, then one white sheet for everything else."""
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         _paint_sky(p, QRectF(self.rect()))
+        banner = next((c for c in self.children() if isinstance(c, _Banner) and not c.isHidden()), None)
+        if banner is not None:
+            top = banner.geometry().bottom() + 1
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawRoundedRect(QRectF(0, top, self.width(), self.height() - top + 24), 24, 24)
 
 
 def _paint_spaced(p, x, baseline, text, font, colour, reveal=1.0, rise=14):
@@ -581,14 +577,13 @@ def _spaced_width(text, font):
 
 
 class _Banner(QWidget):
-    """The welcome, straight on the page: the weekday written large and centred, the date and
-    time under it, and a line to start the day with."""
+    """The welcome: the weekday handwritten, then the date, the time and a line to start the day with."""
 
     def __init__(self, now, reveal=1.0):
         super().__init__()
         self._now = now
         self.reveal = reveal
-        self.setFixedHeight(300)
+        self.setFixedHeight(176)
         self.setMinimumWidth(0)
         self._tick = QTimer(self)
         self._tick.setInterval(20000)
@@ -604,34 +599,27 @@ class _Banner(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         white = QColor("#FFFFFF")
         now = self._now
-        size = 96
-        text = now.strftime("%A").upper()
-        lettering = inkwrite.Lettering(text, inkwrite.make_font(size, size * 0.34))
-        while lettering.width > self.width() - 60 and size > 28:
+        size = 52
+        text = now.strftime("%A")
+        lettering = inkwrite.Lettering(text, inkwrite.make_font(size, 2))
+        while lettering.width > self.width() and size > 28:
             size -= 4
-            lettering = inkwrite.Lettering(text, inkwrite.make_font(size, size * 0.34))
-        top = 30
-        inkwrite.draw(p, lettering, (self.width() - lettering.width) / 2, top + lettering.ascent, white,
-                      self.reveal, stroke=max(1.4, size / 40))
-
-        def centred(line, baseline, font, amount):
-            width = _spaced_width(line, font)
-            _paint_spaced(p, (self.width() - width) / 2, baseline, line, font, white, amount, rise=8)
-
-        late = max(0.0, min(1.0, (self.reveal - 0.5) / 0.5)) if self.reveal < 1 else 1.0
-        base = top + lettering.height + 8
-        centred(f"{now.day}  {now.strftime('%B').upper()},  {now.year}.", base + 34,
-                _banner_font(28, 5, QFont.DemiBold), late)
-        centred(f"- {now.strftime('%I:%M %p').lstrip('0')} -", base + 82,
-                _banner_font(26, 4, QFont.DemiBold), late)
+            lettering = inkwrite.Lettering(text, inkwrite.make_font(size, 2))
+        top = 24
+        inkwrite.draw(p, lettering, 8, top + lettering.ascent, white, self.reveal, stroke=max(1.4, size / 40))
+        amount = max(0.0, min(1.0, (self.reveal - 0.5) / 0.5)) if self.reveal < 1 else 1.0
+        font = QFont()
+        font.setPixelSize(17)
+        font.setWeight(QFont.Medium)
+        p.setFont(font)
         soft = QColor("#E6DCFF")
-        soft.setAlphaF(0.92 * max(0.0, min(1.0, (self.reveal - 0.75) / 0.25)) if self.reveal < 1 else 0.92)
+        soft.setAlphaF(amount)
         p.setPen(soft)
-        line_font = QFont()
-        line_font.setPixelSize(20)
-        line_font.setWeight(QFont.Medium)
-        p.setFont(line_font)
-        p.drawText(QRectF(20, self.height() - 48, self.width() - 40, 34), Qt.AlignCenter, welcome_line(now))
+        when = f"{now.day} {now.strftime('%B %Y')}, {now.strftime('%I:%M %p').lstrip('0')}"
+        y = top + lettering.height + 10
+        for line in (when, welcome_line(now)):
+            p.drawText(QRectF(8, y, self.width() - 16, 26), Qt.AlignLeft | Qt.AlignVCenter, line)
+            y += 28
 
 
 class _Boot(QWidget):
@@ -769,9 +757,9 @@ class HomeTab(QWidget):
         self._body.setObjectName("HomePage")
         scroll.setWidget(self._body)
         self._grid = QGridLayout(self._body)
-        self._grid.setContentsMargins(32, 28, 32, 32)
-        self._grid.setHorizontalSpacing(16)
-        self._grid.setVerticalSpacing(16)
+        self._grid.setContentsMargins(32, 0, 32, 32)
+        self._grid.setHorizontalSpacing(40)
+        self._grid.setVerticalSpacing(0)
         self._blocks = []
         self._timer = QTimer(self)
         self._timer.setInterval(TIMER_MS)
@@ -936,7 +924,7 @@ class HomeTab(QWidget):
     def _hero(self, data, status):
         card = _card()
         row = QVBoxLayout(card) if self._compact else QHBoxLayout(card)
-        row.setContentsMargins(26, 24, 26, 24)
+        row.setContentsMargins(4, 26, 4, 26)
         row.setSpacing(18 if self._compact else 24)
         text = QVBoxLayout()
         text.setSpacing(4)
@@ -1020,7 +1008,7 @@ class HomeTab(QWidget):
     def _today(self, data):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(12)
         done = data["done"]
         layout.addWidget(_heading("Today" + (f": {done} done" if done else "")))
@@ -1089,7 +1077,7 @@ class HomeTab(QWidget):
         card = _card()
         card.setProperty("tourId", "score")           # the tour points at it
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(10)
         layout.addWidget(_heading("Score"))
         row = QHBoxLayout()
@@ -1128,7 +1116,7 @@ class HomeTab(QWidget):
     def _needs_you(self, data, status, now):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(12)
         layout.addWidget(_heading("Needs you"))
         rows = 0
@@ -1174,7 +1162,7 @@ class HomeTab(QWidget):
     def _board_card(self):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(8)
         layout.addWidget(_heading("Top of the board"))
         board = board_store.list_active_tasks()[:4]
@@ -1184,12 +1172,12 @@ class HomeTab(QWidget):
             colour = importance_colour(item.get("importance"))
             row = QPushButton()
             row.setCursor(Qt.PointingHandCursor)
-            row.setFixedHeight(52)
+            row.setFixedHeight(46)
             row.setStyleSheet(
-                f"QPushButton{{background:{tint(colour, 0.13)};border:none;"
-                f"border-radius:12px;text-align:left;}}QPushButton:hover{{background:{tint(colour, 0.24)};}}")
+                "QPushButton{background:transparent;border:none;border-radius:8px;text-align:left;}"
+                f"QPushButton:hover{{background:{tint(ACCENT, 0.09)};}}")
             inner = QHBoxLayout(row)
-            inner.setContentsMargins(16, 0, 14, 0)
+            inner.setContentsMargins(8, 0, 4, 0)
             inner.setSpacing(10)
             name = ElidedLabel(item.get("name", "Task"))
             name.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -1210,7 +1198,7 @@ class HomeTab(QWidget):
         """The streak, and under it the quick-capture line, in one box."""
         card = _card()
         outer = QVBoxLayout(card)
-        outer.setContentsMargins(22, 18, 22, 18)
+        outer.setContentsMargins(4, 22, 4, 22)
         outer.setSpacing(12)
         row = QHBoxLayout()
         row.setSpacing(16)
@@ -1281,7 +1269,7 @@ class HomeTab(QWidget):
     def _consistency(self, data):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 16)
+        layout.setContentsMargins(4, 22, 4, 16)
         layout.setSpacing(8)
         streak = data["streak"]
         days = [(d, m) for col in data["grid"] for d, m in col if d is not None]
