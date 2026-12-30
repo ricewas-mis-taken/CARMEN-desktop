@@ -1434,3 +1434,8 @@ anything clickable (a button, a pointing-hand widget, or any widget/window
 with its own mousePressEvent — cards, rows, the draggable mini timer), show a
 picture, or opt out via setProperty("selectable", False). Trade-off: some
 labels inside clickable cards stay unselectable; clicks never break.
+
+2026-12-30: keyboard focus ring and text colours
+- The ring is an overlay shown only for Tab/Shift+Tab/shortcut focus. A qss :focus rule was rejected:
+  widget stylesheets override it, and it also shows after mouse clicks.
+- muted and faint were darkened in every theme so both pass 4.5:1 on white; accent is unchanged.

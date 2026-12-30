@@ -746,7 +746,7 @@ def format_session_html(session):
     if pomodoro_label:
         parts.append(f'<span style="color:#6C3FA8;">{_esc(pomodoro_label)}</span><br>')
 
-    parts.append(f'<span style="color:#888888;">{"─" * len(header)}</span><br>')
+    parts.append(f'<span style="color:#667085;">{"─" * len(header)}</span><br>')
 
     reason = session.get("reason")
     if end_type == "nuclear":
@@ -764,12 +764,12 @@ def format_session_html(session):
     violation_count = session.get(
         "violationCount", sum(1 for e in violation_log if e.get("kind") in ("process", "domain"))
     )
-    parts.append(f'<span style="color:#888888;">Violations: {violation_count}</span><br>')
+    parts.append(f'<span style="color:#667085;">Violations: {violation_count}</span><br>')
 
     for entry in violation_log:
         kind = entry.get("kind", "process")
         if kind in ("pause", "resume"):
-            parts.append(f'<span style="color:#888888;">&nbsp;&nbsp;{_esc(_format_pause_event(entry))}</span><br>')
+            parts.append(f'<span style="color:#667085;">&nbsp;&nbsp;{_esc(_format_pause_event(entry))}</span><br>')
         else:
             line, color = _format_violation(entry)
             parts.append(f'<span style="color:{color};">&nbsp;&nbsp;{_esc(line)}</span><br>')
@@ -777,13 +777,13 @@ def format_session_html(session):
     process_exceptions = session.get("processBlocklistExceptions") or []
     domain_additions = session.get("domainWhitelistAdditions") or []
     if process_exceptions or domain_additions:
-        parts.append('<span style="color:#888888;">Mid-session exceptions:</span><br>')
+        parts.append('<span style="color:#667085;">Mid-session exceptions:</span><br>')
         for entry in process_exceptions:
             parts.append(f"&nbsp;&nbsp;{_esc(_format_exception('app unblocked', entry, 'process'))}<br>")
         for entry in domain_additions:
             parts.append(f"&nbsp;&nbsp;{_esc(_format_exception('site allowed', entry, 'domain'))}<br>")
 
-    parts.append(f'<br><span style="color:#888888;">{SEPARATOR}</span><br><br>')
+    parts.append(f'<br><span style="color:#667085;">{SEPARATOR}</span><br><br>')
     return "".join(parts)
 
 

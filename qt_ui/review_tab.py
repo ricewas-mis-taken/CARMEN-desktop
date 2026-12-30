@@ -279,7 +279,7 @@ def _timeline_row(number, session):
     box.addWidget(verdict)
     box.addStretch(1)
     date_label = QLabel(date_text)
-    date_label.setStyleSheet("font-size:14px;color:#8A8F98;")
+    date_label.setStyleSheet("font-size:14px;color:#667085;")
     box.addWidget(date_label)
     return row
 

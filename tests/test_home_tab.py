@@ -153,7 +153,7 @@ def test_a_running_session_counts_toward_the_streak_at_once():
 def test_milestones_and_welcome_lines():
     assert home.next_milestone(0) == 3 and home.next_milestone(7) == 14 and home.next_milestone(400) == 500
     assert all(home.welcome_line(datetime(2026, 10, 14, h)) for h in (2, 9, 15, 21))
-    assert home.importance_colour(10) != home.importance_colour(1)
+    assert home.importance_colors(10) != home.importance_colors(1)
 
 
 def test_a_running_task_session_counts_toward_today_as_it_goes(isolate_state, tmp_path, monkeypatch):

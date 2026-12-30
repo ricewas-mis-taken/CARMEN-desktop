@@ -2943,7 +2943,9 @@ class ScribeTab(QWidget):
         minus.clicked.connect(lambda: self.canvas.zoom_by(1 / 1.25))
         plus.clicked.connect(lambda: self.canvas.zoom_by(1.25))
         minus.setToolTip("Zoom out  (scroll down)")
+        minus.setAccessibleName("Zoom out")
         plus.setToolTip("Zoom in  (scroll up)")
+        plus.setAccessibleName("Zoom in")
         self._zoom_label = QLabel("100%")
         self._zoom_label.setMinimumWidth(52)
         self._zoom_label.setAlignment(Qt.AlignCenter)
@@ -2966,6 +2968,8 @@ class ScribeTab(QWidget):
 
         undo = QPushButton("↶")
         redo = QPushButton("↷")
+        undo.setAccessibleName("Undo")
+        redo.setAccessibleName("Redo")
         for button, fn, tip in ((undo, self.canvas.undo, HELP["undo"]), (redo, self.canvas.redo, HELP["redo"])):
             button.setFixedSize(32, 32)
             button.setStyleSheet("font-size: 17px; padding: 0 0 2px 0;")
@@ -3040,6 +3044,7 @@ class ScribeTab(QWidget):
         row.setSpacing(4)
         swap = QPushButton("⇄")
         swap.setToolTip(HELP["swap"])
+        swap.setAccessibleName("Swap stroke and fill")
         swap.setProperty("scribe", "ghost")
         swap.setFixedHeight(26)
         swap.clicked.connect(self._swap_colors)
@@ -3144,6 +3149,7 @@ class ScribeTab(QWidget):
                               ("↓", lambda: self.canvas.move_layer(-1), "Move down")):
             button = QPushButton(text)
             button.setToolTip(tip)
+            button.setAccessibleName(tip)
             button.setFixedHeight(28)
             button.clicked.connect(fn)
             row.addWidget(button)
