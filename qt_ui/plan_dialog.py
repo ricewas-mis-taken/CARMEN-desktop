@@ -121,7 +121,7 @@ class _PlanRow(QWidget):
                              else "Not sure about this one. Tap to check or change it.")
         self.chip.setStyleSheet(
             f"QPushButton{{background:{fill};color:{ink};border:{border};border-radius:14px;padding:0 12px;"
-            f"font-size:12.5px;font-weight:600;}}QPushButton:hover{{border:1px solid {ink};}}")
+            f"font-size:14px;font-weight:600;}}QPushButton:hover{{border:1px solid {ink};}}")
         self.chip.show()
 
     # --- changing the guess ----------------------------------------------------------------------------------
@@ -251,7 +251,7 @@ class PlanDialog(QWidget):
         row = QHBoxLayout()
         points = QLabel(f"Planning earns +{plan_store.PLAN_MADE_POINTS}. Doing it earns up to "
                         f"{plan_store.SWING} more.")
-        points.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;")
+        points.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         row.addWidget(points)
         row.addStretch(1)
         cancel = QPushButton("Not now")
@@ -269,14 +269,14 @@ class PlanDialog(QWidget):
         if not before:
             return
         caption = QLabel("Not done yesterday:")
-        caption.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;")
+        caption.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         self._carry.addWidget(caption)
         for item in before:
             button = QPushButton("+ " + item["text"])
             button.setCursor(Qt.PointingHandCursor)
             button.setStyleSheet(
                 f"QPushButton{{background:#F3F5F9;color:{INK};border:1px solid #E3E6EC;border-radius:13px;"
-                "padding:3px 11px;font-size:12.5px;}QPushButton:hover{background:#E9EDF5;}")
+                "padding:3px 11px;font-size:14px;}QPushButton:hover{background:#E9EDF5;}")
             button.clicked.connect(lambda _=False, i=item, b=button: self._bring_over(i, b))
             self._carry.addWidget(button)
         self._carry.addStretch(1)

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QFrame, QPlainTextEdit, QSizePolicy
 LIGHT_STYLE = """
 QPlainTextEdit#WrapEdit {
     background: #F7F8FA; color: #1B2230; border: 1px solid #E6E9EF;
-    border-radius: 10px; padding: 7px 10px; font-size: 13.5px;
+    border-radius: 10px; padding: 7px 10px; font-size: 14px;
     selection-background-color: #1B2230; selection-color: #FFFFFF;
 }
 QPlainTextEdit#WrapEdit:focus { border: 1.5px solid #1B2230; }

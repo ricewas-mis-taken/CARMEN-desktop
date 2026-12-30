@@ -127,12 +127,12 @@ class OptionsDialog(QWidget):
                            ("Copy Claude app setup", claude_app_config)):
             chip = QPushButton(text)
             chip.setCursor(Qt.PointingHandCursor)
-            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 14px; }")
             chip.clicked.connect(lambda _=False, b=chip, m=make: self._copy(b, m))
             row.addWidget(chip)
         save = QPushButton("Save everything as a .txt file")
         save.setCursor(Qt.PointingHandCursor)
-        save.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+        save.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 14px; }")
         save.clicked.connect(lambda _=False: self._save_text(save))
         row.addWidget(save)
         self._layout.addWidget(holder)
@@ -172,7 +172,7 @@ class OptionsDialog(QWidget):
         for chapter_id, title, summary in tour_runner.chapter_list():
             chip = QPushButton(title)
             chip.setCursor(Qt.PointingHandCursor)
-            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 12.5px; }")
+            chip.setStyleSheet(SECONDARY_STYLE + " QPushButton { padding: 6px 14px; border-radius: 12px; font-size: 14px; }")
             chip.clicked.connect(lambda _=False, c=chapter_id: self._play([c]))
             flow.addWidget(chip)
         self._layout.addWidget(holder)
@@ -227,7 +227,7 @@ class OptionsDialog(QWidget):
             border = f"2px solid {t['accent']}" if name == current else "1px solid #E7EAF0"
             tile.setStyleSheet(
                 f"QPushButton{{background:{t['page']};border:{border};border-radius:12px;"
-                f"color:{t['ink']};font-size:13px;font-weight:600;text-align:left;padding:0 14px;}}")
+                f"color:{t['ink']};font-size:14px;font-weight:600;text-align:left;padding:0 14px;}}")
             tile.clicked.connect(lambda _c=False, n=name: self._choose(n))
             self._grid.addWidget(tile, i // 3, i % 3)
         custom = QPushButton("Make your own")

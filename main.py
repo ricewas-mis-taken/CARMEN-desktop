@@ -58,6 +58,9 @@ STYLESHEET_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "styl
 
 
 def _load_stylesheet(app):
+    font = app.font()
+    font.setPixelSize(14)          # no tiny text: unstyled widgets follow this
+    app.setFont(font)
     try:
         with open(STYLESHEET_PATH, "r", encoding="utf-8") as f:
             app.setStyleSheet(ui_kit.with_check_icon(theme.apply_to_stylesheet(f.read(), theme.startup_colours())))

@@ -201,7 +201,7 @@ class _BlocklistPicker(QWidget):
                 self._build_websites_section(layout)
 
         self._status_label = QLabel()
-        self._status_label.setStyleSheet("color: #157F3B; font-size: 12.5px;")
+        self._status_label.setStyleSheet("color: #157F3B; font-size: 14px;")
         layout.addWidget(self._status_label)
 
         button_label = "Unblock selected" if self._session_active else "Save rules" if for_next_session else "Save blocklist"
@@ -669,5 +669,5 @@ class _EditSessionRulesDialog(QWidget):
         domain_whitelist = self._parse_list(self._domain_edit.toPlainText())
         lock_mode = "hard" if self._hard_radio.isChecked() else "soft"
         session_manager.update_blocklist(process_blocklist, domain_whitelist, lock_mode=lock_mode)
-        self._status_label.setStyleSheet("color: #157F3B; font-size: 12.5px;")
+        self._status_label.setStyleSheet("color: #157F3B; font-size: 14px;")
         self._status_label.setText("Session rules updated.")

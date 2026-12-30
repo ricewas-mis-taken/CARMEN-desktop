@@ -1263,7 +1263,7 @@ class ScribeCanvas(QWidget):
         p.fillRect(QRectF(0, 0, RULER, h), back)
         step = next(10 ** e * m for e in range(-3, 8) for m in (1, 2, 5) if 10 ** e * m * z >= 60)
         font = QFont()
-        font.setPixelSize(9)
+        font.setPixelSize(14)
         p.setFont(font)
         p.setPen(ink)
         left, top = self.view["x"] - w / 2 / z, self.view["y"] - h / 2 / z
@@ -2100,9 +2100,9 @@ _QUICK_COLORS = ["#000000", "#E03131", "#F08C00", "#FAB005", "#2F9E44", "#1971C2
 _STYLE = """
 QFrame#ScribeCard { background: #FFFFFF; border: 1px solid #E6E9EF; border-radius: 16px; }
 QLabel { color: #1F2328; background: transparent; }
-QLabel[scribe="heading"] { color: #667085; font-size: 12px; font-weight: 700; }
-QLabel[scribe="muted"] { color: #667085; font-size: 12px; }
-QCheckBox { color: #1F2328; spacing: 8px; font-size: 12.5px; }
+QLabel[scribe="heading"] { color: #667085; font-size: 14px; font-weight: 700; }
+QLabel[scribe="muted"] { color: #667085; font-size: 14px; }
+QCheckBox { color: #1F2328; spacing: 8px; font-size: 14px; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 1.5px solid #B8BFCC; border-radius: 5px; background: #FFFFFF; }
 QCheckBox::indicator:hover { border-color: #2F9E44; }
 QCheckBox::indicator:checked { background: #2F9E44; border-color: #2F9E44; image: url(@CHECK@); }
@@ -2110,7 +2110,7 @@ QListWidget::indicator { width: 16px; height: 16px; border: 1.5px solid #B8BFCC;
 QListWidget::indicator:checked { background: #2F9E44; border-color: #2F9E44; image: url(@CHECK@); }
 QMenu::indicator:checked { image: url(@CHECK@); }
 QPushButton { color: #1F2328; background: #F2F4F7; border: none; border-radius: 10px; padding: 6px 10px;
-    font-size: 12.5px; font-weight: 600; }
+    font-size: 14px; font-weight: 600; }
 QPushButton:hover { background: #E7EAF0; }
 QPushButton:checked { background: #1F2328; color: #FFFFFF; }
 QPushButton[scribe="tool"] { background: transparent; border-radius: 12px; padding: 0; }
@@ -2121,13 +2121,13 @@ QPushButton[scribe="ghost"]:hover { background: #EEF0F4; color: #1F2328; }
 QPushButton[scribe="danger"] { color: #B42318; background: #FEF3F2; }
 QPushButton[scribe="danger"]:hover { background: #FEE4E2; }
 QToolButton { color: #1F2328; background: #F2F4F7; border: none; border-radius: 10px; padding: 6px 10px;
-    font-size: 12.5px; font-weight: 600; }
+    font-size: 14px; font-weight: 600; }
 QToolButton:hover { background: #E7EAF0; }
 QToolButton::menu-indicator { image: none; }
 QComboBox, QSpinBox, QDoubleSpinBox { background: #F7F8FA; color: #1F2328; border: 1px solid #E6E9EF; border-radius: 9px;
-    padding: 3px 8px; font-size: 12.5px; }
+    padding: 3px 8px; font-size: 14px; }
 QListWidget { background: #F7F8FA; color: #1F2328; border: 1px solid #E6E9EF; border-radius: 10px;
-    padding: 3px; font-size: 12.5px; }
+    padding: 3px; font-size: 14px; }
 QListWidget::item { padding: 4px 6px; border-radius: 6px; }
 QListWidget::item:selected { background: #1F2328; color: #FFFFFF; }
 QSlider::groove:horizontal { height: 4px; background: #E1E5EC; border-radius: 2px; }
@@ -2470,7 +2470,7 @@ class _PaperPicker(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         label_font = QFont(self.font())
-        label_font.setPixelSize(12)
+        label_font.setPixelSize(14)
         for index, key in enumerate(self._keys):
             rect = self._tile(index)
             hover = index == self._hover
@@ -2949,7 +2949,7 @@ class ScribeTab(QWidget):
         self._zoom_label.setAlignment(Qt.AlignCenter)
         self._zoom_label.setToolTip(HELP["zoom_label"])
         self._zoom_label.setStyleSheet(
-            "font-size: 13px; font-weight: 700; color: #1F2328; background: transparent;")
+            "font-size: 14px; font-weight: 700; color: #1F2328; background: transparent;")
         self._pan_button = QPushButton("Pan")
         self._pan_button.setCheckable(True)
         self._pan_button.setToolTip("Pan  (hold Space and drag)")
@@ -2977,7 +2977,7 @@ class ScribeTab(QWidget):
         self._coords_button.setProperty("scribe", "ghost")
         self._coords_button.setMinimumWidth(176)
         self._coords_button.setToolTip(_keys("Go to  (Ctrl+G)"))
-        self._coords_button.setStyleSheet("font-size: 12px; font-weight: 600;")
+        self._coords_button.setStyleSheet("font-size: 14px; font-weight: 600;")
         self._coords_button.clicked.connect(self._open_go_to)
         bar.addWidget(self._coords_button)
         self._options_button = QPushButton("Hide options")   # hides the card, or opens it as a popup when narrow

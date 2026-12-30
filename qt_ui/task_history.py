@@ -96,7 +96,7 @@ class TaskHistoryDialog(QWidget):
 
         span = QLabel(f"First session {_date_text(stats['first'])}, last {_date_text(stats['last'])}"
                       if stats["sessions"] else "")
-        span.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        span.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         span.setVisible(bool(stats["sessions"]))
         outer.addWidget(span)
 

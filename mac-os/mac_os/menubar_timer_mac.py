@@ -67,10 +67,10 @@ _PRIMARY = (
     "QPushButton:disabled{background:#D5D9E0;color:#FFFFFF;}")
 _QUIET = (
     f"QPushButton{{background:#F2F4F7;color:{INK};border:none;border-radius:10px;"
-    "font-size:12.5px;font-weight:600;padding:0 10px;}"
+    "font-size:14px;font-weight:600;padding:0 10px;}"
     "QPushButton:hover{background:#E7EAF0;}")
 _LINK = (
-    f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:12px;padding:0;}}"
+    f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:14px;padding:0;}}"
     f"QPushButton:hover{{color:{INK};text-decoration:underline;}}")
 
 
@@ -153,7 +153,7 @@ class _Pill(QWidget):
     def set_state(self, text, color):
         self._text, self._color = text, QColor(color)
         font = self.font()
-        font.setPixelSize(11)
+        font.setPixelSize(14)
         font.setBold(True)
         self.setFont(font)
         self.setFixedWidth(self.fontMetrics().horizontalAdvance(text) + 20)
@@ -240,7 +240,7 @@ class _Panel(QWidget):
         top = QHBoxLayout()
         top.setSpacing(8)
         self._label = ElidedLabel("")
-        self._label.setStyleSheet(f"font-size:12.5px;font-weight:600;color:{MUTED};")
+        self._label.setStyleSheet(f"font-size:14px;font-weight:600;color:{MUTED};")
         top.addWidget(self._label, 1)
         self._pill = _Pill()
         top.addWidget(self._pill, 0, Qt.AlignVCenter)
@@ -254,7 +254,7 @@ class _Panel(QWidget):
         box.addWidget(self._bar)
 
         self._summary = QLabel("")
-        self._summary.setStyleSheet(f"font-size:12.5px;color:{MUTED};")
+        self._summary.setStyleSheet(f"font-size:14px;color:{MUTED};")
         box.addWidget(self._summary)
 
         self._primary = QPushButton("Pause")

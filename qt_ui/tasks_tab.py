@@ -160,11 +160,11 @@ class _VacationLine(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
         self._label = QLabel()
-        self._label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self._label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         layout.addWidget(self._label)
         self._tag = QLabel("Use")
         self._tag.setStyleSheet(
-            f"background:{INK};color:#FFFFFF;border-radius:8px;padding:1px 9px;font-size:11px;font-weight:600;")
+            f"background:{INK};color:#FFFFFF;border-radius:8px;padding:1px 9px;font-size:14px;font-weight:600;")
         self._tag.hide()
         layout.addWidget(self._tag)
         layout.addStretch(1)
@@ -173,7 +173,7 @@ class _VacationLine(QWidget):
         self._label.setText(text)
         self._usable = usable
         self.setCursor(Qt.PointingHandCursor if usable else Qt.ArrowCursor)
-        self._label.setStyleSheet(f"font-size:12.5px;color:{MUTED if usable else FAINT};background:transparent;")
+        self._label.setStyleSheet(f"font-size:14px;color:{MUTED if usable else FAINT};background:transparent;")
         if not usable:
             self._tag.hide()
 
@@ -190,13 +190,13 @@ class _VacationLine(QWidget):
         if self._usable:
             self._tag.show()
             self._label.setStyleSheet(
-                f"font-size:12.5px;color:{INK};text-decoration:underline;background:transparent;")
+                f"font-size:14px;color:{INK};text-decoration:underline;background:transparent;")
         super().enterEvent(event)
 
     def leaveEvent(self, event):
         self._tag.hide()
         if self._usable:
-            self._label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+            self._label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         super().leaveEvent(event)
 
     def mousePressEvent(self, event):
@@ -279,7 +279,7 @@ class _ReviewBox(QFrame):
         self.finish_buttons = []
         if len(rows) > 1:
             head = QLabel(f"Reviews: {len(rows)}")
-            head.setStyleSheet(f"font-size:12px;font-weight:700;color:{MUTED};")
+            head.setStyleSheet(f"font-size:14px;font-weight:700;color:{MUTED};")
             self._layout.addWidget(head)
         for row in rows:
             block = QVBoxLayout()
@@ -293,7 +293,7 @@ class _ReviewBox(QFrame):
             column.setSpacing(0)
             title = _ElidedLabel(row["name"] if len(rows) > 1 else f"Reviewing {row['name']}")
             title.setStyleSheet(
-                f"font-size:13px;font-weight:{'600' if running else '500'};color:{INK if running else '#475467'};")
+                f"font-size:14px;font-weight:{'600' if running else '500'};color:{INK if running else '#475467'};")
             column.addWidget(title)
             if len(rows) == 1 and (on_break or not running):
                 column.addWidget(_note("Paused for the break" if on_break else "Paused", MUTED, 11.5))
@@ -347,7 +347,7 @@ class _ReviewBox(QFrame):
 
 _DIALOG_STYLE = (
     "QDialog#PopupBg{background:#FFFFFF;} "
-    f"QDialog#PopupBg QLabel{{color:{INK};font-size:13px;background:transparent;}} "
+    f"QDialog#PopupBg QLabel{{color:{INK};font-size:14px;background:transparent;}} "
     "QDialog#PopupBg QLineEdit{background:#FFFFFF;border:1px solid #D5DAE2;border-radius:10px;"
     f"padding:0 12px;color:{INK};font-size:15px;font-weight:600;min-height:40px;}} "
     "QDialog#PopupBg QLineEdit:focus{border:1.5px solid #1B2230;}")
@@ -404,7 +404,7 @@ class _PomodoroDialog(QDialog):
             column = QVBoxLayout()
             column.setSpacing(5)
             label = QLabel(label_text)
-            label.setStyleSheet(f"font-size:12.5px;font-weight:600;color:{MUTED};")
+            label.setStyleSheet(f"font-size:14px;font-weight:600;color:{MUTED};")
             column.addWidget(label)
             edit = QLineEdit(str(default_value))
             edit.setAlignment(Qt.AlignCenter)
@@ -419,7 +419,7 @@ class _PomodoroDialog(QDialog):
         layout.addLayout(row)
 
         self._status_label = QLabel()
-        self._status_label.setStyleSheet("color:#B42318;font-size:12.5px;")
+        self._status_label.setStyleSheet("color:#B42318;font-size:14px;")
         layout.addWidget(self._status_label)
 
         buttons = QHBoxLayout()
@@ -483,7 +483,7 @@ class _VacationDialog(QDialog):
         big.setStyleSheet(f"font-family:'{NUM_FONTS[0]}';font-size:34px;color:{INK};")
         balance.addWidget(big)
         caption = QLabel(f"banked\n{usable} min usable today")
-        caption.setStyleSheet(f"font-size:12px;color:{MUTED};")
+        caption.setStyleSheet(f"font-size:14px;color:{MUTED};")
         balance.addWidget(caption)
         balance.addStretch(1)
         layout.addLayout(balance)
@@ -498,7 +498,7 @@ class _VacationDialog(QDialog):
             b.setFixedHeight(32)
             b.setStyleSheet(
                 "QPushButton{border:1px solid #D5DAE2;border-radius:16px;padding:0 14px;background:#FFFFFF;"
-                f"color:{INK};font-size:13px;font-weight:600;}}"
+                f"color:{INK};font-size:14px;font-weight:600;}}"
                 f"QPushButton:hover{{border:1.5px solid {color};}}")
             b.clicked.connect(lambda _checked=False, a=amount: self._minutes_edit.setText(str(a)))
             chips.addWidget(b)
@@ -508,7 +508,7 @@ class _VacationDialog(QDialog):
         field = QVBoxLayout()
         field.setSpacing(5)
         field_label = QLabel("Minutes to use")
-        field_label.setStyleSheet(f"font-size:12.5px;font-weight:600;color:{MUTED};")
+        field_label.setStyleSheet(f"font-size:14px;font-weight:600;color:{MUTED};")
         field.addWidget(field_label)
         row = QHBoxLayout()
         self._minutes_edit = QLineEdit(str(min(15, usable)))
@@ -519,7 +519,7 @@ class _VacationDialog(QDialog):
         layout.addLayout(field)
 
         self._status_label = QLabel()
-        self._status_label.setStyleSheet("color:#B42318;font-size:12.5px;")
+        self._status_label.setStyleSheet("color:#B42318;font-size:14px;")
         layout.addWidget(self._status_label)
 
         buttons = QHBoxLayout()
@@ -1029,7 +1029,7 @@ class _TaskCard(QFrame):
             return
         self._state_chip.setText(text)
         self._state_chip.setStyleSheet(
-            f"background:{tone[0]};color:{tone[1]};border-radius:10px;padding:2px 10px;font-size:11.5px;font-weight:600;")
+            f"background:{tone[0]};color:{tone[1]};border-radius:10px;padding:2px 10px;font-size:14px;font-weight:600;")
         self._state_chip.show()
 
     # --- state transitions ---
@@ -1087,14 +1087,14 @@ class _TaskCard(QFrame):
         lay.setContentsMargins(24, 22, 24, 20)
         lay.setSpacing(8)
         box_style = ("QPlainTextEdit{background:#F7F8FA;border:1px solid #E6E9EF;border-radius:10px;"
-                     f"padding:6px 8px;color:{INK};font-size:13px;}}")
+                     f"padding:6px 8px;color:{INK};font-size:14px;}}")
 
         for heading, items, height in (
             ("Blocked apps", self._task.get("processBlocklist", []), 100),
             ("Allowed sites", self._task.get("domainWhitelist", []), 90),
         ):
             label = QLabel(heading)
-            label.setStyleSheet(f"font-weight:600;font-size:13px;color:{INK};")
+            label.setStyleSheet(f"font-weight:600;font-size:14px;color:{INK};")
             lay.addWidget(label)
             view = QPlainTextEdit()
             view.setPlainText("\n".join(items) or "(none)")

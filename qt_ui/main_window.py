@@ -385,7 +385,7 @@ class _MainWindow(QWidget):
         self._update_button.setFixedHeight(34)
         self._update_button.setStyleSheet(
             "QPushButton{margin:0 12px 8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.35);"
-            "background:rgba(255,255,255,0.12);color:#FFFFFF;font-weight:700;font-size:13px;}"
+            "background:rgba(255,255,255,0.12);color:#FFFFFF;font-weight:700;font-size:14px;}"
             "QPushButton:hover{background:rgba(255,255,255,0.22);}QPushButton:disabled{color:rgba(255,255,255,0.6);}")
         self._update_button.clicked.connect(self._apply_update)
         self._update_button.hide()

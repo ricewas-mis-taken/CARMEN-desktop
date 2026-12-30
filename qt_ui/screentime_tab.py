@@ -44,7 +44,7 @@ _CATEGORY_COLORS = {
 
 _SEGMENT_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
@@ -212,7 +212,7 @@ class _CategorySection(QFrame):
         head_row.addWidget(name)
         head_row.addStretch(1)
         total_label = QLabel(_format_duration(total))
-        total_label.setStyleSheet(f"font-size:13px;font-weight:600;color:{MUTED};background:transparent;")
+        total_label.setStyleSheet(f"font-size:14px;font-weight:600;color:{MUTED};background:transparent;")
         head_row.addWidget(total_label)
         layout.addWidget(head)
 
@@ -228,7 +228,7 @@ class _CategorySection(QFrame):
             toggle.setCheckable(True)
             toggle.setCursor(Qt.PointingHandCursor)
             toggle.setStyleSheet(
-                f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:12.5px;"
+                f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:14px;"
                 "font-weight:600;text-align:left;padding:4px 0;}"
                 f"QPushButton:hover{{color:{INK};}}")
             layout.addWidget(toggle)
@@ -251,13 +251,13 @@ class _CategorySection(QFrame):
         row_layout.setSpacing(12)
         name_label = QLabel(name)
         name_label.setMinimumWidth(110)
-        name_label.setStyleSheet(f"font-size:13px;color:{INK};background:transparent;")
+        name_label.setStyleSheet(f"font-size:14px;color:{INK};background:transparent;")
         row_layout.addWidget(name_label, 2)
         row_layout.addWidget(_MiniBar(seconds / self._peak, self._color), 3, Qt.AlignVCenter)
         time_label = QLabel(_format_duration(seconds))
         time_label.setMinimumWidth(64)
         time_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        time_label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        time_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         row_layout.addWidget(time_label)
         return row
 
@@ -350,7 +350,7 @@ class ScreenTimeTab(QWidget):
         self._total_label.setStyleSheet(f"font-size:54px;{NUM_CSS}color:{INK};background:transparent;")
         top.addWidget(self._total_label, 0, Qt.AlignBottom)
         self._caption = QLabel("")
-        self._caption.setStyleSheet(f"font-size:13px;color:{MUTED};background:transparent;")
+        self._caption.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         top.addWidget(self._caption, 0, Qt.AlignBottom)
         top.addStretch(1)
         box.addLayout(top)
@@ -430,7 +430,7 @@ class ScreenTimeTab(QWidget):
             label = QLabel(
                 f'<span style="color:{color};">●</span>&nbsp;<span style="color:{INK};font-weight:600;">'
                 f'{category}</span>&nbsp;<span style="color:{MUTED};">{_format_total(seconds)}</span>')
-            label.setStyleSheet("font-size:12.5px;background:transparent;")
+            label.setStyleSheet("font-size:14px;background:transparent;")
             self._legend.addWidget(label)
             self._legend_labels.append(label)
         self._legend.addStretch(1)
