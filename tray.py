@@ -30,7 +30,7 @@ def _generate_icon_image():
 def _format_status_text():
     status = session_manager.get_status()
     if not status["isActive"]:
-        return "Carmen Focus — no active session"
+        return "Carmen Focus: no active session"
     is_review = status.get("source") == "review" and status.get("reviewProblemName")
     if status.get("isBurnout") or is_review:
         # "Until I burnout" and a review have no fixed duration to count down
@@ -48,14 +48,14 @@ def _format_status_text():
         else:
             what = f"Review: {status['reviewProblemName']}"
         return (
-            f"Carmen Focus — {what}, {minutes}m {seconds}s elapsed\n"
+            f"Carmen Focus: {what}, {minutes}m {seconds}s elapsed\n"
             f"Lock mode: {status['lockMode']}\n"
             f"Violations: {status['violationCount']}"
         )
     minutes = status["secondsRemaining"] // 60
     seconds = status["secondsRemaining"] % 60
     return (
-        f"Carmen Focus — {minutes}m {seconds}s remaining\n"
+        f"Carmen Focus: {minutes}m {seconds}s remaining\n"
         f"Lock mode: {status['lockMode']}\n"
         f"Violations: {status['violationCount']}"
     )
