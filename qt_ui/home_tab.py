@@ -42,6 +42,8 @@ from qt_ui.ui_kit import (
     BREAK_COLOR, ElidedLabel, FlowLayout, Ring, button, format_minutes, safe_color, tint,
 )
 from qt_ui import inkwrite
+from qt_ui.board_tab import importance_colors
+from qt_ui import motion
 from qt_ui.wrap_edit import WrapEdit
 
 WIDE_FROM = 900          # page width where the two-column layout starts
@@ -190,11 +192,6 @@ def welcome_line(now):
     key = "night" if hour < 5 else "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
     lines = _WELCOME[key]
     return lines[now.timetuple().tm_yday % len(lines)]
-
-
-def importance_colour(n):
-    n = n or 0
-    return "#5B8DEF" if n <= 3 else "#14B8A6" if n <= 5 else "#F5A524" if n <= 7 else "#F97316" if n <= 9 else "#E5484D"
 
 
 def summary(tasks, sessions, due_reviews, today, live_minutes=0.0, status=None):
@@ -778,7 +775,7 @@ class HomeTab(QWidget):
 
     def showEvent(self, event):
         global _BOOTED
-        if not _BOOTED and "PYTEST_CURRENT_TEST" not in os.environ:
+        if not _BOOTED and motion.enabled():
             _BOOTED = True
             self._reveal = 0.0
             self._boot = _Boot(self, self._set_reveal, self._boot_done)
@@ -791,13 +788,13 @@ class HomeTab(QWidget):
 
     def _wake_motion(self):
         app = QApplication.instance()
-        if app is None or app.applicationState() == Qt.ApplicationActive:
+        if motion.enabled() and (app is None or app.applicationState() == Qt.ApplicationActive):
             self._motion.start()
 
     def _on_app_state(self, state):
         # Nobody sees the sky while another app is in front, so stop spending battery on it.
         if state == Qt.ApplicationActive:
-            if self.isVisible():
+            if self.isVisible() and motion.enabled():
                 self._motion.start()
         else:
             self._motion.stop()
@@ -948,7 +945,7 @@ class HomeTab(QWidget):
             title.addWidget(self._big(label), 1)
             pill = QLabel("Paused" if paused else "Live")
             pill.setStyleSheet(
-                f"color:{'#FFFFFF'};background:{FAINT if paused else '#2FB67C'};border-radius:11px;"
+                f"color:{'#FFFFFF'};background:{FAINT if paused else '#1F7A52'};border-radius:11px;"
                 "padding:3px 12px;font-size:14px;font-weight:700;")
             title.addWidget(pill, 0, Qt.AlignVCenter)
             text.addLayout(title)
@@ -980,12 +977,14 @@ class HomeTab(QWidget):
             action.clicked.connect(lambda: self._on_navigate("tasks", task_id))     # that task's card, Start open
             actions.addWidget(action)
         elif data["due_reviews"]:
+            text.addStretch(1)
             text.addWidget(self._big(f"{data['due_reviews']} reviews are due"))
             text.addWidget(_text("Every task goal for today is met."))
             action = button("Open Review", _PRIMARY, height=44)
             action.clicked.connect(lambda: self._go("review"))
             actions.addWidget(action)
         else:
+            text.addStretch(1)
             text.addWidget(self._big("Nothing is waiting for you"))
             text.addWidget(_text("Goals met, nothing due."))
             action = button("Plan something", SECONDARY_STYLE, height=44)
@@ -1046,6 +1045,7 @@ class HomeTab(QWidget):
         link = button("All tasks", SECONDARY_STYLE, height=34)
         link.clicked.connect(lambda: self._go("tasks"))
         layout.addWidget(link, 0, Qt.AlignLeft)
+        layout.addStretch(1)
         return card
 
     def _task_row(self, layout, colour, name_text, note, fraction, dashed=False):
@@ -1125,7 +1125,8 @@ class HomeTab(QWidget):
                 continue            # the hero already has its Resume button
             rows += 1
             layout.addLayout(self._need_row("Resume", waiting["label"], "set aside", lambda: self._go("focus")))
-        if data["due_reviews"]:
+        hero_is_reviews = not status.get("isActive") and not data["open"]     # it already says so
+        if data["due_reviews"] and not hero_is_reviews:
             rows += 1
             count = data["due_reviews"]
             layout.addLayout(self._need_row(
@@ -1169,7 +1170,6 @@ class HomeTab(QWidget):
         if not board:
             layout.addWidget(_text("Nothing on the board yet.", 15))
         for item in board:
-            colour = importance_colour(item.get("importance"))
             row = QPushButton()
             row.setCursor(Qt.PointingHandCursor)
             row.setFixedHeight(46)
@@ -1187,7 +1187,8 @@ class HomeTab(QWidget):
             rank.setFixedSize(32, 26)
             rank.setAlignment(Qt.AlignCenter)
             rank.setAttribute(Qt.WA_TransparentForMouseEvents)
-            rank.setStyleSheet(f"color:#FFFFFF;background:{colour};border-radius:13px;font-size:14px;font-weight:700;")
+            fill, ink = importance_colors(item.get("importance") or 0)
+            rank.setStyleSheet(f"color:{ink};background:{fill};border-radius:13px;font-size:14px;font-weight:700;")
             inner.addWidget(rank)
             row.clicked.connect(lambda _c=False: self._go("board"))
             layout.addWidget(row)
@@ -1277,7 +1278,7 @@ class HomeTab(QWidget):
         total = sum(m for _d, m in days)
         head = QHBoxLayout()
         for text, size, colour, weight, align in (
-                (f"{streak}-day streak" if streak else "No streak yet", 17, INK, 700, Qt.AlignLeft),
+                ("This year", 20, INK, 700, Qt.AlignLeft),
                 (f"{active} active days, {format_minutes(total)} this year", 14, MUTED, 400, Qt.AlignRight)):
             label = QLabel(text)
             label.setAlignment(align | Qt.AlignVCenter)
@@ -1291,6 +1292,7 @@ class HomeTab(QWidget):
         readout.setMinimumHeight(20)
         grid.hovered.connect(lambda text: readout.setText(text or " "))
         layout.addWidget(readout)
+        card.setStyleSheet("QFrame#HomeCard{background:transparent;border:none;}")    # the last section
         return card
 
 
