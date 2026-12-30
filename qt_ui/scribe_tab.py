@@ -3149,6 +3149,7 @@ class ScribeTab(QWidget):
                               ("↓", lambda: self.canvas.move_layer(-1), "Move down")):
             button = QPushButton(text)
             button.setToolTip(tip)
+            button.setAccessibleName(tip)
             button.setFixedHeight(28)
             button.clicked.connect(fn)
             row.addWidget(button)
