@@ -20,3 +20,15 @@ same feature split across both surfaces — add a short cross-reference note
 in BOTH repos' DESIGN_DECISIONS.txt pointing at each other's dated entry,
 not just the one in the repo you're actually editing. Do this every time,
 not just when it's convenient.
+
+## Fix it, don't ask
+
+When you find or are told about a bug, fix it without asking: fix, test, commit, open the PR, merge it into
+`main`, update the app folder and relaunch Carmen. Say what you did afterwards.
+
+- Carmen runs from the repo folder: keep that folder on `main` and do the work in a worktree under `.wt/`.
+- Relaunch outside Claude (`Invoke-CimMethod Win32_Process Create` on `supervisor.py --autostart`), after
+  stopping the old supervisor first.
+- This does not cover deleting files or user data: still ask for those.
+- Before calling a screen fixed, run through its actions in combination (see `tests/test_review_flows.py`),
+  not just the lines you changed.
