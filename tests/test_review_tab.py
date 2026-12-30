@@ -2,6 +2,7 @@
 strip, due/all filtering, the problems table, and the Add Problem flow.
 Uses isolate_review_db (tests/conftest.py) so nothing touches the real
 calendar.db or review_photos folder."""
+import pytest
 from datetime import date, datetime, timedelta
 
 import review_store
@@ -1262,3 +1263,30 @@ def test_a_first_attempt_can_be_added_to_the_problem_that_already_exists(qtbot, 
     assert len(added) == 1 and added[0]["id"] == existing["id"]
     assert added[0]["reviewCount"] == 1
     assert review_store.list_sessions(existing["id"])[0]["durationSeconds"] == 26 * 60
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_first_attempt_can_start_while_a_review_is_paused(qtbot, isolate_review_db, isolate_state, monkeypatch, linked):
+    topic, subject = _make_topic_and_subject()
+    if linked:
+        task = tasks_store.create_task({"name": "Math", "lockMode": "soft", "dailyMinutes": 60})
+        review_store.update_topic_link(topic["id"], task["id"])
+    problem = review_store.create_problem(topic["id"], subject["id"], "p", stars=3,
+                                          description_type="text", description_text="x")
+    tab = review_tab.ReviewTab()
+    qtbot.addWidget(tab)
+    view = tab._topic_views[topic["id"]]
+    view._begin_review(problem)
+    tab.banner._pause_resume()
+    asked = []
+    monkeypatch.setattr(tab, "confirm_switch", lambda *a: asked.append(a) or True)
+    dialog = review_tab._AddProblemDialog(topic["id"], on_added=lambda _p: None,
+                                          on_start_first_attempt=view._start_first_attempt)
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    dialog._start_first_attempt()
+
+    assert asked and tab.banner.current_label() == "your first attempt" and tab.banner.is_running()
+    assert not dialog.isVisible()
+    assert tab.parked_row_for_problem(problem["id"]) is not None      # the paused one waits
