@@ -24,6 +24,7 @@ class DayTimeline(QWidget):
     """Titles only. Pressing a block opens its details in place."""
     allow = Signal(str)
     remove = Signal(str)       # an appointment
+    opened = Signal()          # the details of a block came up
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -32,7 +33,7 @@ class DayTimeline(QWidget):
         self.today = True        # False when another day is shown: no line at the time now
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.ClickFocus)
-        self._open = None
+        self._open, self._pressed_at = None, None
         self.detail = QFrame(self)
         self.detail.setObjectName("Detail")
         ink = theme.current_colours()["ink"]
@@ -78,9 +79,10 @@ class DayTimeline(QWidget):
         self._place_detail()
         self.update()
 
-    def open_detail(self, block_id):
-        self._open = str(block_id)
+    def open_detail(self, block_id, pressed_at=None):
+        self._open, self._pressed_at = str(block_id), pressed_at
         self._place_detail()
+        self.opened.emit()
 
     def close_detail(self):
         self._open = None
@@ -103,7 +105,10 @@ class DayTimeline(QWidget):
         layout = self.detail.layout()
         height = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() else layout.sizeHint().height()
         self.detail.setFixedHeight(height)
-        top = min(int(rect.bottom()) + 4, self.height() - height - 4)
+        under = int(rect.bottom()) + 4
+        if self._pressed_at is not None:             # under a three hour block is off the screen
+            under = min(under, int(self._pressed_at) + 14)
+        top = min(under, self.height() - height - 4)
         self.detail.move(GUTTER, max(4, top))
         self.detail.show()
         self.detail.raise_()
@@ -235,7 +240,7 @@ class DayTimeline(QWidget):
         if block and str(block["id"]).startswith("free-"):
             block = None
         if block and str(block["id"]) != self._open:
-            self.open_detail(block["id"])
+            self.open_detail(block["id"], event.position().y())
         else:
             self.close_detail()
 

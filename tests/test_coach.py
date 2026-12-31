@@ -300,3 +300,9 @@ def test_nothing_is_added_before_a_days_first_block(private):
     add = {"do": "add", "day": "2027-01-05", "title": "chores", "minutes": 20}
     assert coach._add_later({**add, "start": "14:00"}, str(private), NOW) is False
     assert coach._add_later({**add, "start": "17:30"}, str(private), NOW) is True
+
+
+def test_a_block_he_put_off_can_start_later_but_the_one_he_is_in_cannot():
+    move = [{"do": "move", "id": "packet", "start": "19:35"}]
+    assert times(coach.change_plan(DAY, move, NOW))["packet"].startswith("19:35")
+    assert coach.change_plan(DAY, move, NOW, "packet") is None
