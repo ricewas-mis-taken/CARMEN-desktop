@@ -32,7 +32,10 @@ import sync_trigger
 
 @pytest.fixture(autouse=True)
 def isolate_planner_chat(tmp_path, monkeypatch):
-    """Every Today page reads and writes the chat file."""
+    """Every Today page reads and writes the chat file, and shows appointments."""
+    import schedule_inbox
+    monkeypatch.setattr(schedule_inbox, "CACHE_PATH", str(tmp_path / "planner_chat" / "entries.json"))
+    monkeypatch.setattr(schedule_inbox, "LINK_PATH", str(tmp_path / "planner_chat" / "link.json"))
     import planner_chat
     monkeypatch.setattr(planner_chat, "STATE_PATH", str(tmp_path / "planner_chat" / "chat.json"))
     monkeypatch.setattr(planner_chat, "listener", None)

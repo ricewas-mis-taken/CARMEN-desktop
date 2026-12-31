@@ -16,6 +16,7 @@ import plan_brain
 import plan_inbox
 import planner_chat
 import plan_store
+import schedule_inbox
 import session_manager
 import teach
 import theme
@@ -55,8 +56,9 @@ def timeline_blocks(folder, now):
         note = b.get("todo") or (f"Allowed: {extra}" if extra else "")
         out.append({"id": b["id"], "title": b["title"], "start": b["start"], "end": b["end"], "note": note,
                     "planned": True})
+    calls = schedule_inbox.beside(now)
     if out:
-        return sorted(out + free_time(out, now), key=lambda b: b["start"])
+        return sorted(out + free_time(out, now) + calls, key=lambda b: b["start"])
     items = plan_store.load_day(now.date())["items"]
     flowed = today_flow.flow([dict(i) for i in items if not i["done"]], now.hour * 60 + now.minute, 24 * 60)
     for entry in flowed["blocks"]:
@@ -64,7 +66,7 @@ def timeline_blocks(folder, now):
         out.append({"id": item["id"], "title": item["text"], "note": item.get("why") or "",
                     "start": midnight + timedelta(minutes=min(entry["start"], 1439)),
                     "end": midnight + timedelta(minutes=min(entry["end"], 1439)), "planned": False})
-    return out
+    return sorted(out + calls, key=lambda b: b["start"])
 
 
 def day_blocks(folder, day):
@@ -72,10 +74,11 @@ def day_blocks(folder, day):
     start = datetime.combine(day, datetime.min.time())
     blocks = [{"id": b["id"], "title": b["title"], "start": b["start"], "end": b["end"], "note": b.get("todo", ""),
                "planned": True} for b in (plan_brain.current_blocks(folder, start) if folder else [])]
+    calls = schedule_inbox.beside(start)
     if not blocks:
-        return []
+        return calls
     last = max(b["end"] for b in blocks)
-    return sorted(blocks + [f for f in free_time(blocks, blocks[0]["start"]) if f["start"] < last],
+    return sorted(blocks + calls + [f for f in free_time(blocks, blocks[0]["start"]) if f["start"] < last],
                   key=lambda b: b["start"])
 
 
@@ -87,6 +90,7 @@ def _session_state():
 
 class PlanTab(QWidget):
     replied = Signal(bool, str)
+    deleted = Signal(str)
     notes_read = Signal(dict)
 
     def __init__(self, parent=None):
@@ -156,6 +160,8 @@ class PlanTab(QWidget):
 
         self.timeline = DayTimeline()
         self.timeline.allow.connect(self._edit_allowed)
+        self.timeline.remove.connect(self._delete_appointment)
+        self.deleted.connect(self._on_deleted)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
@@ -332,7 +338,7 @@ class PlanTab(QWidget):
             self._refresh_other_day(folder)
             return
         blocks = timeline_blocks(folder, now)
-        current = next((x for x in blocks if x["start"] <= now < x["end"]), None)
+        current = next((x for x in sorted(blocks, key=lambda b: bool(b.get("beside"))) if x["start"] <= now < x["end"]), None)
         later = next((x for x in blocks if x["start"] > now), None)
         if current:
             left = int((current["end"] - now).total_seconds() // 60) + 1
@@ -432,6 +438,30 @@ class PlanTab(QWidget):
         plan_brain.save_plan(folder, blocks, when)
         self.refresh()
 
+    def _delete_appointment(self, block_id):
+        entry = next((e for e in schedule_inbox.answered("accepted") if f"fam-{e['id']}"[:120] == block_id), None)
+        if entry is None:
+            return
+        told = f" {schedule_inbox.who(entry)} gets an email that it's off." if entry.get("email") else ""
+        if QMessageBox.question(self, "Delete appointment",
+                                f"Delete \"{schedule_inbox.title(entry)}\"?{told}") != QMessageBox.Yes:
+            return
+        self.timeline.close_detail()
+
+        def work():
+            try:
+                schedule_inbox.answer(entry["id"], False)
+                self.deleted.emit("")
+            except Exception:
+                self.deleted.emit("That didn't go through. Check the internet and press Delete again.")
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_deleted(self, problem):
+        if problem:
+            QMessageBox.warning(self, "Not deleted", problem)
+        self.refresh()
+
     # --- chat ---
 
     def _say(self, text, mine=False, done=False):
@@ -509,7 +539,7 @@ class PlanTab(QWidget):
         planner_chat.send(folder, message, _session_state())
 
     def _confirm(self, question):
-        return QMessageBox.question(self, "Claude wants to delete", question) == QMessageBox.Yes
+        return QMessageBox.question(self, "Claude asks first", question) == QMessageBox.Yes
 
     def _open_page(self, key):
         window = self.window()

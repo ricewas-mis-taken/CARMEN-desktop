@@ -385,12 +385,13 @@ def start(stop_event):
     import schedule_inbox
     schedule_inbox.start(stop_event, notify=_toast)
 
-
     def run():
         ticks = 0
         while not stop_event.is_set():
             try:
                 tick(notify=_toast, ask=_ask, started=_started)
+                import session_manager
+                schedule_inbox.allow_calls(session_manager, datetime.now())
                 if plan_folder():
                     import session_manager
                     import teach

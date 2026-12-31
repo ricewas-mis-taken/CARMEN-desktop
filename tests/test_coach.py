@@ -291,3 +291,12 @@ def test_the_card_grows_upwards_and_keeps_every_message(qtbot):
         qtbot.wait(5)
         assert card.y() + card.height() == bottom
     assert card.talk.count() == 13 and card.scroll.verticalScrollBar().maximum() > 0
+
+
+def test_nothing_is_added_before_a_days_first_block(private):
+    """School days start with an empty morning; chores were once booked at 14:00, in class."""
+    (private / "plan-2027-01-05-0000.json").write_text(json.dumps({"blocks": [
+        {"id": "a", "title": "Anki", "start": "17:05", "end": "17:20"}]}), encoding="utf-8")
+    add = {"do": "add", "day": "2027-01-05", "title": "chores", "minutes": 20}
+    assert coach._add_later({**add, "start": "14:00"}, str(private), NOW) is False
+    assert coach._add_later({**add, "start": "17:30"}, str(private), NOW) is True
