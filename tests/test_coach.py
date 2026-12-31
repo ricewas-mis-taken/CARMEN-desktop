@@ -54,7 +54,7 @@ DAY = [block("packet", "19:00", "19:50"), block("misses", "20:00", "20:50"), blo
 
 def test_making_a_block_longer_only_pushes_what_it_runs_into():
     new = coach.change_plan(DAY, [{"do": "resize", "id": "packet", "minutes": 70}], NOW, "packet")
-    assert times(new) == {"packet": "19:00-20:10", "misses": "20:10-21:00", "lines": "22:00-22:20"}
+    assert times(new) == {"packet": "19:00-20:10", "misses": "20:20-21:10", "lines": "22:00-22:20"}
 
 
 def test_shorter_now_and_the_rest_later():
@@ -306,3 +306,42 @@ def test_a_block_he_put_off_can_start_later_but_the_one_he_is_in_cannot():
     move = [{"do": "move", "id": "packet", "start": "19:35"}]
     assert times(coach.change_plan(DAY, move, NOW))["packet"].startswith("19:35")
     assert coach.change_plan(DAY, move, NOW, "packet") is None
+
+
+FULL_DAY = [("lunch", "Food: lunch", "12:57", "14:00"), ("bb2", "Billboard II", "14:00", "14:50"), ("hoof", "Hoofball", "15:00", "15:50"),
+            ("b1", "BREAK", "15:50", "16:10"), ("phys", "Physics: springs", "16:10", "16:50"), ("ev", "ExploraVision", "17:00", "17:20"),
+            ("din", "Food: dinner", "17:30", "19:00"), ("pkt", "Packet", "19:00", "19:50"), ("free", "Free time", "22:30", "23:59")]
+
+
+def full_day():
+    return [{**block(i, start, end), "title": title} for i, title, start, end in FULL_DAY]
+
+
+def test_a_put_off_block_really_moves_on_a_full_day():
+    """Dec 31: 'let it start at 2:25' was answered with 'now starts at 14:25' and nothing moved."""
+    new = times(coach.change_plan(full_day(), [{"do": "move", "id": "bb2", "start": "14:25"}], at("14:18")))
+    assert new == {"lunch": "12:57-14:00", "bb2": "14:25-15:15", "hoof": "15:20-16:10", "b1": "16:10-16:20", "phys": "16:20-17:00",
+                   "ev": "17:05-17:25", "din": "17:30-19:00", "pkt": "19:00-19:50", "free": "22:30-23:59"}
+
+
+def test_no_answer_claims_a_move_that_did_not_happen(private):
+    (private / "plan-2027-01-04-0000.json").write_text(json.dumps({"blocks": [
+        {"id": "a", "title": "Calc", "start": "19:00", "end": "19:50"}]}), encoding="utf-8")
+    asked = []
+
+    def ask(message, **_):
+        asked.append(message)
+        return {"say": "Moved it.", "changes": [{"do": "move", "id": "nope", "start": "20:00"}]}
+    coach._consider("x", Sessions(isActive=False), NOW, ask)
+    assert len(asked) == 2 and "could not fit" in asked[1]
+    assert "nothing moved" in coach.thread()[-1]["text"] and "Moved it" not in coach.thread()[-1]["text"]
+
+
+def test_what_he_typed_in_a_box_is_in_the_talk_once(private):
+    coach._save({"seen": []})
+    found = [("hold:1", "He put off the 14:00 block. Reason: doing testing, let it start at 2:25"),
+             ("off-1", "He booked days off, x to y")]
+    answers = [None, {"say": "Fine."}]                    # Claude is away the first time
+    for _ in range(2):
+        coach.read_new(Sessions(), NOW, lambda *a, **k: answers.pop(0), found)
+    assert [m["text"] for m in coach.thread()] == ["Put off the 14:00 block: doing testing, let it start at 2:25", "Fine."]

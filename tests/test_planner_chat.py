@@ -72,3 +72,21 @@ def test_open_lesson_is_always_there(page, monkeypatch):
     monkeypatch.setattr(lesson_window, "show_for", lambda folder, b: opened.append(b["title"]))
     tab.lesson.click()
     assert opened == ["Physics: springs"]
+
+
+def test_older_messages_come_back_from_the_brain_and_can_be_scrolled_to(page, qtbot, tmp_path):
+    import lesson_keeper
+    day = datetime(2026, 12, 31, 12, 56)
+    for i in range(70):
+        lesson_keeper.write_down(str(tmp_path), "Chat", "Today chat", "Lucas" if i % 2 == 0 else "Claude", f"line {i}\n\n- more", day)
+    planner_chat._change(messages=[{"at": "2026-12-31T13:58:35", "who": "me", "text": "newest"}])
+    tab = page()
+    assert len(planner_chat.messages()) == 71 and planner_chat.messages()[0]["text"] == "line 0\n\n- more"
+    assert shown(tab)[-1] == "newest" and "line 0\n\n- more" not in shown(tab) and not tab.earlier.isHidden()
+    tab.earlier.click()
+    assert shown(tab)[1] == "Tell me what changed, ask me to add things, start or end a session, or change anything on the board." or \
+        "line 0\n\n- more" in shown(tab)
+    texts = [t for t in shown(tab) if t.startswith("line")]
+    assert texts == [f"line {i}\n\n- more" for i in range(70)] and tab.earlier.isHidden()
+    page()
+    assert len(planner_chat.messages()) == 71                      # brought back once

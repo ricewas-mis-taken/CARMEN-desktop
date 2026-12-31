@@ -3,6 +3,7 @@ the moment he sends it, survives an update or a restart, and a question that was
 import json
 import logging
 import os
+import re
 import threading
 import uuid
 from datetime import datetime, timedelta
@@ -12,7 +13,7 @@ import plan_brain
 import schedule_inbox
 
 STATE_PATH = paths.private_path("planner_chat.json")
-KEEP = 200
+KEEP = 5000
 ASK_AGAIN_HOURS = 6             # an older question that never got an answer is said so instead
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
@@ -46,6 +47,25 @@ def messages():
 def add(who, text, now=None):
     with _lock:
         _change(messages=(messages() + [{"at": (now or datetime.now()).isoformat(), "who": who, "text": text}])[-KEEP:])
+
+
+_LINE = re.compile(r"^\*\*(\d\d:\d\d) (Lucas|Claude)\*\* \(Today chat\)\n\n(.*?)(?=\n\n?\*\*\d\d:\d\d (?:Lucas|Claude)\*\* \(|\Z)", re.S | re.M)
+
+
+def bring_back(folder):
+    """Once: messages from before the chat was kept here, out of the Chat notes in the brain."""
+    with _lock:
+        data = _load()
+        if data.get("broughtBack"):
+            return
+        have, found = data.get("messages", []), []
+        first = have[0]["at"] if have else "9999"
+        for name in sorted(n for n in os.listdir(folder) if re.fullmatch(r"Chat \d{4}-\d\d-\d\d\.md", n)):
+            for clock, who, text in _LINE.findall(plan_brain.read_note(folder, name)):
+                at = f"{name[5:15]}T{clock}:00"
+                if at[:16] < first[:16]:
+                    found.append({"at": at, "who": "me" if who == "Lucas" else "claude", "text": text.strip()})
+        _change(messages=(found + have)[-KEEP:], broughtBack=True)
 
 
 def busy():
