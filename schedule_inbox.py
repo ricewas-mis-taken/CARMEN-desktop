@@ -1,7 +1,7 @@
 """Requests from lucastang.dev/schedule and /personalparentcarmen.
 
 Each one waits as "pending" on the site. Claude reads its reason first and turns away what is not real;
-asking for a call or VC always gets through. What gets through is put to him on the Plan page, and only
+asking for a call or VC always gets through. What gets through is put to him under Notifications, and only
 what he accepts goes on the schedule (as a block that never locks the computer).
 
 private/schedule_link.json holds the site's address and his code; without it this does nothing."""
@@ -43,7 +43,7 @@ def _write(cache):
 
 def _cache():
     data = _read(CACHE_PATH, {})
-    return {"entries": data.get("entries", []), "passed": data.get("passed", [])}
+    return {"entries": data.get("entries", []), "passed": data.get("passed", []), "cleared": data.get("cleared", [])}
 
 
 def _call(path, body=None):
@@ -114,7 +114,7 @@ def check(call=_call, judge=ask_claude, notify=None):
                 _write(cache)
             if notify:
                 notify(f"{who(entry)} asks for {entry['date']} {entry['start']}",
-                       f"{entry.get('what', '')} Say yes or no on the Plan page.")
+                       f"{entry.get('what', '')} Say yes or no under Notifications.")
         else:
             answer(entry["id"], False, call)
             if notify:
@@ -128,8 +128,24 @@ def waiting():
     return [e for e in cache["entries"] if e.get("status") == "pending" and e.get("id") in cache["passed"]]
 
 
-def answer(entry_id, accept, call=_call):
-    done = call("answer", {"id": entry_id, "accept": bool(accept)})["entry"]
+def answered(status):
+    """Accepted ones still to come, or declined ones he has not cleared."""
+    cache = _cache()
+    today = f"{datetime.now():%Y-%m-%d}"
+    return [e for e in cache["entries"] if e.get("status") == status and e.get("id") not in cache["cleared"]
+            and (status != "accepted" or str(e.get("date", "")) >= today)]
+
+
+def clear(entry_id):
+    with _lock:
+        cache = _cache()
+        cache["cleared"] = (cache["cleared"] + [entry_id])[-500:]
+        _write(cache)
+
+
+def answer(entry_id, accept, call=_call, change=None):
+    """Yes or no, with a new date, start and minutes if he moved it."""
+    done = call("answer", {"id": entry_id, "accept": bool(accept), **(change or {})})["entry"]
     with _lock:
         cache = _cache()
         cache["entries"] = [done if e.get("id") == entry_id else e for e in cache["entries"]]

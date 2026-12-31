@@ -28,6 +28,7 @@ DIALOGS = ["qt_ui.explainer", "qt_ui.pause_reason", "qt_ui.pause_label", "qt_ui.
            "qt_ui.tour_content", "qt_ui.tour"]
 PAGES = {                      # page key -> (module, class)
     "home": ("qt_ui.home_tab", "HomeTab"),
+    "notifications": ("qt_ui.notifications_tab", "NotificationsTab"),
     "focus": ("qt_ui.focus_tab", "FocusTab"),
     "tasks": ("qt_ui.tasks_tab", "TasksTab"),
     "board": ("qt_ui.board_tab", "BoardTab"),
