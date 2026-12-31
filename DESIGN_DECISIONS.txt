@@ -1550,3 +1550,9 @@ labels inside clickable cards stay unselectable; clicks never break.
 - 50 min when never reviewed or one of the last 3 was not solved alone; else slowest of the last 3 times 1.3,
   rounded up to 5, between 15 and 90. Slowest, not fastest, because he asked for slack. Shown on the review row
   and exported to the planner's board file. Desktop only: the extension lists no estimates.
+
+2026-12-31 -- Lessons start themselves
+- Replaces the Teach me button (he rejected it). Starting a lesson block opens a claude.ai chat and presses Enter,
+  only while a browser's Claude tab is in front, because claude.ai only pre-fills ?q=. Windows only.
+- The teaching chat writes "Lesson <date> <time>.md" ending "Another session: yes, N min"; CARMEN books that
+  into a free gap. A note was chosen over an API so the chat needs nothing but Drive.

@@ -224,7 +224,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
         _go.discard(key)
         _save_state(day, done + [key], holds)
         if started:
-            started()
+            started(block)
         return block["title"]
     return None
 
@@ -286,7 +286,12 @@ def _ask(key, block, snoozes_left, can_put_off):
     _on_gui(show)
 
 
-def _started():
+def _started(block=None):
+    if block:
+        import teach
+        if teach.is_lesson(block):
+            teach.open_chat(f"{block['title']}. {block.get('todo', '')}", until=block["end"])
+
     def show():
         from qt_ui import mini_timer, plan_start_popup
         plan_start_popup.close_popup()
@@ -304,6 +309,10 @@ def start(stop_event):
             try:
                 tick(notify=_toast, ask=_ask, started=_started)
                 if ticks % SUMMARY_SECONDS == 0:
+                    if plan_folder():
+                        import teach
+                        now = datetime.now()
+                        teach.book_follow_ups(plan_folder(), now, load_blocks(plan_folder(), now), notify=_toast)
                     write_summary()
                     if plan_folder():
                         import plan_brain
