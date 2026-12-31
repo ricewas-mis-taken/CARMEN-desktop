@@ -93,7 +93,7 @@ def describe(status):
         elapsed = tasks_store.worked_seconds(
             status.get("startTime"), None, status.get("violationLog")
         ) if status.get("startTime") else 0
-        return label, format_clock(elapsed), None, True
+        return label, format_clock(elapsed + status.get("carriedSeconds", 0)), None, True
 
     remaining = status["secondsRemaining"]
     if pomo is not None:

@@ -115,7 +115,8 @@ def _session_color(session):
 def _elapsed_seconds(session):
     if not session.get("startTime"):
         return 0
-    return tasks_store.worked_seconds(session["startTime"], None, session.get("violationLog"))
+    return session.get("carriedSeconds", 0) + tasks_store.worked_seconds(
+        session["startTime"], None, session.get("violationLog"))
 
 
 def _is_stopwatch(session):
