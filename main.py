@@ -111,6 +111,11 @@ def _check_accessibility_trust():
             pass
 
 
+def _show_coach(message):
+    from qt_ui import coach_card
+    coach_card.show_message(message)
+
+
 def main():
     singleinstance.acquire()
     config.load_config()
@@ -361,6 +366,9 @@ def main():
     plan_prompt.start(stop_event)       # learns the usual stop time and nudges before it (plan_prompt.py)
     import plan_inbox
     plan_inbox.start(stop_event)        # starts study blocks from a synced plan folder; off until set up
+    import coach
+    coach.on_message(lambda message: qt_gui_thread.run_on_gui_thread(lambda: _show_coach(message)))
+    coach.start(stop_event)             # reads what he submits and what is on the screen during a block
 
     # Instant re-minimize on click (hard lock only) -- a WinEvent hook, not
     # part of window_tracker's poll loop, so it needs a real Windows message

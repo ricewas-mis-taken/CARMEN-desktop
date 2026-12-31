@@ -19,6 +19,7 @@ import json
 import logging
 import os
 import re
+import threading
 from datetime import datetime, timedelta
 
 import paths
@@ -40,6 +41,7 @@ _REST = re.compile(r"^\W*(break|food|free time|lunch|dinner|breakfast)\b", re.I)
 _NAME = re.compile(r"^plan-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
 
 logger = logging.getLogger(__name__)
+CHANGING = threading.RLock()     # held while a plan and the running session are changed together
 _warned = {}   # per block: which warnings have gone out
 _asked = {}    # per block: when "ready?" was put up
 _go = set()    # blocks he said Start to
@@ -186,8 +188,9 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
         import session_manager as sessions
     day = now.strftime("%Y-%m-%d")
     done, holds = _day_state(day)
-    blocks = load_blocks(folder, now)
-    _drop_moved(sessions, blocks)
+    with CHANGING:
+        blocks = load_blocks(folder, now)
+        _drop_moved(sessions, blocks)
     for block in blocks:
         key = f"{block['id']}@{block['start']:%H:%M}"
         if key in done or now >= block["end"] or is_rest(block):
@@ -310,7 +313,6 @@ def _open_lesson(topic, until):
 
 
 def start(stop_event):
-    import threading
 
     def run():
         ticks = 0

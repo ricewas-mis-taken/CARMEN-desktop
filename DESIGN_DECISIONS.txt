@@ -1574,3 +1574,14 @@ wins without a rule of its own, and the loop that starts blocks needed no change
 small change to a day would rewrite the week, and two writers would fight over it). The Today tab shows the next 7
 days as a strip. The 12 block limit dropped the end of a full day silently and is now 40; meals and breaks are
 shown but never lock. No extension counterpart.
+
+2026-12-31 — The coach: Claude reads submissions and the front window, Carmen does the acting
+During a running session coach.py looks at the front window's title every 2 s (a browser's title is its tab, so the
+extension needed no change) and puts what he submits (sites, apps, pauses, put-off and ended blocks) to Claude. Claude
+only answers in JSON; Carmen checks and applies it, so a page title can never do more than produce a line of text or a
+plan change that fits the day. Rejected: screenshots on a timer (would burn the Claude plan and copy other people's
+messages); a picture is taken of the one front window only when its title is not enough, Windows only, and deleted at
+once. Sign-in, payment, private-browsing and password-manager windows are never read. Each window is judged once per
+block, at most 80 a day. Submissions are read by the computer that has the plan folder, since sessions are shared; every
+computer with Claude Code watches its own screen. Phones cannot be watched: iOS gives no app that. No extension
+counterpart.

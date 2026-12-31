@@ -1,0 +1,181 @@
+import json
+from datetime import datetime, timedelta
+
+import pytest
+
+import coach
+import plan_inbox
+
+NOW = datetime(2027, 1, 4, 19, 20)
+STATUS = {"isActive": True, "isPaused": False, "isBreak": False, "sessionId": "s1", "source": "plan",
+          "eventTitle": "Physics packet", "startTime": "2027-01-04T19:00:00", "endTime": "2027-01-04T19:50:00",
+          "processBlocklist": [], "domainWhitelist": ["youtube.com"], "domainWhitelistAdditions": [], "violationLog": []}
+
+
+class Sessions:
+    def __init__(self, **extra):
+        self.status, self.end = {**STATUS, **extra}, None
+
+    def get_status(self):
+        return self.status
+
+    def update_blocklist(self, apps, domains):
+        self.status["domainWhitelist"] = domains
+
+    def set_end(self, end):
+        self.end = end
+
+
+@pytest.fixture(autouse=True)
+def private(tmp_path, monkeypatch):
+    monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "private" / "coach.json"))
+    monkeypatch.setattr(coach, "_listeners", [])
+    folder = tmp_path / "brain"
+    folder.mkdir()
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(folder))
+    return folder
+
+
+def at(clock):
+    hour, minute = clock.split(":")
+    return NOW.replace(hour=int(hour), minute=int(minute))
+
+
+def block(id_, start, end):
+    return {"id": id_, "title": id_, "todo": "", "start": at(start), "end": at(end), "sites": [], "apps": []}
+
+
+def times(blocks):
+    return {b["id"]: f"{b['start']:%H:%M}-{b['end']:%H:%M}" for b in blocks}
+
+
+DAY = [block("packet", "19:00", "19:50"), block("misses", "20:00", "20:50"), block("lines", "22:00", "22:20")]
+
+
+def test_making_a_block_longer_only_pushes_what_it_runs_into():
+    new = coach.change_plan(DAY, [{"do": "resize", "id": "packet", "minutes": 70}], NOW, "packet")
+    assert times(new) == {"packet": "19:00-20:10", "misses": "20:10-21:00", "lines": "22:00-22:20"}
+
+
+def test_shorter_now_and_the_rest_later():
+    new = coach.change_plan(DAY, [{"do": "resize", "id": "packet", "minutes": 25},
+                                  {"do": "add", "title": "Packet, the rest", "start": "21:00", "minutes": 25}], NOW)
+    assert times(new)["packet"] == "19:00-19:25"
+    assert [b["title"] for b in new if b["start"] == at("21:00")] == ["Packet, the rest"]
+
+
+@pytest.mark.parametrize("change", [
+    {"do": "resize", "id": "lines", "minutes": 120},           # past the end of the day
+    {"do": "resize", "id": "nope", "minutes": 20}, {"do": "resize", "id": "packet", "minutes": 500},
+    {"do": "resize", "id": "misses", "minutes": -5}, {"do": "move", "id": "packet", "start": "21:00"},
+    {"do": "delete", "id": "misses"}, {"do": "move", "id": "misses", "start": "late"}, "nonsense"])
+def test_a_change_that_makes_no_sense_changes_nothing(change):
+    assert coach.change_plan(DAY, [change], NOW, "packet") is None
+
+
+def test_everything_he_submits_is_read_once():
+    status = {**STATUS, "domainWhitelistAdditions": [
+        {"domain": "youtube.com", "reason": "video", "plan": "watch one on SHM", "minutes": 10,
+         "timestamp": "2027-01-04T19:05:00"}],
+        "processBlocklistExceptions": [{"process": "discord.exe", "reason": "ask Prem",
+                                        "timestamp": "2027-01-04T19:06:00"}],
+        "violationLog": [{"kind": "pause", "timestamp": "2027-01-04T19:07:00", "pauseNote": "dinner"},
+                         {"kind": "pause", "timestamp": "2027-01-04T19:08:00", "pauseReason": "aside"}]}
+    found = coach.submissions(status, [], {"lines@22:00": {"reason": "call"}}, [], NOW)
+    text = "\n".join(t for _, t in found)
+    assert len(found) == 5 and len({k for k, _ in found}) == 5
+    for word in ("youtube.com", "watch one on SHM", "That time is over", "discord.exe", "dinner", "call"):
+        assert word in text
+
+
+def test_a_weak_reason_gets_a_question_and_the_site_closed(private):
+    sessions = Sessions(domainWhitelistAdditions=[{"domain": "youtube.com", "reason": "need it",
+                                                   "timestamp": "2027-01-04T19:05:00"}])
+    heard = []
+    coach.on_message(heard.append)
+    coach.read_new(sessions, NOW, found=[])                     # first run only remembers
+    found = [("site:1", "he opened youtube.com. Reason: need it")]
+    assert coach.read_new(sessions, NOW, lambda *a, **k: None, found) is False      # Claude away: tried again
+    answer = {"say": "Need it for what?", "close_sites": ["youtube.com", "usaco.org"]}
+    assert coach.read_new(sessions, NOW, lambda *a, **k: answer, found) is True
+    assert [m["text"] for m in heard] == ["Need it for what?"]
+    assert sessions.status["domainWhitelist"] == []
+    assert coach.read_new(sessions, NOW, lambda *a, **k: 1 / 0, found) is False     # read once
+    assert "need it" in (private / f"Coach {NOW:%Y-%m-%d}.md").read_text(encoding="utf-8")
+
+
+def test_his_answer_can_change_the_running_block(private, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 4, 19, 20)
+    monkeypatch.setattr(coach, "datetime", Clock)
+    (private / "plan-2027-01-04-0000.json").write_text(json.dumps({"blocks": [
+        {"id": "p", "title": "Physics packet", "start": "19:00", "end": "19:50"}]}), encoding="utf-8")
+    sessions = Sessions()
+    coach.reply("this is way longer than I thought", sessions, NOW, lambda *a, **k: {
+        "say": "Fine, 20 more.", "changes": [{"do": "resize", "id": "p", "minutes": 70}]})
+    assert sessions.end == at("20:10")
+    assert plan_inbox.load_blocks(str(private), NOW)[0]["end"] == at("20:10")
+    assert [m["who"] for m in coach.thread()] == ["me", "claude"]
+
+
+def watch(watcher, seconds, title="Reddit - Google Chrome", app="chrome.exe", start=0, **status):
+    out = []
+    for s in range(start, start + seconds, 2):
+        out.append(watcher.tick(NOW + timedelta(seconds=s), {**STATUS, **status}, {"process_name": app, "title": title}))
+    return out
+
+
+def test_a_window_he_settles_on_is_judged_once_and_he_is_told():
+    asked = []
+
+    def ask(message, model=None, picture=None):
+        asked.append(message)
+        return {"verdict": "off", "say": "Reddit is not the packet."}
+    watcher = coach.Watcher(ask)
+    watch(watcher, 18)
+    assert not asked                                       # just passing through
+    watch(watcher, 300, start=18)
+    assert len(asked) == 1
+    said = [m["text"] for m in coach.thread()]
+    assert said[0] == "Reddit is not the packet." and said[1].startswith("Still on Reddit") and len(said) == 2
+
+
+def test_a_ticking_title_is_one_window_and_on_track_says_nothing():
+    asked = []
+    watcher = coach.Watcher(lambda *a, **k: asked.append(1) or {"verdict": "on"})
+    for s in range(0, 200, 2):
+        watcher.tick(NOW + timedelta(seconds=s), STATUS, {"process_name": "chrome.exe", "title": f"({s}) Canvas"})
+    assert len(asked) == 1 and coach.thread() == []
+
+
+@pytest.mark.parametrize("status, window", [
+    ({"isActive": False}, {}), ({"isPaused": True}, {}), ({}, {"title": "Sign in - Google Accounts"}),
+    ({}, {"app": "1Password.exe"}), ({}, {"title": "New tab - Google Chrome (Incognito)"})])
+def test_never_looks_outside_a_block_or_at_private_things(status, window):
+    watcher = coach.Watcher(lambda *a, **k: 1 / 0)
+    assert set(watch(watcher, 60, **window, **status)) == {None}
+
+
+def test_a_vague_title_gets_one_look_and_the_picture_is_gone(tmp_path):
+    folder = tmp_path / "look"
+    folder.mkdir()
+    (folder / "window.jpg").write_bytes(b"x")
+    answers = [{"verdict": "unsure"}, {"verdict": "off", "say": "That is a game."}]
+    watcher = coach.Watcher(lambda *a, **k: answers.pop(0), look=lambda w: (str(folder), str(folder / "window.jpg")))
+    watch(watcher, 30)
+    assert coach.thread()[-1]["text"] == "That is a game." and not folder.exists()
+
+
+def test_the_card_shows_the_talk_and_sends_an_answer(qtbot):
+    from qt_ui.coach_card import CoachCard
+    sent = []
+    card = CoachCard(reply=sent.append)
+    qtbot.addWidget(card)
+    coach.say("claude", "Why Reddit?", NOW)
+    card.refresh()
+    assert card.talk.count() == 1
+    card.entry.setText("oops")
+    card._send()
+    qtbot.waitUntil(lambda: sent == ["oops"] and card.send.isEnabled())
