@@ -11,6 +11,7 @@ HOUR_PX = 128             # a quarter hour fits one title line
 GUTTER = 72
 TOP = 14
 MIN_CARD = 30
+PALETTE = ("#5B6CF0", "#0F9D8A", "#C2571B", "#8B4FD8", "#C43D6B", "#2F7DC4")
 MAX_WIDTH = 1100
 
 
@@ -147,28 +148,46 @@ class DayTimeline(QWidget):
         title_font.setPixelSize(17)
         title_font.setWeight(QFont.DemiBold)
         p.setFont(title_font)
-        accent = QColor(colours["accent"])
+        time_font = QFont(base)
         self._cards = self.cards()
+        index = 0
         for block, rect in self._cards:
+            if str(block["id"]).startswith("free-"):      # a gap is just words, shown only where they fit whole
+                if rect.height() >= 30:
+                    p.setFont(time_font)
+                    p.setPen(muted)
+                    p.drawText(rect.adjusted(26, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
+                               f"Free, {block.get('note', '')}")
+                continue
+            colour = QColor(PALETTE[index % len(PALETTE)])
+            index += 1
             over = block.get("done") or block["end"] <= now
             current = not over and block["start"] <= now
-            if str(block["id"]).startswith("free-"):      # a gap is just words, not another card
-                if rect.height() < 28:                    # no room: the empty space says it
-                    continue
-                p.setPen(muted)
-                p.drawText(rect.adjusted(20, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
-                           f"Free, {block.get('note', '')}")
-                continue
-            p.setPen(Qt.NoPen)
-            p.setBrush(accent.darker(125) if current else QColor("#F4F4F8" if over else "#EAE8F4"))
+            fill = QColor("#F1F2F6") if over else QColor(colour)
+            if not over:
+                fill.setAlpha(70 if current else 34)
+            p.setBrush(fill)
+            p.setPen(QPen(colour, 2) if current else Qt.NoPen)
             p.drawRoundedRect(rect, 10, 10)
-            if not over and not current:
-                p.setBrush(accent)
-                p.drawRoundedRect(QRectF(rect.x() + 6, rect.y() + 6, 4, rect.height() - 12), 2, 2)
-            p.setPen(QColor("#FFFFFF") if current else muted if over else ink)
-            line = QRectF(rect.x() + 20, rect.y() + max(0, min(8, (rect.height() - 24) / 2)), rect.width() - 28, 24)
-            p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, QFontMetrics(title_font).elidedText(
-                " ".join(block["title"].split()), Qt.ElideRight, int(line.width())))
+            p.setPen(Qt.NoPen)
+            p.setBrush(muted if over else colour)
+            tall = rect.height() >= 56
+            middle = rect.y() + (19 if tall else rect.height() / 2)
+            p.drawEllipse(QRectF(rect.x() + 10, middle - 5, 10, 10))
+            left, width = rect.x() + 28, rect.width() - 38
+            when = f"{_clock(block['start'])} to {_clock(block['end'])}"
+            beside = 0 if tall else QFontMetrics(time_font).horizontalAdvance(when) + 16
+            p.setFont(title_font)
+            p.setPen(muted if over else ink)
+            p.drawText(QRectF(left, middle - 12, width - beside, 24), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(title_font).elidedText(" ".join(block["title"].split()), Qt.ElideRight,
+                                                           int(width - beside)))
+            p.setFont(time_font)
+            p.setPen(muted)
+            if tall:
+                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, when)
+            else:
+                p.drawText(QRectF(left, middle - 12, width, 24), Qt.AlignRight | Qt.AlignVCenter, when)
         if self._first <= now.hour < self._last:
             y = self.y_of(now)
             p.setPen(QPen(QColor("#E5484D"), 2))
