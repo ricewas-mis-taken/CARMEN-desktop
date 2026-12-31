@@ -4,14 +4,16 @@ import threading
 
 from PySide6.QtCore import QPoint, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 import coach
 import theme
 from qt_ui import tool_window
 
 WIDTH = 400
-SHOWN = 4
+SHOWN = 40
+TALK_HEIGHT = 340          # more than this scrolls
+MARGIN = 24
 _window = None
 
 
@@ -25,7 +27,7 @@ class CoachCard(QWidget):
         tool_window.keep_visible(self)
         self.setWindowTitle("Carmen Focus: coach")
         self.setFixedWidth(WIDTH)
-        self._reply, self._drag = reply, None
+        self._reply, self._drag, self._bottom = reply, None, None
         colours = theme.current_colours()
         self._background, self._accent, faint = colours["sidebar"], colours["accent"], colours["faint"]
         layout = QVBoxLayout(self)
@@ -42,9 +44,21 @@ class CoachCard(QWidget):
         close.clicked.connect(self.close)
         head.addWidget(close)
         layout.addLayout(head)
-        self.talk = QVBoxLayout()
+        self.scroll = QScrollArea()
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.scroll.setStyleSheet("QScrollArea{background:transparent;border:none;}")
+        holder = QWidget()
+        holder.setStyleSheet("background:transparent;")
+        self.talk = QVBoxLayout(holder)
+        self.talk.setContentsMargins(0, 0, 8, 0)
         self.talk.setSpacing(8)
-        layout.addLayout(self.talk)
+        self.scroll.setWidget(holder)
+        self.scroll.viewport().setAutoFillBackground(False)
+        bar = self.scroll.verticalScrollBar()
+        bar.rangeChanged.connect(lambda _low, high: bar.setValue(high))
+        layout.addWidget(self.scroll)
         row = QHBoxLayout()
         self.entry = QLineEdit(placeholderText="Answer")
         self.entry.setMaxLength(1000)
@@ -67,6 +81,7 @@ class CoachCard(QWidget):
             old = self.talk.takeAt(0).widget()
             old.hide()
             old.deleteLater()
+        width, height = WIDTH - 40 - 8, 0
         for message in coach.thread()[-SHOWN:]:
             mine = message["who"] == "me"
             label = QLabel(message["text"])
@@ -76,11 +91,26 @@ class CoachCard(QWidget):
             label.setStyleSheet("color:#F7F8FA;font-size:15px;border-radius:10px;padding:9px 12px;background:"
                                 + (f"{theme.darken(self._accent, 0.2)};margin-left:40px;" if mine
                                    else "rgba(255,255,255,0.10);"))
+            label.ensurePolished()
+            label.setFixedHeight(label.heightForWidth(width))
+            height += label.height() + self.talk.spacing()
             self.talk.addWidget(label)
-        bottom = self.y() + self.height()
-        self.adjustSize()
-        if self.isVisible():
-            self.move(self.x(), max(0, bottom - self.height()))      # grows upwards
+        self.scroll.setFixedHeight(max(1, min(TALK_HEIGHT, height - self.talk.spacing())))
+        self._place()
+
+    def _place(self):
+        """The bottom edge stays where it is and the card grows upwards. Its height is worked out here: left to
+        itself the window gets taller a moment later, downwards, off the screen."""
+        self.layout().activate()
+        self.setFixedHeight(self.layout().sizeHint().height())
+        if self._bottom is not None:
+            self.move(self.x(), max(0, self._bottom - self.height()))
+
+    def put_in_corner(self):
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        self._bottom = area.bottom() - MARGIN
+        self.move(QPoint(area.right() - self.width() - MARGIN, 0))
+        self._place()
 
     def _send(self):
         text = self.entry.text().strip()
@@ -111,6 +141,8 @@ class CoachCard(QWidget):
             self.move(event.globalPosition().toPoint() - self._drag)
 
     def mouseReleaseEvent(self, _event):
+        if self._drag is not None:
+            self._bottom = self.y() + self.height()
         self._drag = None
 
     def paintEvent(self, _event):
@@ -131,6 +163,5 @@ def show_message(_message=None):
         _window = CoachCard()
     _window.refresh()
     if not opened:
-        area = QGuiApplication.primaryScreen().availableGeometry()
-        _window.move(QPoint(area.right() - _window.width() - 24, area.bottom() - _window.height() - 24))
+        _window.put_in_corner()
         tool_window.bring_up(_window, activate=False)

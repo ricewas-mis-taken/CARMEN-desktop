@@ -33,6 +33,7 @@ QUIET_SECONDS = 600              # nobody at the computer during a block: ask on
 GONE_SECONDS = 1200              # and when he is back after this long, sort out what was missed
 SETTLE_SECONDS = 60              # the board and notes have to stop changing before they are read
 DAYS_AHEAD = 6
+REVIEW_HOUR = 8                  # from then on, once a day, every line is checked against the plan
 LIST_ACTIONS = {"add_board", "rename_board", "set_importance", "finish_board", "add_note", "edit_note", "add_task",
                 "set_task_minutes"}         # never a delete
 RETRY_SECONDS = 120
@@ -357,7 +358,7 @@ def _consider(what, sessions, now, ask_fn):
     failed = ""
     changes = answer.get("changes")
     if isinstance(changes, list) and changes:
-        failed = "" if _apply(changes, folder, sessions) else " (I couldn't fit that into today, so the plan is unchanged.)"
+        failed = "" if _apply(changes, folder, sessions) else " (Not all of that fit, so check Today.)"
     lists = [a for a in answer.get("lists") or [] if isinstance(a, dict) and a.get("do") in LIST_ACTIONS]
     if folder and lists:
         _edit_lists(lists[:10])
@@ -430,38 +431,58 @@ class ListReader:
             self._last, self._since = current, now
             return False
         data = _load()
-        if "lists" not in data:
-            self._remember(current)
-            return False
-        known = set(data["lists"])
+        known, day = set(data.get("lists", [])), f"{now:%Y-%m-%d}"
         new, gone = [i for i in current if i not in known], sorted(known - set(current))
-        if not new and not gone:
+        due = bool(current) and data.get("listsReviewed") != day and now.hour >= REVIEW_HOUR   # old lines count too
+        if not new and not gone and not due:
             return False
         if (now - self._since).total_seconds() < SETTLE_SECONDS or (
                 self._failed and (now - self._failed).total_seconds() < RETRY_SECONDS):
             return False
-        if not _consider(
+        what = _review(gone, now) if due else (
                 "He changed his board, daily tasks or quick notes. An edited line shows as one gone and one new.\n"
                 f"New: {json.dumps(new)}\nGone: {json.dumps(gone)}\n"
                 "For something new that takes real time: work out how long, and add a block for it in a gap, today or on a "
                 "later day, before anything it is due by. A two-minute thing, an idea or a someday needs no block. If "
                 "something gone had a block that has not started, remove that block. "
-                "Say in one line what you did, or ask if you can't tell what it is.", sessions, now, ask_fn):
+                "Say in one line what you did, or ask if you can't tell what it is.")
+        if not _consider(what, sessions, now, ask_fn):
             self._failed = now
             return False
         self._failed = None
         with _lock:                                # keep what _edit_lists added meanwhile
             data = _load()
             data["lists"] = sorted((set(data.get("lists", [])) - set(gone)) | set(new))
+            if due:
+                data["listsReviewed"] = day
             _save(data)
         return True
 
-    @staticmethod
-    def _remember(lines):
-        with _lock:
-            data = _load()
-            data["lists"] = sorted(lines)
-            _save(data)
+
+def _review(gone, now):
+    """The daily question: does everything he wrote down have time in the plan?"""
+    return ("Daily check. Go through EVERY line of Board, tasks and notes and compare it with Rest of today and Next days.\n"
+            "- A line that needs time and has no block: add one in a gap, before it is due. A line that names a date goes on that "
+            "date.\n"
+            "- Small chores go together in one block called 'Quick notes', its to-do listing each one.\n"
+            "- Daily tasks: the planned blocks plus what is logged should reach the target. If they fall short, add blocks.\n"
+            "- Someday ideas and importance 1 or 2 can wait: no block.\n"
+            f"- Logged so far: {json.dumps(_progress(now))}\n"
+            f"- Lines that are gone since last time, whose unstarted block can go too: {json.dumps(gone)}\n"
+            "Prefer later days over cramming today, and never work on a meal, break or free time. Say which ones you gave time and "
+            "when, in two lines at most. If everything already has time, say \"\".")
+
+
+def _progress(now):
+    import session_history
+    import tasks_store
+    out = []
+    sessions = session_history.load_all()
+    for task in tasks_store.load_tasks():
+        if not task.get("archived"):
+            goal = tasks_store.goal_snapshot(task, now.date(), sessions)
+            out.append(f"{task.get('name', '')}: {goal['logged']:.0f} of {goal['required'] or 0:.0f} min {goal['phrase'] if goal['isPeriod'] else 'today'}")
+    return out
 
 
 def _apply(changes, folder, sessions):

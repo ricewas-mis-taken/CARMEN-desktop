@@ -1,0 +1,128 @@
+"""The Ask Claude talk on the Today page, kept outside the page so that nothing he wrote can disappear: it is on disk
+the moment he sends it, survives an update or a restart, and a question that was cut off is asked again."""
+import json
+import logging
+import os
+import threading
+import uuid
+from datetime import datetime, timedelta
+
+import paths
+import plan_brain
+
+STATE_PATH = paths.private_path("planner_chat.json")
+KEEP = 200
+ASK_AGAIN_HOURS = 6             # an older question that never got an answer is said so instead
+logger = logging.getLogger(__name__)
+_lock = threading.RLock()
+_working = threading.Event()
+listener = None                 # called with (ok, reply) on a worker thread when an answer is ready to take
+
+
+def _load():
+    try:
+        with open(STATE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _change(**fields):
+    with _lock:
+        data = {**_load(), **fields}
+        os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+        with open(STATE_PATH + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(STATE_PATH + ".tmp", STATE_PATH)
+
+
+def messages():
+    """[{"at", "who": "claude" | "me" | "done", "text"}], oldest first."""
+    return _load().get("messages", [])
+
+
+def add(who, text, now=None):
+    with _lock:
+        _change(messages=(messages() + [{"at": (now or datetime.now()).isoformat(), "who": who, "text": text}])[-KEEP:])
+
+
+def busy():
+    return _working.is_set()
+
+
+def send(folder, text, state=""):
+    """Writes his message down, then asks. The answer waits in take_reply()."""
+    add("me", text)
+    _change(waiting={"text": text, "at": datetime.now().isoformat(), "tries": 1}, reply=None)
+    _ask(folder, text, state)
+
+
+def _ask(folder, text, state):
+    _working.set()
+
+    def work():
+        try:
+            ok, reply = _put(folder, text, state)
+        except Exception as e:
+            logger.exception("planner chat failed")
+            ok, reply = False, f"Something went wrong: {e}"
+        _change(reply=[ok, reply])
+        _working.clear()
+        if listener:
+            try:
+                listener(ok, reply)
+            except RuntimeError:            # that page is gone; the next one takes the answer
+                pass
+
+    threading.Thread(target=work, daemon=True, name="planner-chat").start()
+
+
+def _put(folder, text, state):
+    """One conversation a day with Claude, by its own id: "the last one in this folder" could be a lesson."""
+    board = plan_brain.export_board(folder)
+    now = datetime.now()
+    message = (f"Now: {now:%A %Y-%m-%d %H:%M}, {state}\n\nHis board, daily tasks and quick notes right now:\n{board}\n"
+               f"Lucas: {text}")
+    data, day = _load(), f"{now:%Y-%m-%d}"
+    if data.get("session") and data.get("sessionDay") == day:
+        ok, reply = plan_brain.ask_claude(folder, message, True, session=data["session"])
+        if ok:
+            return ok, reply
+    earlier = [f"{m['who']}: {m['text'][:500]}" for m in messages()[-11:-1]]
+    if earlier:
+        message = "Earlier in this chat:\n" + "\n".join(earlier) + "\n\n" + message
+    session = str(uuid.uuid4())
+    ok, reply = plan_brain.ask_claude(folder, message, False, session=session)
+    if ok:
+        _change(session=session, sessionDay=day)
+    return ok, reply
+
+
+def take_reply():
+    """(ok, reply, what he had asked) once, or None."""
+    with _lock:
+        data = _load()
+        if not data.get("reply"):
+            return None
+        asked = (data.get("waiting") or {}).get("text", "")
+        _change(reply=None, waiting=None)
+        return data["reply"][0], data["reply"][1], asked
+
+
+def pick_up(folder, state="", now=None):
+    """A question Carmen was closed on: asked once more. True if it is being asked."""
+    now = now or datetime.now()
+    with _lock:
+        data = _load()
+        waiting = data.get("waiting")
+        if not waiting or data.get("reply") or busy():
+            return False
+        if waiting["tries"] > 1 or now - datetime.fromisoformat(waiting["at"]) > timedelta(hours=ASK_AGAIN_HOURS):
+            _change(waiting=None)
+            add("claude", f"I never got to answer \"{waiting['text'][:120]}\". Send it again if you still need it.")
+            return False
+        _change(waiting={**waiting, "tries": waiting["tries"] + 1})
+    _ask(folder, waiting["text"] + "\n(Carmen restarted before your answer arrived. If you already did part of this, "
+                 "don't do it twice.)", state)
+    return True

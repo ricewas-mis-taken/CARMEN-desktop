@@ -14,6 +14,7 @@ import lesson_keeper
 import plan_actions
 import plan_brain
 import plan_inbox
+import planner_chat
 import plan_store
 import session_manager
 import teach
@@ -25,6 +26,7 @@ from qt_ui.schedule_requests import ScheduleRequests
 from qt_ui.note_graph import NoteGraph
 from qt_ui.today_tab import TodayTab
 
+SHOWN = 60              # messages of the chat shown after a restart
 NARROW = 900
 
 
@@ -78,6 +80,12 @@ def day_blocks(folder, day):
                   key=lambda b: b["start"])
 
 
+def _session_state():
+    status = session_manager.get_status()
+    return "no session" if not status.get("isActive") else (
+        f"a {status.get('lockMode')} session is {'paused' if status.get('isPaused') else 'running'}")
+
+
 class PlanTab(QWidget):
     replied = Signal(bool, str)
     notes_read = Signal(dict)
@@ -87,7 +95,6 @@ class PlanTab(QWidget):
         colours = theme.current_colours()
         ink, muted, accent = colours["ink"], colours["muted"], colours["accent"]
         self._ink, self._muted = ink, muted
-        self._resume = False
         self._shown = None
         self._coach_shown = f"{date.today()}"      # the last coach message in the chat, by its time
         self._day = None         # the other day being looked at; None is today
@@ -127,7 +134,6 @@ class PlanTab(QWidget):
         self.lesson = QPushButton("Open lesson", objectName="Primary")
         self.lesson.setCursor(Qt.PointingHandCursor)
         self.lesson.clicked.connect(self._open_lesson)
-        self.lesson.hide()
         head.addWidget(self.lesson, 0, Qt.AlignVCenter)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
         root.addLayout(head)
@@ -229,10 +235,12 @@ class PlanTab(QWidget):
         chat_layout.addLayout(row)
         self.body.addWidget(self.chat)
         self._say("Tell me what changed, ask me to add things, start or end a session, or change anything on the board.")
+        self._show_history()
 
         self.segments.idClicked.connect(self._show_view)
         self.segments.button(0).setChecked(True)
         self.replied.connect(self._on_reply)
+        planner_chat.listener = self.replied.emit
         self._dots = 0
         self._typing_timer = QTimer(self)
         self._typing_timer.timeout.connect(self._animate_typing)
@@ -321,7 +329,8 @@ class PlanTab(QWidget):
         self.requests.refresh()
         folder = plan_inbox.plan_folder()
         self._label_days(folder)
-        self.lesson.setVisible(self._lesson_block(folder, now) is not None)
+        self._label_lesson(folder, now)
+        self._take_up_chat(folder)
         self.timeline.today = self._day is None
         if self._day:
             self._refresh_other_day(folder)
@@ -357,17 +366,26 @@ class PlanTab(QWidget):
             self._load_notes()
 
     def _lesson_block(self, folder, now):
-        """The block that is on now, if he is being taught in it."""
-        block = next((b for b in (plan_brain.current_blocks(folder, now) if folder else [])
-                      if b["start"] <= now < b["end"]), None)
-        return block if block and teach.is_lesson(block) else None
+        """The lesson that is on now, else the next one today, else None."""
+        return next((b for b in (plan_brain.current_blocks(folder, now) if folder else [])
+                     if b["end"] > now and teach.is_lesson(b)), None)
+
+    def _label_lesson(self, folder, now):
+        block = self._lesson_block(folder, now)
+        self.lesson.setVisible(bool(folder))
+        self.lesson.setToolTip("Pick something to be taught" if not block else block["title"] if block["start"] <= now
+                               else f"{block['title']}, planned for {block['start']:%I:%M %p}".replace(" 0", " "))
 
     def _open_lesson(self):
         from qt_ui import lesson_window
         folder = plan_inbox.plan_folder()
         block = self._lesson_block(folder, datetime.now())
-        if block:
+        if block or lesson_window._OPEN:
             lesson_window.show_for(folder, block)
+            return
+        topic, ok = QInputDialog.getText(self, "Open lesson", "What do you want to learn?")
+        if ok and topic.strip():
+            lesson_window.open_lesson(folder, topic.strip())
 
     def _load_notes(self):
         """Read on a thread: the folder is a cloud drive, and a slow file must not freeze the window."""
@@ -431,6 +449,29 @@ class PlanTab(QWidget):
         if not self._narrow and hasattr(self, "chat"):
             self._size_chat()
 
+    def _show_history(self):
+        """What was said before Carmen restarted, both here and on the coach card."""
+        talk = coach.thread()
+        for message in sorted(planner_chat.messages() + talk, key=lambda m: m["at"])[-SHOWN:]:
+            self._say(message["text"], mine=message["who"] == "me", done=message["who"] == "done")
+        if talk:
+            self._coach_shown = max(m["at"] for m in talk)
+
+    def _take_up_chat(self, folder):
+        """An answer that arrived while this page did not exist, or a question a restart cut off."""
+        if not folder:
+            return
+        if planner_chat.busy():
+            if self.send.isEnabled():
+                self._busy(True)
+            return
+        self._on_reply()
+        before = len(planner_chat.messages())
+        if planner_chat.pick_up(folder, _session_state()):
+            self._busy(True)
+        elif len(planner_chat.messages()) > before:
+            self._say(planner_chat.messages()[-1]["text"])
+
     def _show_coach_messages(self):
         """What the coach card and he said to each other is in this chat too, so there is one place to look."""
         for message in coach.thread():
@@ -469,21 +510,7 @@ class PlanTab(QWidget):
         lesson_keeper.write_down(folder, "Chat", "Today chat", "Lucas", shown or message)
         self.ask.setChecked(True)
         self._busy(True)
-        resume = self._resume
-        status = session_manager.get_status()
-        session = "no session" if not status.get("isActive") else (
-            f"a {status.get('lockMode')} session is {'paused' if status.get('isPaused') else 'running'}")
-
-        def work():
-            try:
-                plan_brain.export_board(folder)
-                ok, reply = plan_brain.ask_claude(
-                    folder, f"Now: {datetime.now():%A %Y-%m-%d %H:%M}, {session}\n{message}", resume)
-            except Exception as e:
-                ok, reply = False, f"Something went wrong: {e}"
-            self.replied.emit(ok, reply)
-
-        threading.Thread(target=work, daemon=True).start()
+        planner_chat.send(folder, message, _session_state())
 
     def _confirm(self, question):
         return QMessageBox.question(self, "Claude wants to delete", question) == QMessageBox.Yes
@@ -493,17 +520,26 @@ class PlanTab(QWidget):
         if key in getattr(window, "_pages", {}):
             window._show_tab(key)
 
-    def _on_reply(self, ok, reply):
-        self._resume = self._resume or ok
+    def _on_reply(self, *_):
+        taken = planner_chat.take_reply()
+        if taken is None:
+            return
+        ok, reply, asked = taken
         text, actions = plan_actions.split(reply) if ok else (reply, [])
         if text:
-            self._say(text)
+            self._add("claude", text)
             folder = plan_inbox.plan_folder()
-            if folder:
+            if folder and ok:
                 lesson_keeper.write_down(folder, "Chat", "Today chat", "Claude", text)
+        if not ok and asked and not self.entry.text().strip():
+            self.entry.setText(asked)                 # it didn't get through: ready to send again
         results = plan_actions.execute(actions, confirm=self._confirm, open_page=self._open_page)
         if results:
-            self._say("\n".join(results), done=True)
+            self._add("done", "\n".join(results))
             self.checklist.refresh(force=True)
         self._busy(False)
         self.refresh()
+
+    def _add(self, who, text):
+        planner_chat.add(who, text)
+        self._say(text, done=who == "done")
