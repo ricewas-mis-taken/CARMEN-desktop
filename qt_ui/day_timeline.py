@@ -7,8 +7,8 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLay
 
 import theme
 
-HOUR_PX = 128             # a quarter hour fits one title line
-GUTTER = 72
+HOUR_PX = 150             # a ten minute break still fits a line of text
+GUTTER = 84
 TOP = 14
 MIN_CARD = 30
 PALETTE = ("#5B6CF0", "#0F9D8A", "#C2571B", "#8B4FD8", "#C43D6B", "#2F7DC4")
@@ -61,10 +61,11 @@ class DayTimeline(QWidget):
         """blocks: dicts with id, title, start, end (datetimes), and optionally note, color, done."""
         self._blocks = sorted(blocks, key=lambda b: (b["start"], b["end"]))
         now = self.now or datetime.now()
-        first = min([b["start"].hour for b in self._blocks] + [now.hour])
+        # start where the day's content starts, not at the top of the hour: that left a blank band
+        first = min([b["start"].hour + b["start"].minute / 60 for b in self._blocks] + [now.hour + now.minute / 60])
         last = max([b["end"].hour + (1 if b["end"].minute else 0) for b in self._blocks] + [now.hour + 4])
         self._first, self._last = first, min(24, max(last, first + 6))
-        self.setMinimumHeight(TOP * 2 + (self._last - self._first) * HOUR_PX)
+        self.setMinimumHeight(int(TOP * 2 + (self._last - self._first) * HOUR_PX))
         self._place_detail()
         self.update()
 
@@ -137,13 +138,6 @@ class DayTimeline(QWidget):
         base = QFont(self.font())
         base.setPixelSize(14)
         p.setFont(base)
-        for hour in range(self._first, self._last + 1):
-            y = TOP + (hour - self._first) * HOUR_PX
-            p.setPen(QPen(QColor("#E7E9F1"), 1))
-            p.drawLine(GUTTER - 6, int(y), self.width() - 6, int(y))
-            p.setPen(muted)
-            label = f"{(hour - 1) % 12 + 1} {'AM' if hour % 24 < 12 else 'PM'}"
-            p.drawText(QRectF(0, y - 10, GUTTER - 14, 20), Qt.AlignRight | Qt.AlignVCenter, label)
         title_font = QFont(base)
         title_font.setPixelSize(17)
         title_font.setWeight(QFont.DemiBold)
@@ -152,12 +146,21 @@ class DayTimeline(QWidget):
         self._cards = self.cards()
         index = 0
         for block, rect in self._cards:
-            if str(block["id"]).startswith("free-"):      # a gap is just words, shown only where they fit whole
-                if rect.height() >= 30:
-                    p.setFont(time_font)
+            if str(block["id"]).startswith("free-"):
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("#FFF4DC"))
+                p.drawRoundedRect(rect, 10, 10)
+                p.setFont(time_font)
+                p.setPen(QColor("#7A5200"))
+                # a long break says it at the top, with its time, like any block
+                tall = rect.height() >= 56
+                line = QRectF(rect.x() + 28, rect.y() + 7, rect.width() - 38, 24) if tall else \
+                    rect.adjusted(28, 0, -10, 0)
+                p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, f"Eat some pie, {block.get('note', '')}")
+                if tall:
                     p.setPen(muted)
-                    p.drawText(rect.adjusted(26, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
-                               f"Free, {block.get('note', '')}")
+                    p.drawText(QRectF(0, line.y(), GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter,
+                               _clock(block["start"]))
                 continue
             colour = QColor(PALETTE[index % len(PALETTE)])
             index += 1
@@ -172,23 +175,31 @@ class DayTimeline(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(muted if over else colour)
             tall = rect.height() >= 56
+            p.setFont(title_font)
+            p.setPen(muted if over else ink)
+            top = rect.y() + (7 if tall else (rect.height() - 24) / 2)
+            p.drawText(QRectF(0, top, GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter, _clock(block["start"]))
+            if tall:
+                p.setFont(time_font)
+                p.setPen(muted)
+                p.drawText(QRectF(0, top + 24, GUTTER - 14, 20), Qt.AlignRight | Qt.AlignVCenter,
+                           _clock(block["end"]))
+            p.setPen(Qt.NoPen)
+            p.setBrush(muted if over else colour)
             middle = rect.y() + (19 if tall else rect.height() / 2)
             p.drawEllipse(QRectF(rect.x() + 10, middle - 5, 10, 10))
             left, width = rect.x() + 28, rect.width() - 38
-            when = f"{_clock(block['start'])} to {_clock(block['end'])}"
-            beside = 0 if tall else QFontMetrics(time_font).horizontalAdvance(when) + 16
             p.setFont(title_font)
             p.setPen(muted if over else ink)
-            p.drawText(QRectF(left, middle - 12, width - beside, 24), Qt.AlignLeft | Qt.AlignVCenter,
+            p.drawText(QRectF(left, middle - 12, width, 24), Qt.AlignLeft | Qt.AlignVCenter,
                        QFontMetrics(title_font).elidedText(" ".join(block["title"].split()), Qt.ElideRight,
-                                                           int(width - beside)))
-            p.setFont(time_font)
-            p.setPen(muted)
+                                                           int(width)))
             if tall:
-                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, when)
-            else:
-                p.drawText(QRectF(left, middle - 12, width, 24), Qt.AlignRight | Qt.AlignVCenter, when)
-        if self._first <= now.hour < self._last:
+                p.setFont(time_font)
+                p.setPen(muted)
+                minutes = int((block["end"] - block["start"]).total_seconds() // 60)
+                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{minutes} min")
+        if self._first <= now.hour + now.minute / 60 < self._last:
             y = self.y_of(now)
             p.setPen(QPen(QColor("#E5484D"), 2))
             p.drawLine(GUTTER - 6, int(y), self.width() - 6, int(y))
@@ -206,6 +217,8 @@ class DayTimeline(QWidget):
         if event.button() != Qt.LeftButton:
             return
         block = self._at(event.position())
+        if block and str(block["id"]).startswith("free-"):
+            block = None
         if block and str(block["id"]) != self._open:
             self.open_detail(block["id"])
         else:
