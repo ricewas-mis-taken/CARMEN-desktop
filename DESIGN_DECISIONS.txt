@@ -1638,3 +1638,8 @@ session each day: --continue took the newest talk in the folder, which could be 
 message instead of relying on Claude opening the file. ListReader only looked at changes, so whatever was there first
 was marked read and never planned; now the whole list is checked against the plan once a day after 8:00. Rejected:
 checking it at every change (slow, and it would nag about the same someday ideas). No extension counterpart.
+
+2026-12-31 -- Requests live under Notifications; the site sends the emails
+- The card on the Plan page became a sidebar page (waiting, accepted, declined). Bookings need an email; the
+  worker mails the person on receipt and on each answer with only the time, never text a stranger typed,
+  and at most 5 a day to one address. The desktop sends no mail itself. No extension change.

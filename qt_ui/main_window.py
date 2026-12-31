@@ -36,6 +36,7 @@ from qt_ui.ui_kit import LogoMark, nav_icon
 from qt_ui.board_tab import BoardTab
 from qt_ui.focus_tab import FocusTab
 from qt_ui.history_viewer import HistoryTab
+from qt_ui.notifications_tab import NotificationsTab
 from qt_ui.openings_tab import OpeningsTab
 from qt_ui.plan_tab import PlanTab
 from qt_ui.review_tab import ReviewTab
@@ -192,7 +193,7 @@ _NORMAL_SIZE = (800, 800)
 # setMinimumSize overrides what the layouts report, so without this the pages were
 # squeezed until buttons and titles lost their text. Content widths, beside the sidebar.
 _PAGE_MIN_WIDTH = {
-    "home": 480, "today": 620, "focus": 630, "tasks": 520, "board": 600,
+    "home": 480, "today": 620, "notifications": 560, "focus": 630, "tasks": 520, "board": 600,
     "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640,
 }
 _MIN_HEIGHT = 560
@@ -325,6 +326,7 @@ class _MainWindow(QWidget):
         self._pages = {}
         self._add_page("home", HomeTab(on_navigate=self._show_tab))
         self._add_page("today", PlanTab())
+        self._add_page("notifications", NotificationsTab())
         self._add_page("focus", FocusTab())
         self._add_page("tasks", TasksTab())
         self._add_page("board", BoardTab())
@@ -400,7 +402,7 @@ class _MainWindow(QWidget):
         self._nav_group.setExclusive(True)
         # (page key, label) in groups; a group's heading is the line above it.
         nav_groups = [
-            ("Today", [("home", "Home"), ("today", "Today")]),
+            ("Today", [("home", "Home"), ("today", "Today"), ("notifications", "Notifications")]),
             ("Work", [("focus", "Focus"), ("tasks", "Tasks"), ("board", "The Board")]),
             ("Study", [("review", "Review"), ("scribe", "Scribe")]),
             ("Look back", [("screentime", "Screen Time"), ("history", "Session History")]),
@@ -440,8 +442,19 @@ class _MainWindow(QWidget):
 
         return sidebar
 
+    def _count_notifications(self):
+        import schedule_inbox
+        waiting = len(schedule_inbox.waiting())
+        button = self._nav_buttons["notifications"]
+        label = f"Notifications {waiting}" if waiting else "Notifications"
+        button.setProperty("fullLabel", label)
+        button.setToolTip(f"{waiting} waiting for you" if waiting else "Notifications")
+        if not self._compact:
+            button.setText(label)
+
     def _sync_update_button(self):
         import update_center
+        self._count_notifications()
         state = update_center.snapshot()
         if state["busy"]:
             self._update_button.setText("Updating...")

@@ -1,7 +1,9 @@
 from datetime import datetime
 
 import schedule_inbox
-from qt_ui.schedule_requests import ScheduleRequests
+from PySide6.QtWidgets import QPushButton
+
+from qt_ui.notifications_tab import NotificationsTab
 
 DAY = datetime(2027, 3, 1)
 
@@ -54,16 +56,33 @@ def test_an_accepted_time_splits_the_work_around_it(monkeypatch, tmp_path):
     assert plan_inbox.is_rest(out[1]) and schedule_inbox.apply(out, DAY) == out
 
 
-def test_the_card_shows_a_request_and_sends_the_answer(qtbot, monkeypatch, tmp_path):
+def click(tab, text):
+    next(b for b in tab.findChildren(QPushButton) if b.text() == text and not b.parent().parent() is None).click()
+
+
+def test_a_request_can_be_moved_cancelled_and_cleared(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(schedule_inbox, "CACHE_PATH", str(tmp_path / "e.json"))
     call, store = site(entry("b", "vc", email="sam@example.com"))
     schedule_inbox.check(call=call)
-    monkeypatch.setattr(schedule_inbox, "answer", lambda i, a: call("answer", {"id": i, "accept": a}))
-    card = ScheduleRequests()
-    qtbot.addWidget(card)
-    card.refresh()
-    from PySide6.QtWidgets import QPushButton
-    assert not card.isHidden()
-    assert "sam@example.com" in [b.toolTip() for b in card.findChildren(QPushButton)]
-    next(b for b in card.findChildren(QPushButton) if b.text() == "Accept").click()
+    real, sent = schedule_inbox.answer, []
+
+    def answer(i, accept, change=None):
+        sent.append((accept, change))
+        return real(i, accept, call, change)
+
+    monkeypatch.setattr(schedule_inbox, "answer", answer)
+    tab = NotificationsTab()
+    qtbot.addWidget(tab)
+    assert "sam@example.com" in [b.toolTip() for b in tab.findChildren(QPushButton)]
+    click(tab, "Save new time")
     qtbot.waitUntil(lambda: store["b"]["status"] == "accepted")
+    assert sent[0] == (True, {"date": "2027-03-01", "start": "16:00", "minutes": 30})
+    qtbot.waitUntil(lambda: schedule_inbox.waiting() == [])
+    tab.views.button(1).click()
+    qtbot.waitUntil(lambda: any(b.text() == "Cancel" for b in tab.findChildren(QPushButton)))
+    click(tab, "Cancel")
+    qtbot.waitUntil(lambda: store["b"]["status"] == "declined")
+    tab.views.button(2).click()
+    qtbot.waitUntil(lambda: any(b.text() == "Clear" for b in tab.findChildren(QPushButton)))
+    click(tab, "Clear")
+    assert schedule_inbox.answered("declined") == []

@@ -527,6 +527,13 @@ def _nav_pixmap(key, color):
         p.drawEllipse(QPointF(12, 12), 7.5, 7.5)
         p.drawLine(QPointF(12, 12), QPointF(12, 7.5))
         p.drawLine(QPointF(12, 12), QPointF(15.5, 13.5))
+    elif key == "notifications":    # a bell
+        bell = QPainterPath(QPointF(5.5, 16.5))
+        bell.cubicTo(8, 14, 6.5, 5.5, 12, 5.5)
+        bell.cubicTo(17.5, 5.5, 16, 14, 18.5, 16.5)
+        bell.closeSubpath()
+        p.drawPath(bell)
+        p.drawArc(QRectF(9.8, 16.8, 4.4, 3.6), 180 * 16, 180 * 16)
     elif key == "today":     # a rail with two stops and a block beside each
         p.drawLine(QPointF(7, 5), QPointF(7, 19))
         p.setBrush(QColor(color))
