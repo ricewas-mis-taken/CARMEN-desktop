@@ -38,7 +38,7 @@ def block(start="16:30", end="17:20", **extra):
 
 
 def run(sessions, now=NOW):
-    settings = {"last_lock_mode": "soft", "processBlocklist": ["game.exe"], "domainWhitelist": ["a.com"]}
+    settings = {"last_lock_mode": "hard", "processBlocklist": ["game.exe"], "domainWhitelist": ["a.com"]}
     return plan_inbox.tick(now=now, sessions=sessions, settings=settings)
 
 

@@ -116,7 +116,7 @@ def tick(now=None, sessions=None, settings=None, notify=None):
             settings = config.load_config()
         sessions.start_session(
             (block["end"] - now).total_seconds() / 60,
-            settings.get("last_lock_mode") or "soft",
+            "soft",          # nobody is there to agree to a hard lock when a plan starts one
             list(settings.get("processBlocklist", [])),
             list(settings.get("domainWhitelist", [])),
             source="plan",
