@@ -282,3 +282,25 @@ def no_enforcement_grace(monkeypatch):
     tests that start a session and enforce at once must not wait for it. test_enforcement_grace turns it on."""
     import session_manager
     monkeypatch.setattr(session_manager, "ENFORCEMENT_GRACE_SECONDS", 0.0)
+
+
+@pytest.fixture(autouse=True)
+def forget_listeners_after_each_test(monkeypatch):
+    """A tab left over from one test must not react to the next one's data (it once started a session)."""
+    import config, review_store, session_manager
+    for module in (config, review_store, session_manager):
+        monkeypatch.setattr(module, "_change_listeners", list(module._change_listeners))
+
+
+@pytest.fixture(autouse=True)
+def stop_leftover_review_timers():
+    """A review banner left over from one test keeps ticking, and takes over the next test's session."""
+    yield
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    if QApplication.instance() is None:
+        return
+    for widget in QApplication.allWidgets():
+        if type(widget).__module__ == "qt_ui.review_tab":
+            for timer in widget.findChildren(QTimer):
+                timer.stop()
