@@ -1677,3 +1677,11 @@ time. An appointment moves a meal instead of shrinking it. Mock contests don't o
 "Finish:" and "(the rest)" don't change what a block is, so its review or lesson still opens. Found by running simulated
 days with random pauses, restarts, put offs, calls and plan changes and checking what must always be true, instead of
 waiting for him to run into it. No extension counterpart.
+
+2026-12-31 — A strategy above the plan
+The coach only saw today's blocks and window titles, so all it could do was nag. strategist.py writes "Strategy
+YYYY-MM-DD.md" once a week (Sunday from 17:00, or when the computer is next on) from every note plus real hours per goal
+and the work he keeps dodging, then fits the coming days to it. The coach, the chat and the daily check get the newest
+one with every message: they can say what a block is for and what skipping it costs, and let go of what isn't on it. The
+first message each day names the one block that counts most. Rejected: a score or streak (he would work for the number),
+and thinking it through at every event (slow, and it eats his Claude plan). No extension counterpart.
