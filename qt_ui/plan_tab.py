@@ -5,7 +5,7 @@ import threading
 from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel,
                                QMessageBox, QPushButton, QScrollArea, QStackedWidget, QTextBrowser,
                                QVBoxLayout, QWidget)
 
@@ -18,6 +18,7 @@ import session_manager
 import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
+from qt_ui.growing_entry import GrowingEntry
 from qt_ui.note_graph import NoteGraph
 from qt_ui.today_tab import TodayTab
 
@@ -99,9 +100,9 @@ class PlanTab(QWidget):
             "padding:9px 18px;font-size:14px;font-weight:700;}"
             "QPushButton#Primary:disabled{background:#8D8AA3;}"
             "QFrame#Chat{background:#F6F6FA;border:none;border-radius:14px;}"
-            f"QLineEdit#Entry{{background:#FFFFFF;border:1px solid #DDDFE8;border-radius:10px;padding:8px 10px;"
+            f"QPlainTextEdit#Entry{{background:#FFFFFF;border:1px solid #DDDFE8;border-radius:10px;padding:4px 6px;"
             f"font-size:14px;color:{ink};}}"
-            f"QLineEdit#Entry:focus{{border:1px solid {accent};}}")
+            f"QPlainTextEdit#Entry:focus{{border:1px solid {accent};}}")
         root = QVBoxLayout(self)
         root.setContentsMargins(24, 20, 24, 20)
         root.setSpacing(12)
@@ -208,12 +209,13 @@ class PlanTab(QWidget):
         self.typing.hide()
         chat_layout.addWidget(self.typing)
         row = QHBoxLayout()
-        self.entry = QLineEdit(placeholderText="Ask Claude", objectName="Entry")
+        self.entry = GrowingEntry("Ask Claude")
+        self.entry.setObjectName("Entry")
         self.entry.returnPressed.connect(self._send_typed)
         row.addWidget(self.entry)
         self.send = QPushButton("Send", objectName="Primary")
         self.send.clicked.connect(self._send_typed)
-        row.addWidget(self.send)
+        row.addWidget(self.send, 0, Qt.AlignBottom)
         chat_layout.addLayout(row)
         self.body.addWidget(self.chat)
         self._say("Tell me what changed, ask me to add things, start or end a session, or change anything on the board.")
@@ -253,10 +255,17 @@ class PlanTab(QWidget):
             self.chat.setMinimumWidth(0)
             self.chat.setMaximumWidth(16777215)
         else:
-            self.chat.setFixedWidth(340)
+            self._size_chat()
+
+    def _size_chat(self):
+        """The panel widens as the conversation grows, up to half the page."""
+        wanted = 340 + 30 * max(0, self.messages.count() - 2)
+        self.chat.setFixedWidth(max(340, min(wanted, 620, self.width() // 2)))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if not self._narrow and self._chat_open:
+            self._size_chat()
         narrow = event.size().width() < NARROW
         if narrow != self._narrow:
             self._narrow = narrow
@@ -394,6 +403,8 @@ class PlanTab(QWidget):
         fill, ink = ((self._ink, "#FFFFFF") if mine else ("#E5F4EC", "#14603A") if done else ("#FFFFFF", self._ink))
         label.setStyleSheet(f"background:{fill};color:{ink};border-radius:12px;padding:9px 12px;font-size:14px;")
         self.messages.addWidget(label)
+        if not self._narrow and hasattr(self, "chat"):
+            self._size_chat()
 
     def _show_coach_messages(self):
         """What the coach card and he said to each other is in this chat too, so there is one place to look."""
