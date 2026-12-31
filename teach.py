@@ -35,7 +35,8 @@ def prompt(topic, until=None):
         "5. Keep a note here named 'Lesson YYYY-MM-DD HHMM.md' and rewrite it after every answer of mine: what we "
         "covered, what I got wrong, what is left. Only when the lesson ends (time up, or I say stop), add one last "
         "line that is exactly 'Another session: yes, N min' or 'Another session: no'.\n"
-        "Write math in plain text with symbols like ½mv², never LaTeX: this window cannot draw it. Start now.")
+        "Write all math as LaTeX, $...$ inline and $$...$$ on its own line, fractions stacked with \\frac. "
+        "Keep messages short, with blank lines between ideas. Start now.")
 
 
 def open_for_running(status, blocks, now, open_, state_path=None):

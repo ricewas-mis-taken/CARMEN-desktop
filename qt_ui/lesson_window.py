@@ -1,13 +1,15 @@
 """A lesson inside Carmen: its own Claude session working in the brain folder. It sends itself, the notes are
 written straight into the brain, and at the end of the block it is told to wrap up."""
+import json
 import os
 import shutil
 import subprocess
+import sys
 import threading
 import uuid
 from datetime import datetime
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 import teach
@@ -15,6 +17,7 @@ import theme
 from qt_ui import tool_window
 
 _OPEN = []
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesson_assets", "page.html")
 WRAP_UP = "Time is up. Do not ask me anything else: save the lesson note now with its 'Another session' line."
 
 
@@ -48,7 +51,7 @@ class LessonWindow(QWidget):
         self._ink = colours["ink"]
         self.setWindowTitle("Lesson")
         self.setObjectName("PopupBg")
-        self.resize(560, 720)
+        self.resize(760, 860)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         title = QLabel(" ".join(topic.split())[:80])
@@ -56,17 +59,13 @@ class LessonWindow(QWidget):
         title.setStyleSheet(f"color:{self._ink};font-size:18px;font-weight:700;background:transparent;")
         layout.addWidget(title)
 
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setStyleSheet("QScrollArea{background:transparent;border:none;}")
-        holder = QWidget()
-        holder.setStyleSheet("background:transparent;")
-        self.messages = QVBoxLayout(holder)
-        self.messages.addStretch(1)
-        self.scroll.setWidget(holder)
-        bar = self.scroll.verticalScrollBar()
-        bar.rangeChanged.connect(lambda _low, high: bar.setValue(high))
-        layout.addWidget(self.scroll, 1)
+        self.web, self._loaded, self._queue = self._web_view(), False, []
+        if self.web:
+            self.web.loadFinished.connect(self._page_ready)
+            self.web.setUrl(QUrl.fromLocalFile(PAGE))
+            layout.addWidget(self.web, 1)
+        else:
+            self._plain_log(layout)
         self.typing = QLabel("Claude is thinking...")
         self.typing.setStyleSheet(f"color:{colours['muted']};font-size:14px;background:transparent;")
         layout.addWidget(self.typing)
@@ -89,7 +88,42 @@ class LessonWindow(QWidget):
             QTimer.singleShot(int((until - datetime.now()).total_seconds() * 1000), self.wrap_up)
         self.send(teach.prompt(topic, until), shown=None)
 
+    def _web_view(self):
+        """Draws the lesson with real maths. None when there is no web engine (and in tests, where it crashes)."""
+        if "pytest" in sys.modules or os.environ.get("CARMEN_NO_WEBENGINE"):
+            return None
+        try:
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+            return QWebEngineView()
+        except Exception:
+            return None
+
+    def _plain_log(self, layout):
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setStyleSheet("QScrollArea{background:transparent;border:none;}")
+        holder = QWidget()
+        holder.setStyleSheet("background:transparent;")
+        self.messages = QVBoxLayout(holder)
+        self.messages.addStretch(1)
+        self.scroll.setWidget(holder)
+        bar = self.scroll.verticalScrollBar()
+        bar.rangeChanged.connect(lambda _low, high: bar.setValue(high))
+        layout.addWidget(self.scroll, 1)
+
+    def _page_ready(self, ok):
+        self._loaded = ok
+        queued, self._queue = self._queue, []
+        for text, mine in queued:
+            self._say(text, mine)
+
     def _say(self, text, mine=False):
+        if self.web:
+            if not self._loaded:
+                self._queue.append((text, mine))
+            else:
+                self.web.page().runJavaScript(f"add({json.dumps(text)},{json.dumps(mine)})")
+            return
         label = QLabel(text)
         label.setWordWrap(True)
         label.setTextFormat(Qt.MarkdownText if not mine else Qt.PlainText)

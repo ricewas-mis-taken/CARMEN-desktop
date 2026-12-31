@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8">
+<link rel="stylesheet" href="katex.min.css">
+<style>
+ body{margin:0;padding:4px 2px 12px;font:16px/1.55 "Segoe UI",system-ui,sans-serif;color:#1F2233;background:#F4F5FA}
+ .m{background:#fff;border:1px solid #E3E5EF;border-radius:14px;padding:4px 16px;margin:0 2px 10px;overflow-x:auto}
+ .me{background:#1F2233;color:#fff;border:none;margin-left:22%;padding:10px 14px;white-space:pre-wrap}
+ p,ul,ol{margin:10px 0} h1,h2,h3{font-size:18px;margin:12px 0 6px}
+ .katex{font-size:1.18em} .katex-display{margin:14px 0}
+ table{border-collapse:collapse;margin:10px 0} td,th{border:1px solid #DDDFE8;padding:5px 10px}
+ code{background:#EEF0F7;border-radius:5px;padding:1px 5px}
+</style>
+<div id="log"></div>
+<script src="katex.min.js"></script>
+<script src="marked.min.js"></script>
+<script>
+function render(text){
+  const math=[];
+  const held=text.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$(?!\s)([^$\n]+?)(?<!\s)\$(?!\d)/g,
+    (all,a,b,c,d)=>{math.push([a??b??c??d,a!==undefined||b!==undefined]);return '@@'+(math.length-1)+'@@';});
+  const safe=held.replace(/<(?=[a-zA-Z\/!])/g,'&lt;');
+  return marked.parse(safe).replace(/@@(\d+)@@/g,(_,i)=>katex.renderToString(math[i][0],{displayMode:math[i][1],throwOnError:false}));
+}
+function add(text,mine){
+  const box=document.createElement('div');
+  box.className=mine?'m me':'m';
+  if(mine) box.textContent=text; else box.innerHTML=render(text);
+  document.getElementById('log').appendChild(box);
+  if(mine) window.scrollTo(0,document.body.scrollHeight); else box.scrollIntoView();
+}
+</script>
