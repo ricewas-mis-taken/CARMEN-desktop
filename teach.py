@@ -14,6 +14,7 @@ _LESSON = re.compile(r"\b(teach|learn|lesson)\b", re.I)
 _NEXT = re.compile(r"^\W*another session\W*yes\D+(\d{1,3})\s*min", re.I | re.M)
 _BROWSERS = ("chrome", "edge", "firefox", "brave", "opera")
 FOLLOW_UP_STATE = "lesson_followups.json"
+OPENED_STATE = "lessons_opened.json"
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,10 @@ logger = logging.getLogger(__name__)
 def is_lesson(block):
     """A block he is to be taught in: the plan says so, or its title or to-do reads like a lesson."""
     title, todo = str(block.get("title", "")), str(block.get("todo", ""))
-    return title.lower().startswith(("physics:", "learn", "teach")) or bool(_LESSON.search(f"{title} {todo}"))
+    name = title.lower()
+    if name.startswith("physics") and "packet" not in name:     # physics is taught; the packet is his to do
+        return True
+    return name.startswith(("learn", "teach")) or bool(_LESSON.search(f"{title} {todo}"))
 
 
 def prompt(topic, until=None):
@@ -81,6 +85,32 @@ def open_chat(topic, until=None, open_url=webbrowser.open):
     open_url(url(topic, until))
     if sys.platform == "win32" and open_url is webbrowser.open:
         threading.Thread(target=send_when_ready, daemon=True).start()
+
+
+def open_for_running(status, blocks, now, state_path=None, open_=None):
+    """Opens the lesson for the planned block being worked on, once. Covers a block that started before Carmen
+    could open one (an update or relaunch), as well as a fresh start."""
+    import json
+    import paths
+    if not (status.get("isActive") and not status.get("isPaused") and status.get("source") == "plan"):
+        return False
+    block = next((b for b in blocks if b["title"] == status.get("eventTitle") and b["start"] <= now < b["end"]), None)
+    if not block or not is_lesson(block):
+        return False
+    key = f"{now:%Y-%m-%d} {block['id']}@{block['start']:%H:%M}"
+    state_path = state_path or paths.private_path(OPENED_STATE)
+    try:
+        with open(state_path, encoding="utf-8") as f:
+            opened = json.load(f)
+    except (OSError, ValueError):
+        opened = []
+    if key in opened:
+        return False
+    os.makedirs(os.path.dirname(state_path), exist_ok=True)
+    with open(state_path, "w", encoding="utf-8") as f:
+        json.dump((opened + [key])[-100:], f)
+    (open_ or open_chat)(f"{block['title']}. {block.get('todo', '')}", until=block["end"])
+    return True
 
 
 def follow_ups(folder, now, state_path=None):
