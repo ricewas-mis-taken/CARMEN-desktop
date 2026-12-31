@@ -220,6 +220,11 @@ class PlanTab(QWidget):
         self.messages.setContentsMargins(0, 0, 0, 0)
         self.messages.setSpacing(8)
         self.messages.addStretch(1)
+        self.earlier = QPushButton("Show earlier messages", objectName="Segment")
+        self.earlier.setCursor(Qt.PointingHandCursor)
+        self.earlier.clicked.connect(self._show_earlier)
+        self.earlier.hide()
+        self.messages.addWidget(self.earlier)
         self.log_area.setWidget(holder)
         bar_range = self.log_area.verticalScrollBar()
         bar_range.rangeChanged.connect(lambda _low, high: bar_range.setValue(high))
@@ -281,7 +286,7 @@ class PlanTab(QWidget):
 
     def _size_chat(self):
         """The panel widens as the conversation grows, up to half the page."""
-        wanted = 340 + 30 * max(0, self.messages.count() - 2)
+        wanted = 340 + 30 * max(0, self.messages.count() - 3)
         self.chat.setFixedWidth(max(340, min(wanted, 620, self.width() // 2)))
 
     def resizeEvent(self, event):
@@ -465,24 +470,40 @@ class PlanTab(QWidget):
 
     # --- chat ---
 
-    def _say(self, text, mine=False, done=False):
+    def _say(self, text, mine=False, done=False, at=None):
         label = QLabel(text)
         label.setWordWrap(True)
         label.setTextFormat(Qt.PlainText)
         label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         fill, ink = ((self._ink, "#FFFFFF") if mine else ("#E5F4EC", "#14603A") if done else ("#FFFFFF", self._ink))
         label.setStyleSheet(f"background:{fill};color:{ink};border-radius:12px;padding:9px 12px;font-size:14px;")
-        self.messages.addWidget(label)
+        self.messages.insertWidget(self.messages.count() if at is None else at, label)
         if not self._narrow and hasattr(self, "chat"):
             self._size_chat()
 
     def _show_history(self):
         """What was said before Carmen restarted, both here and on the coach card."""
+        folder = plan_inbox.plan_folder()
+        if folder:
+            try:
+                planner_chat.bring_back(folder)
+            except OSError:
+                pass                       # the drive is not there yet: next time
         talk = coach.thread()
-        for message in sorted(planner_chat.messages() + talk, key=lambda m: m["at"])[-SHOWN:]:
+        everything = sorted(planner_chat.messages() + talk, key=lambda m: m["at"])
+        self._older = everything[:-SHOWN]
+        self.earlier.setVisible(bool(self._older))
+        for message in everything[-SHOWN:]:
             self._say(message["text"], mine=message["who"] == "me", done=message["who"] == "done")
         if talk:
             self._coach_shown = max(m["at"] for m in talk)
+
+    def _show_earlier(self):
+        """The next stretch of older messages, on top, without moving what he is reading."""
+        batch, self._older = self._older[-SHOWN:], self._older[:-SHOWN]
+        for index, message in enumerate(batch):
+            self._say(message["text"], mine=message["who"] == "me", done=message["who"] == "done", at=2 + index)
+        self.earlier.setVisible(bool(self._older))
 
     def _take_up_chat(self, folder):
         """An answer that arrived while this page did not exist, or a question a restart cut off."""

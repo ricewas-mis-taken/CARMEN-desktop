@@ -1652,3 +1652,11 @@ and only drawn next to it, so nothing that books time has to know about them; th
 list while they run (Discord for a VC) and put back after. For the rest, work under it is remembered and given a new
 place by the coach, and put back if it is deleted. Deleting is on the block in Today, under Notifications and in the
 chat; the site emails the person. Rejected: Claude moving a person's time without his press. No extension change.
+
+2026-12-31 — A pushed day bends: breaks move and shrink, meals don't
+Moving one block failed on any full day because breaks stood still like meals. Now breaks move with the work; gaps go
+from 10 to 5 minutes and breaks down to 10 before anything lands behind a meal, and as a last step the moved block is
+shortened. If a change still can't be made Claude is asked once more with that fact, so its words never claim a move that
+did not happen. What he types into pause, unblock, put off and finish boxes is shown in the talk as his message. The chat
+keeps everything (older messages behind a button) and once takes in the Chat notes from before it was kept. No extension
+counterpart.
