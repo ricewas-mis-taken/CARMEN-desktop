@@ -20,6 +20,7 @@ import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
 from qt_ui.growing_entry import GrowingEntry
+from qt_ui.schedule_requests import ScheduleRequests
 from qt_ui.note_graph import NoteGraph
 from qt_ui.today_tab import TodayTab
 
@@ -124,6 +125,8 @@ class PlanTab(QWidget):
         self.ask.toggled.connect(self._toggle_chat)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
         root.addLayout(head)
+        self.requests = ScheduleRequests()
+        root.addWidget(self.requests)
 
         bar = QHBoxLayout()
         bar.setSpacing(4)
@@ -309,6 +312,7 @@ class PlanTab(QWidget):
     def refresh(self):
         now = datetime.now()
         self._show_coach_messages()
+        self.requests.refresh()
         folder = plan_inbox.plan_folder()
         self._label_days(folder)
         self.timeline.today = self._day is None
