@@ -1561,3 +1561,9 @@ labels inside clickable cards stay unselectable; clicks never break.
 - Supersedes the claude.ai ?q= chat: pressing Enter in a browser failed for him. A lesson is now a CARMEN window
   with its own Claude Code session (--session-id/--resume, so it never mixes with the planner chat) in the brain
   folder. Sends itself and writes notes directly. Cost: no LaTeX rendering and no Canvas access; it reads notes.
+
+2026-12-31 — Lesson maths is drawn with a web view
+Qt's markdown labels cannot lay out fractions or roots, so the lesson log is a QWebEngineView with KaTeX and
+marked vendored in qt_ui/lesson_assets (works offline; no CDN to be blocked by a lock). Rejected: plain-text
+symbols (unreadable), rendering each formula to an image (needs matplotlib, poor inline baseline). Without a
+web engine (and in tests) the old labels are used. No extension counterpart.
