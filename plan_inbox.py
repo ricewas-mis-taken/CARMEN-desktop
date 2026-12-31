@@ -287,11 +287,6 @@ def _ask(key, block, snoozes_left, can_put_off):
 
 
 def _started(block=None):
-    if block:
-        import teach
-        if teach.is_lesson(block):
-            teach.open_chat(f"{block['title']}. {block.get('todo', '')}", until=block["end"])
-
     def show():
         from qt_ui import mini_timer, plan_start_popup
         plan_start_popup.close_popup()
@@ -308,6 +303,11 @@ def start(stop_event):
         while not stop_event.is_set():
             try:
                 tick(notify=_toast, ask=_ask, started=_started)
+                if plan_folder():
+                    import session_manager
+                    import teach
+                    now = datetime.now()
+                    teach.open_for_running(session_manager.get_status(), load_blocks(plan_folder(), now), now)
                 if ticks % SUMMARY_SECONDS == 0:
                     if plan_folder():
                         import teach

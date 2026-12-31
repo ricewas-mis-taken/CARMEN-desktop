@@ -40,3 +40,13 @@ def test_a_lesson_note_books_one_more_session(tmp_path, monkeypatch):
     plan = json.loads(next(tmp_path.glob("plan-*.json")).read_text())
     assert plan["blocks"][-1]["title"] == "Learn more: Physics: energy" and len(said) == 1
     assert teach.is_lesson(plan["blocks"][-1])
+
+
+def test_the_block_being_worked_on_gets_one_lesson_chat(tmp_path):
+    block = {"id": "p", "title": "Physics final: gravitation + springs", "todo": "10 MC", "start": NOW,
+             "end": NOW.replace(minute=50)}
+    status = {"isActive": True, "isPaused": False, "source": "plan", "eventTitle": block["title"]}
+    opened, path = [], str(tmp_path / "o.json")
+    for _ in range(2):
+        teach.open_for_running(status, [block], NOW, path, lambda *a, **k: opened.append(a))
+    assert len(opened) == 1
