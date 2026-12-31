@@ -153,6 +153,8 @@ class DayTimeline(QWidget):
             over = block.get("done") or block["end"] <= now
             current = not over and block["start"] <= now
             if str(block["id"]).startswith("free-"):      # a gap is just words, not another card
+                if rect.height() < 28:                    # no room: the empty space says it
+                    continue
                 p.setPen(muted)
                 p.drawText(rect.adjusted(20, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
                            f"Free, {block.get('note', '')}")
