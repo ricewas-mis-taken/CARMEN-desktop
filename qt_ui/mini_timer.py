@@ -16,6 +16,7 @@ from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QPushButton, QWidget
 
 import config
+import plan_inbox
 from calendar_log import logger
 import review_store
 import screen_guard
@@ -33,6 +34,7 @@ DEFAULT_SIZE = (250, 270)
 END_SIZE = QSize(34, 18)
 MIN_SIZE = (230, 200)
 SAVE_DELAY_MS = 400
+TASK_HEIGHT = 84    # room under the ring for a planned block's to-do
 CLICK_SLOP = 5     # pixels of movement that still count as a click, not a drag
 
 
@@ -182,6 +184,8 @@ class MiniTimer(QWidget):
         self._label = ""
         self._clock = "--:--"
         self._fraction = None
+        self._task = ""
+        self._task_room = 0        # how much taller the window is for the to-do
 
         self._key = ("session",)      # which timer is showing (see timers())
         self._items = []
@@ -256,7 +260,7 @@ class MiniTimer(QWidget):
 
     def _save_geometry(self):
         geometry = self.geometry()
-        value = [geometry.x(), geometry.y(), geometry.width(), geometry.height()]
+        value = [geometry.x(), geometry.y(), geometry.width(), geometry.height() - self._task_room]
         config.update_config(lambda cfg: cfg.update({"miniTimerGeometry": value}))
 
     def moveEvent(self, event):
@@ -282,7 +286,7 @@ class MiniTimer(QWidget):
         screen = self.screen()
         if screen is None:
             return
-        value = size_ratio((self.width(), self.height()), screen.availableGeometry())
+        value = size_ratio((self.width(), self.height() - self._task_room), screen.availableGeometry())
         config.update_config(lambda cfg: cfg.update({"miniTimerRatio": value}))
 
     def _close_by_user(self):
@@ -451,6 +455,7 @@ class MiniTimer(QWidget):
         self._show_finish = item is not None and can_finish(item)
         self._finish.setVisible(self._show_finish)
         self._finish.setEnabled(not finishing)
+        self._show_task(item)
         self._button.setText(action)
         self._button.setEnabled(can_act)
         self._end.setEnabled(self._can_end)
@@ -461,6 +466,24 @@ class MiniTimer(QWidget):
         self._apply_theme(action in ("Resume", "Switch to this"))
         self._place_buttons()
         self.update()
+
+    def _show_task(self, item):
+        """A planned block also shows what to do; the window grows for it and shrinks back after."""
+        view = item["view"] if item and item["kind"] == "session" else {}
+        task = ""
+        if view.get("source") == "plan":
+            try:
+                task = plan_inbox.current_task(view.get("eventTitle"))
+            except Exception:
+                logger.exception("mini timer: could not read the task")
+        self._task = task
+        room = TASK_HEIGHT if task else 0
+        if room != self._task_room:
+            height = self.height() + room - self._task_room
+            self._task_room = room
+            self.setMaximumHeight(MAX_SIZE[1] + room)
+            self.setMinimumHeight(MIN_SIZE[1] + room)
+            self.resize(self.width(), height)
 
     def _apply_theme(self, primary):
         """Colours come from the chosen theme (accent, sidebar, faint), and the buttons look like the cards':
@@ -555,6 +578,21 @@ class MiniTimer(QWidget):
         painter.setPen(TEXT)
         painter.drawText(box, Qt.AlignCenter, self._clock)
 
+        if self._task:
+            card = QRectF(14, box.bottom() + 8, self.width() - 28, TASK_HEIGHT - 10)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(255, 255, 255, 20))
+            painter.drawRoundedRect(card, 10, 10)
+            font.setPixelSize(13)
+            font.setWeight(QFont.Normal)
+            painter.setFont(font)
+            painter.setPen(TEXT)
+            inner = card.adjusted(9, 6, -9, -6)
+            painter.save()
+            painter.setClipRect(inner)
+            painter.drawText(inner, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self._task)
+            painter.restore()
+
         if len(self._items) > 1:                        # which timer of how many: one dot each
             dot, gap = 5.0, 7.0
             total = len(self._items) * dot + (len(self._items) - 1) * gap
@@ -570,7 +608,7 @@ class MiniTimer(QWidget):
         """The square holding the ring and the time (also what opens QuickNote)."""
         top = 8
         label_height = 26
-        bottom = self._button.y() - 6 - (14 if len(self._items) > 1 else 0)
+        bottom = self._button.y() - 6 - self._task_room - (14 if len(self._items) > 1 else 0)
         side = max(1.0, min(self.width() - 28, bottom - top - label_height))
         return QRectF((self.width() - side) / 2, top + label_height, side, side)
 

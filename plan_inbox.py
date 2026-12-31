@@ -10,12 +10,16 @@ the newest name for today wins:
 Off until private/plan_folder.txt names the folder. Warns 5 min, 1 min, 30 s and 15 s
 ahead, then starts a hard lock with the saved lists, plus whatever that block allows.
 It never replaces a session that is already running, and a block starts only once.
+
+When a block is due it first asks "ready?": Start now, 5 more minutes (twice), or
+Something came up (30 minutes, with a reason the planner gets to read). No answer in
+3 minutes and it starts anyway. Holding a block never moves its end.
 """
 import json
 import logging
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import paths
 
@@ -24,6 +28,10 @@ STATE_PATH = paths.private_path("plan_inbox_state.json")
 POLL_SECONDS = 1
 SUMMARY_SECONDS = 30
 WARNINGS = ((300, "5 minutes"), (60, "1 minute"), (30, "30 seconds"), (15, "15 seconds"))
+ANSWER_SECONDS = 180
+SNOOZE_MINUTES = 5
+MAX_SNOOZES = 2
+LATER_MINUTES = 30
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 12
 MAX_FILE_BYTES = 64 * 1024
@@ -31,6 +39,8 @@ _NAME = re.compile(r"^plan-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
 
 logger = logging.getLogger(__name__)
 _warned = {}   # per block: which warnings have gone out
+_asked = {}    # per block: when "ready?" was put up
+_go = set()    # blocks he said Start to
 
 
 def plan_folder():
@@ -88,7 +98,7 @@ def load_blocks(folder, now):
     return [b for b in (_parse_block(raw, day) for raw in blocks) if b]
 
 
-def _load_started():
+def _load_state():
     try:
         with open(STATE_PATH, encoding="utf-8") as f:
             data = json.load(f)
@@ -97,16 +107,59 @@ def _load_started():
         return {}
 
 
-def _save_started(started):
+def _save_state(day, done, holds):
+    # Only today's entries are kept: older ones can never be due again.
     os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
     tmp = STATE_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(started, f)
+        json.dump({day: done, "holds": {day: holds}}, f)
     os.replace(tmp, STATE_PATH)
 
 
-def tick(now=None, sessions=None, settings=None, notify=None, popup=None):
-    """Warns ahead of a block and starts it. Returns its title if it started one."""
+def _day_state(day):
+    data = _load_state()
+    holds = data.get("holds")
+    return list(data.get(day, [])), dict(holds.get(day, {})) if isinstance(holds, dict) else {}
+
+
+def answer(key, choice, reason="", now=None):
+    """What he pressed on "ready?": "start", "snooze" or "later"."""
+    now = now or datetime.now()
+    day = now.strftime("%Y-%m-%d")
+    done, holds = _day_state(day)
+    if choice == "start":
+        _go.add(key)
+        return
+    hold = dict(holds.get(key, {}))
+    if choice == "snooze":
+        if hold.get("snoozes", 0) >= MAX_SNOOZES:
+            return
+        hold["snoozes"] = hold.get("snoozes", 0) + 1
+        minutes = SNOOZE_MINUTES
+    else:
+        if hold.get("reason") or not reason.strip():
+            return
+        hold["reason"] = " ".join(reason.split())[:200]
+        minutes = LATER_MINUTES
+    hold["until"] = (now + timedelta(minutes=minutes)).isoformat()
+    holds[key] = hold
+    _asked.pop(key, None)
+    _save_state(day, done, holds)
+
+
+def current_task(title, now=None):
+    """The to-do text of today's block with this title, for the mini timer."""
+    now = now or datetime.now()
+    folder = plan_folder()
+    if not folder:
+        return ""
+    matches = [b for b in load_blocks(folder, now) if b["title"] == title]
+    live = [b for b in matches if b["start"] <= now < b["end"]]
+    return (live or matches)[0]["todo"] if matches else ""
+
+
+def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=None):
+    """Warns ahead of a block, asks if he is ready, and starts it. Returns its title if it started one."""
     now = now or datetime.now()
     folder = plan_folder()
     if not folder:
@@ -114,7 +167,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, popup=None):
     if sessions is None:
         import session_manager as sessions
     day = now.strftime("%Y-%m-%d")
-    done = _load_started().get(day, [])
+    done, holds = _day_state(day)
     for block in load_blocks(folder, now):
         key = f"{block['id']}@{block['start']:%H:%M}"
         if key in done or now >= block["end"]:
@@ -128,9 +181,19 @@ def tick(now=None, sessions=None, settings=None, notify=None, popup=None):
                     warned.update(due)   # opened late: only the nearest warning, not all of them
                     notify(f"{block['title']} in {dict(WARNINGS)[min(due)]}", "Wrap up what you're doing.")
             continue
+        hold = holds.get(key, {})
+        if hold.get("until", "") > now.isoformat():
+            continue
         status = sessions.get_status()
         if status["isActive"] and not status.get("isPaused"):
             return None          # whatever is running wins; a paused one is set aside by start_session
+        if ask and key not in _go:
+            if key not in _asked:
+                _asked[key] = now
+                ask(key, block, MAX_SNOOZES - hold.get("snoozes", 0), not hold.get("reason"))
+                return None
+            if (now - _asked[key]).total_seconds() < ANSWER_SECONDS:
+                return None
         if settings is None:
             import config
             settings = config.load_config()
@@ -143,16 +206,13 @@ def tick(now=None, sessions=None, settings=None, notify=None, popup=None):
             source="plan",
             event_title=block["title"],
         )
-        _mark_done(day, key)
-        if popup:
-            popup(block["title"], f"{block['todo'] or block['title']}\n\nUntil {block['end']:%H:%M}.")
+        _asked.pop(key, None)
+        _go.discard(key)
+        _save_state(day, done + [key], holds)
+        if started:
+            started()
         return block["title"]
     return None
-
-
-def _mark_done(day, key):
-    # Only today's entry is kept: older ones can never be due again.
-    _save_started({day: _load_started().get(day, []) + [key]})
 
 
 def write_summary(now=None, history=None):
@@ -175,6 +235,9 @@ def write_summary(now=None, history=None):
         title = entry.get("eventTitle") or "Focus session"
         lines.append(f"- {start[11:16]}-{end[11:16]} {title}: ended {entry.get('endType') or '?'}, "
                      f"{int(entry.get('violationCount') or 0)} slips")
+    for key, hold in _day_state(day)[1].items():
+        if hold.get("reason"):
+            lines.append(f"- {key.rsplit('@', 1)[1]} block put off, he said: {hold['reason']}")
     if not lines:
         return False
     text = f"# CARMEN {day}\n\n" + "\n".join(sorted(lines)) + "\n"
@@ -195,14 +258,27 @@ def _toast(title, body):
     calendar_toast.show_toast(title, body)
 
 
-def _popup(title, body):
+def _on_gui(function):
     import qt_gui_thread
+    qt_gui_thread.run_on_gui_thread(function)
 
+
+def _ask(key, block, snoozes_left, can_put_off):
     def show():
         from qt_ui import plan_start_popup
-        plan_start_popup.show_popup(title, body)
+        plan_start_popup.show_ready(block, snoozes_left, can_put_off,
+                                    lambda choice, reason="": answer(key, choice, reason))
 
-    qt_gui_thread.run_on_gui_thread(show)
+    _on_gui(show)
+
+
+def _started():
+    def show():
+        from qt_ui import mini_timer, plan_start_popup
+        plan_start_popup.close_popup()
+        mini_timer.open_mini_timer()
+
+    _on_gui(show)
 
 
 def start(stop_event):
@@ -212,7 +288,7 @@ def start(stop_event):
         ticks = 0
         while not stop_event.is_set():
             try:
-                tick(notify=_toast, popup=_popup)
+                tick(notify=_toast, ask=_ask, started=_started)
                 if ticks % SUMMARY_SECONDS == 0:
                     write_summary()
                     if plan_folder():
