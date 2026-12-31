@@ -20,6 +20,7 @@ import paths
 
 LINK_PATH = paths.private_path("schedule_link.json")
 CACHE_PATH = paths.private_path("schedule_entries.json")
+MEAL = timedelta(minutes=45)
 POLL_SECONDS = 120        # the free storage tier allows 1000 listings a day
 _CALL = re.compile(r"\b(vc|voice ?chat|voice ?call|video ?call|discord call|facetime)\b", re.I)
 logger = logging.getLogger(__name__)
@@ -353,6 +354,7 @@ def apply(blocks, day):
     if not _cache()["entries"]:
         return blocks
     blocks = [b for b in blocks if not str(b["id"]).startswith("fam-")]
+    hungry = False
     for entry, start, end in _accepted(day):
         if placement(entry)["beside"]:
             continue
@@ -365,14 +367,34 @@ def apply(blocks, day):
             if block["end"] <= start or block["start"] >= end:
                 kept.append(block)
                 continue
-            if start - block["start"] >= timedelta(minutes=10):
+            before, after = start - block["start"], block["end"] - end
+            whole = min(block["end"] - block["start"], MEAL)
+            if block["title"].lower().startswith("food") and max(before, after) < whole:
+                kept.append(dict(block, start=end, end=end + whole))      # an appointment never costs him a meal
+                hungry = True
+                continue
+            if before >= timedelta(minutes=10):
                 kept.append(dict(block, end=start))
-            if block["end"] - end >= timedelta(minutes=10):
+            if after >= timedelta(minutes=10):
                 kept.append(dict(block, id=f"{block['id']}-after"[:120], start=end))
         blocks = sorted(kept + [{"id": ident, "title": name, "sites": [], "apps": [],
                                  "todo": f"Email: {entry['email']}" if entry.get("email") else "",
                                  "start": start, "end": end}], key=lambda b: b["start"])
-    return blocks
+    return _around_meal(blocks, day) if hungry else blocks
+
+
+def _around_meal(blocks, day):
+    """Work a moved meal landed on goes after it, or is cut short if the day is full."""
+    import coach
+    import plan_inbox
+    midnight = day.replace(hour=0, minute=0, second=0, microsecond=0)
+    moved = coach.settle(blocks, blocks, midnight)
+    if moved is not None:
+        return moved
+    out = sorted((dict(b) for b in blocks), key=lambda b: (b["start"], not plan_inbox.is_rest(b)))
+    for a, b in zip(out, out[1:]):
+        b["start"] = max(b["start"], a["end"])
+    return [b for b in out if b["end"] - b["start"] >= timedelta(minutes=5)]
 
 
 def _consider(what):

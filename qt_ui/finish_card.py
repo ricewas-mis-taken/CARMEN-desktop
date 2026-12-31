@@ -145,6 +145,9 @@ class FinishCard(QWidget):
             self._step("That doesn't fit today.", "", [[("Do the rest later", True, self._later),
                                                         ("Close", False, self.close)]])
             return
+        status = session_manager.get_status()
+        if status.get("isActive") and status.get("source") == "plan" and status.get("eventTitle") != self.block_title:
+            session_manager.end_session("manual", plan_inbox.MOVED)      # the next one had begun: it moves back instead
         block_end.save(made[0], now, begin=made[1])
         self.close()
 

@@ -1668,3 +1668,12 @@ Finish logs the review, ends the block and offers the time left, End opens the b
 in the banner is set aside once per block, never thrown away. Set on every tick, so a block already running gets it too.
 Rejected: starting a second, independent review beside the block (two clocks to pause and finish). The extension already
 shows reviewProblemName from /status; no change there.
+
+2026-12-31 — The running block follows the plan, and whole days are simulated
+A block Claude or he takes out of the plan, or makes shorter, while it runs now lets go or ends then; before, only a
+paused one did, so he stayed locked. It acts only on a plan written after the session began, so the other computer with
+an older copy does nothing. A block another session ran over is closed at its clock end and the coach finds the rest a
+time. An appointment moves a meal instead of shrinking it. Mock contests don't open Claude or the guide. "Make-up:",
+"Finish:" and "(the rest)" don't change what a block is, so its review or lesson still opens. Found by running simulated
+days with random pauses, restarts, put offs, calls and plan changes and checking what must always be true, instead of
+waiting for him to run into it. No extension counterpart.

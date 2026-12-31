@@ -1204,6 +1204,7 @@ def _parked_summaries_locked():
         summaries.append({
             "parkId": parked.get("parkId"),
             "startTime": parked["startTime"],
+            "endTime": parked["endTime"],
             "secondsRemaining": parked["frozenSecondsRemaining"] or 0,
             "lockMode": parked["lockMode"],
             "processBlocklist": list(parked["processBlocklist"]),
@@ -1274,7 +1275,8 @@ def swap_with_parked(park_id=None):
         _install_session_locked(chosen)
         # Resume the one that just came to the front, exactly as
         # resume_session() would.
-        _state["endTime"] = (now + timedelta(seconds=_state["frozenSecondsRemaining"] or 0)).isoformat()
+        if _state["source"] != "plan":          # a planned block keeps its clock end, as when it is resumed
+            _state["endTime"] = (now + timedelta(seconds=_state["frozenSecondsRemaining"] or 0)).isoformat()
         _state["isPaused"] = False
         _state["pausedAt"] = None
         _state["frozenSecondsRemaining"] = None

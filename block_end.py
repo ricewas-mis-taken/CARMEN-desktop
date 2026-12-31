@@ -27,10 +27,11 @@ def next_block(blocks, now, work_only=False, skip_breaks=False):
 
 def _cut(blocks, now):
     """Copies, with whatever is still on ending now."""
-    out = [dict(b) for b in blocks]
-    for b in out:
+    out = [dict(b) for b in blocks if plan_inbox.is_rest(b)
+           or not (b["start"] <= now < b["end"] and _minute(now) <= b["start"])]
+    for b in out:                    # work that began this very minute is gone altogether
         if b["start"] < now < b["end"]:
-            b["end"] = max(_minute(now), b["start"] + timedelta(minutes=1))
+            b["end"] = _minute(now)
     return out
 
 
@@ -72,7 +73,7 @@ def keep_going(block, blocks, minutes, now):
     """(plan, the new block): `minutes` more of `block` from now, what follows moves back. None if it won't fit."""
     import coach
     start = _minute(now)
-    more = {**block, "id": f"{block['id']}-more{now:%H%M}", "start": start, "end": start + timedelta(minutes=minutes)}
+    more = {**block, "id": f"{str(block['id'])[:90]}-more{now:%H%M%S}", "start": start, "end": start + timedelta(minutes=minutes)}
     new = coach.settle(_cut(blocks, now) + [more], blocks, now, more["id"])
     return (new, more) if new else None
 
@@ -94,7 +95,7 @@ def today(now=None):
 
 # --- a review block that is done is a review that is done ---
 
-_REVIEW = re.compile(r"^(?:make-?up:\s*)?usaco review:\s*(.+)$", re.I)
+_REVIEW = re.compile(r"^usaco review:\s*(.+)$", re.I)
 
 
 def _plain(name):
@@ -104,7 +105,7 @@ def _plain(name):
 def problem_of(title):
     """The problem a "USACO review: X" block is for, due or not. None if there isn't exactly one."""
     import review_store
-    found = _REVIEW.match(str(title or ""))
+    found = _REVIEW.match(plan_inbox.plain_title(title))
     if not found:
         return None
     due = review_problem(title)
@@ -141,7 +142,7 @@ def review_problem(title, day=None):
     """The due review problem this block was for, so finishing the block can take it off the list. None if it isn't
     one, or he already logged it in Review."""
     import review_store
-    found = _REVIEW.match(str(title or ""))
+    found = _REVIEW.match(plan_inbox.plain_title(title))
     day = day or datetime.now().date()
     if not found:
         return None
