@@ -33,3 +33,9 @@ def test_chat_has_only_file_tools(tmp_path, monkeypatch):
     assert seen["command"][seen["command"].index("--tools") + 1] == "Read,Glob,Grep,Write"
     assert "--continue" not in seen["command"]
     assert "ANTHROPIC_API_KEY" not in seen["env"]
+
+
+def test_the_board_exports_for_the_chat(isolate_review_db, isolate_state, isolate_config, tmp_path):
+    import plan_brain
+    plan_brain.export_board(str(tmp_path))
+    assert (tmp_path / plan_brain.BOARD_FILE).read_text(encoding="utf-8").startswith("# CARMEN board")
