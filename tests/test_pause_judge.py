@@ -44,3 +44,37 @@ def test_judged_once_and_retried_when_claude_is_unreachable(tmp_path, monkeypatc
     assert pause_judge.check(later, [entry()], ask_fn=lambda *a: (20, "x")) == []
 
 
+
+
+def test_an_unblock_is_judged_once_and_taken_from_free_time(monkeypatch, tmp_path):
+    import plan_brain
+    saved, asked = [], []
+    monkeypatch.setattr(pause_judge, "STATE_PATH", str(tmp_path / "judged.json"))
+    monkeypatch.setattr(pause_judge, "_tried", {})
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
+    monkeypatch.setattr(plan_brain, "current_blocks", lambda *a: [])
+    monkeypatch.setattr(plan_brain, "save_plan", lambda folder, blocks, now: saved.extend(blocks))
+    done = {"source": "manual", "startTime": "2027-01-04T16:00:00", "endTime": "2027-01-04T16:50:00",
+            "domainWhitelistAdditions": [{"domain": "youtube.com", "reason": "idk"}]}
+
+    def judge(title, items):
+        asked.append(items)
+        return 10, "not needed"
+
+    for _ in range(2):
+        pause_judge.check(now=NOW, history=[done], unblock_fn=judge)
+    assert asked == [[{"opened": "youtube.com", "reason": "idk"}]]
+    assert int((saved[0]["end"] - saved[0]["start"]).total_seconds()) == 600
+
+
+def test_unblocking_is_never_refused(isolate_state, isolate_config):
+    import api_server
+    import config
+    import session_manager
+    session_manager.start_session(30, "soft", [], [])
+    client = api_server.app.test_client()
+    headers = {"X-Carmen-Token": config.get_api_token()}
+    for i in range(6):
+        response = client.post("/whitelist/domains/add", json={"domain": f"a{i}.com", "reason": "x"},
+                               headers=headers)
+        assert response.status_code == 200
