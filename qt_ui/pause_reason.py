@@ -77,6 +77,7 @@ class _Popup(QWidget):
         self.setWindowTitle("Pause")
         self.setFixedWidth(380)
         self._done, self._on_stuck = done, on_stuck
+        self._planned = (status or {}).get("source") == "plan"     # a planned block: the reason gets judged
         self._key = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 22, 24, 18)
@@ -174,6 +175,20 @@ class _Popup(QWidget):
         self._note_row.hide()
         layout.addWidget(self._note_row)
 
+        if self._planned:
+            self._go_button.hide()
+            hint.setText("Why? Claude reads this after the block and decides if it costs free time.")
+            hint.setWordWrap(True)
+            for chip in self._choices.values():
+                chip.hide()
+            self._note.setPlaceholderText("Why are you pausing?")
+            self._note.returnPressed.disconnect()
+            confirm.clicked.disconnect()
+            self._note.returnPressed.connect(self._pause_planned)
+            confirm.clicked.connect(self._pause_planned)
+            self._note_row.show()
+            self._note.setFocus()
+
         cancel = QPushButton("Keep working")
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.setStyleSheet(
@@ -181,6 +196,10 @@ class _Popup(QWidget):
             f"QPushButton:hover{{color:{INK};}}")
         cancel.clicked.connect(self.close)
         layout.addWidget(cancel, 0, Qt.AlignHCenter)
+
+    def _pause_planned(self):
+        if self._note.text().strip():       # no reason, no pause
+            self._choose("interrupted", self._note.text())
 
     def _tap(self, key):
         """A chip was pressed: most pause right away; the two that need a detail show it first."""

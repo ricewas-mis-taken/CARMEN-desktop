@@ -49,7 +49,7 @@ def test_hard_lock_with_saved_lists_plus_the_block_s_allowances(folder):
     settings = {"processBlocklist": ["game.exe", "chat.exe"], "domainWhitelist": ["a.com"]}
     assert plan_inbox.tick(now=NOW, sessions=sessions, settings=settings) == "Calc"
     minutes, lock, apps, domains, extra = sessions.started[0]
-    assert (minutes, lock, apps, domains) == (40, "hard", ["chat.exe"], ["a.com", "b.com"])
+    assert (minutes, lock, apps, domains) == (40, "hard", ["chat.exe"], ["a.com", "b.com", "claude.ai"])
     assert plan_inbox.current_task("Calc", NOW) == "Bonus 11"
 
 
