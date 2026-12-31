@@ -1520,3 +1520,10 @@ labels inside clickable cards stay unselectable; clicks never break.
   being away never cancels a block. The block's end does not move, so later blocks keep their times.
 - Reused the mini timer (opens by itself, grows to show the to-do) rather than adding a second floating window.
 - Desktop only: the extension has no plan screen and /status is unchanged.
+
+2026-12-31 -- Today and Plan are one page; the planner chat acts through a fixed action list
+- Claude still only reads and writes the planner folder. It asks for changes with a JSON block that Carmen runs
+  from a fixed list (plan_actions.py). Giving it a shell or the app's files was rejected: a note in the synced
+  folder could then make it do anything.
+- Deleting always asks first. Ending a session is allowed, as asked for.
+- No extension change.

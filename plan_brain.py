@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from datetime import datetime
 
+import plan_actions
 import plan_inbox
 
 BOARD_FILE = "CARMEN board.md"
@@ -83,7 +84,7 @@ def ask_claude(folder, message, resume, run=subprocess.run):
     if resume:
         command.append("--continue")
     else:
-        message = f"{_RULES}\n\n{message}"
+        message = f"{_RULES}\n\n{plan_actions.HELP}\n\n{message}"
     # An API key in the environment would bill that account; the chat is meant to use the subscription.
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     try:
