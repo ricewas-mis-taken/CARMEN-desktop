@@ -1607,3 +1607,11 @@ landed on lunch. They are now blocks that show and never lock, so nothing sees t
 forgotten lunch or dinner itself, because four different writers make plans and one forgetting must not cost a meal.
 Nothing is booked after a "Free time" block. The Plan my day and Plan my week buttons are gone: planning happens by
 itself every morning and evening, and by asking in the chat. No extension counterpart.
+
+2026-12-31 — Saving never depends on him staying or on Claude
+Carmen writes every lesson, planner and coach message into the brain itself as it is said (Transcript, Chat and Coach
+notes), so a crash, a closed window or a Claude limit loses nothing. On top of that lesson_keeper.py keeps each lesson
+listed until its note has its last line: after a restart it reopens during its block, otherwise the same Claude session
+finishes the note in the background, retried every 5 minutes. A quiet lesson is asked about after 10 minutes and saved
+after 20. During other blocks 10 minutes without input asks once, only on the computer used in that block, because the
+other one is always idle. The block is not paused for him: he may be on paper. No extension counterpart.
