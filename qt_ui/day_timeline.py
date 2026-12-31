@@ -152,6 +152,11 @@ class DayTimeline(QWidget):
         for block, rect in self._cards:
             over = block.get("done") or block["end"] <= now
             current = not over and block["start"] <= now
+            if str(block["id"]).startswith("free-"):      # a gap is just words, not another card
+                p.setPen(muted)
+                p.drawText(rect.adjusted(20, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
+                           f"Free, {block.get('note', '')}")
+                continue
             p.setPen(Qt.NoPen)
             p.setBrush(accent.darker(125) if current else QColor("#F4F4F8" if over else "#EAE8F4"))
             p.drawRoundedRect(rect, 10, 10)
