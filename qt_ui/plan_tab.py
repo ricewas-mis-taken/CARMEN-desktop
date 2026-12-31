@@ -51,6 +51,8 @@ class PlanTab(QWidget):
         day = QWidget()
         day_layout = QVBoxLayout(day)
         self.hours = QListWidget()
+        self.hours.setWordWrap(True)
+        self.hours.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         day_layout.addWidget(self.hours)
         allow = QPushButton("Allow sites and apps for the selected block")
         allow.clicked.connect(self._edit_allowed)
