@@ -14,7 +14,6 @@ import plan_brain
 import plan_inbox
 import plan_store
 import session_manager
-import teach
 import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
@@ -104,10 +103,6 @@ class PlanTab(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.sub)
         head.addLayout(titles, 1)
-        self.teach_me = QPushButton("Teach me", objectName="Segment")
-        self.teach_me.setCursor(Qt.PointingHandCursor)
-        self.teach_me.clicked.connect(self._teach)
-        head.addWidget(self.teach_me, 0, Qt.AlignVCenter)
         self.plan_day = QPushButton("Plan my day", objectName="Primary")
         self.plan_day.setCursor(Qt.PointingHandCursor)
         self.plan_day.clicked.connect(lambda: self._send(plan_brain.PLAN_PROMPT, shown="Plan my day"))
@@ -296,16 +291,6 @@ class PlanTab(QWidget):
         self._reading = False
         self._note_cache = found
         self.graph.set_graph(*plan_brain.graph({n: text for n, (_, text) in found.items()}))
-
-    def _teach(self):
-        """The block on now (or next) in a fresh Claude chat; with no plan, asks what."""
-        folder = plan_inbox.plan_folder()
-        now = datetime.now()
-        block = next((b for b in (plan_brain.current_blocks(folder, now) if folder else []) if b["end"] > now), None)
-        topic, ok = QInputDialog.getText(self, "Teach me", "Teach me what?",
-                                         text=f"{block['title']}. {block.get('todo', '')}" if block else "")
-        if ok and topic.strip():
-            teach.open_chat(topic)
 
     def _show_note(self, name):
         text = self._note_cache.get(name, (0, ""))[1]
