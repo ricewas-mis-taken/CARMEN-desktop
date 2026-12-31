@@ -202,7 +202,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
             (block["end"] - now).total_seconds() / 60,
             "hard",
             [p for p in settings.get("processBlocklist", []) if str(p).lower() not in allowed_apps],
-            list(settings.get("domainWhitelist", [])) + block["sites"],
+            list(settings.get("domainWhitelist", [])) + block["sites"] + ["claude.ai"],     # so he can be taught
             source="plan",
             event_title=block["title"],
         )
@@ -300,3 +300,5 @@ def start(stop_event):
             stop_event.wait(POLL_SECONDS)
 
     threading.Thread(target=run, daemon=True).start()
+    import pause_judge
+    pause_judge.start(stop_event)

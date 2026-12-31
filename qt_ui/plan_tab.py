@@ -12,6 +12,7 @@ import plan_brain
 import plan_inbox
 import plan_store
 import session_manager
+import teach
 import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
@@ -24,6 +25,19 @@ def _split(text):
     return [part.strip() for part in text.split(",") if part.strip()]
 
 
+def free_time(blocks, now):
+    """The gaps of 10 minutes or more from now to 11 PM, so free time shows on the day."""
+    out, at = [], now.replace(second=0, microsecond=0)
+    end = now.replace(hour=23, minute=0, second=0, microsecond=0)
+    for b in sorted(blocks, key=lambda x: x["start"]) + [{"start": end, "end": end}]:
+        gap = min(b["start"], end) - at
+        if gap >= timedelta(minutes=10):
+            out.append({"id": f"free-{at:%H%M}", "title": "Free time", "start": at, "end": at + gap,
+                        "note": f"{int(gap.total_seconds() // 60)} min", "color": "#9AA0AE", "planned": False})
+        at = max(at, b["end"])
+    return out
+
+
 def timeline_blocks(folder, now):
     """What the hour view shows: the planner's blocks, or else today's checklist laid out from now."""
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -34,7 +48,7 @@ def timeline_blocks(folder, now):
         out.append({"id": b["id"], "title": b["title"], "start": b["start"], "end": b["end"], "note": note,
                     "planned": True})
     if out:
-        return out
+        return sorted(out + free_time(out, now), key=lambda b: b["start"])
     items = plan_store.load_day(now.date())["items"]
     flowed = today_flow.flow([dict(i) for i in items if not i["done"]], now.hour * 60 + now.minute, 24 * 60)
     for entry in flowed["blocks"]:
@@ -81,6 +95,10 @@ class PlanTab(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.sub)
         head.addLayout(titles, 1)
+        self.teach_me = QPushButton("Teach me", objectName="Primary")
+        self.teach_me.setCursor(Qt.PointingHandCursor)
+        self.teach_me.clicked.connect(self._teach)
+        head.addWidget(self.teach_me, 0, Qt.AlignVCenter)
         self.plan_day = QPushButton("Plan my day", objectName="Primary")
         self.plan_day.setCursor(Qt.PointingHandCursor)
         self.plan_day.clicked.connect(lambda: self._send(plan_brain.PLAN_PROMPT, shown="Plan my day"))
@@ -239,11 +257,23 @@ class PlanTab(QWidget):
             if current in names:
                 self.names.setCurrentRow(names.index(current))
 
+    def _teach(self):
+        """The block on now (or next) in a fresh Claude chat; with no plan, asks what."""
+        folder = plan_inbox.plan_folder()
+        now = datetime.now()
+        block = next((b for b in (plan_brain.current_blocks(folder, now) if folder else []) if b["end"] > now), None)
+        topic, ok = QInputDialog.getText(self, "Teach me", "Teach me what?",
+                                         text=f"{block['title']}. {block.get('todo', '')}" if block else "")
+        if ok and topic.strip():
+            teach.open_chat(topic)
+
     def _show_note(self, name):
         folder = plan_inbox.plan_folder()
         self.note.setPlainText(plan_brain.read_note(folder, name) if folder and name else "")
 
     def _block_clicked(self, block_id):
+        if block_id.startswith("free-"):
+            return
         folder = plan_inbox.plan_folder()
         if folder and any(str(b["id"]) == block_id for b in plan_brain.current_blocks(folder)):
             self._edit_allowed(block_id)
