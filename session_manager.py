@@ -336,6 +336,38 @@ def _write_state_file():
     os.replace(tmp_path, STATE_PATH)
 
 
+def _clean_guide(guide):
+    """The who-set-this record kept with a session, or None. Anything that is not a dict, or has no usable name, is
+    dropped; text is capped, so a damaged record can never put junk on a popup."""
+    if not isinstance(guide, dict):
+        return None
+    name = guide.get("name")
+    if not isinstance(name, str) or not name.strip():
+        return None
+
+    def text(key, limit=80):
+        value = guide.get(key)
+        return value[:limit] if isinstance(value, str) else None
+
+    def names(key):
+        value = guide.get(key)
+        return [v[:400] for v in value[:600] if isinstance(v, str)] if isinstance(value, list) else None
+
+    cleaned = {
+        "kind": guide.get("kind") if guide.get("kind") in ("command", "block") else "command",
+        "id": text("id", 80) or "", "name": name.strip()[:60], "commandId": text("commandId"),
+        "classSessionId": text("classSessionId"), "className": text("className"), "own": bool(guide.get("own")),
+    }
+    minutes = guide.get("plannedMin")
+    if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 0 < minutes <= 1440:
+        cleaned["plannedMin"] = minutes
+    for key in ("blockIds", "baseAllow"):
+        value = names(key)
+        if value is not None:
+            cleaned[key] = value
+    return cleaned
+
+
 def _load():
     global _state
     if not os.path.exists(STATE_PATH):
@@ -483,38 +515,6 @@ def start_session(
         _save()
         state_events.bump()
     return get_status()
-
-
-def _clean_guide(guide):
-    """The who-set-this record kept with a session, or None. Anything that is not a dict, or has no usable name, is
-    dropped; text is capped, so a damaged record can never put junk on a popup."""
-    if not isinstance(guide, dict):
-        return None
-    name = guide.get("name")
-    if not isinstance(name, str) or not name.strip():
-        return None
-
-    def text(key, limit=80):
-        value = guide.get(key)
-        return value[:limit] if isinstance(value, str) else None
-
-    def names(key):
-        value = guide.get(key)
-        return [v[:400] for v in value[:600] if isinstance(v, str)] if isinstance(value, list) else None
-
-    cleaned = {
-        "kind": guide.get("kind") if guide.get("kind") in ("command", "block") else "command",
-        "id": text("id", 80) or "", "name": name.strip()[:60], "commandId": text("commandId"),
-        "classSessionId": text("classSessionId"), "className": text("className"), "own": bool(guide.get("own")),
-    }
-    minutes = guide.get("plannedMin")
-    if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and 0 < minutes <= 1440:
-        cleaned["plannedMin"] = minutes
-    for key in ("blockIds", "baseAllow"):
-        value = names(key)
-        if value is not None:
-            cleaned[key] = value
-    return cleaned
 
 
 def update_guide(guide):
