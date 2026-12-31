@@ -34,6 +34,7 @@ SNOOZE_MINUTES = 5
 MAX_SNOOZES = 2
 LATER_MINUTES = 30
 MOVED = "block moved"
+RAN_OVER = "not finished: something else ran in its place"
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 40
 MAX_FILE_BYTES = 64 * 1024
@@ -125,6 +126,16 @@ def load_blocks(folder, now):
     return schedule_inbox.apply(_planned_blocks(folder, now), now)
 
 
+def _own_ids(blocks):
+    """Claude sometimes gives two blocks the same id; starting or moving one must not be the other."""
+    seen = set()
+    for b in blocks:
+        while b["id"] in seen:
+            b["id"] += "b"
+        seen.add(b["id"])
+    return blocks
+
+
 def _planned_blocks(folder, now):
     """The blocks of the newest plan file for that day; [] if there is none."""
     day = now.strftime("%Y-%m-%d")
@@ -146,7 +157,7 @@ def _planned_blocks(folder, now):
         # A half-synced file reads properly on a later tick.
         logger.warning("could not read plan %s", names[0])
         return []
-    return with_meals([b for b in (_parse_block(raw, day) for raw in blocks) if b])
+    return with_meals(_own_ids([b for b in (_parse_block(raw, day) for raw in blocks) if b]))
 
 
 def _load_state():
@@ -209,15 +220,65 @@ def current_task(title, now=None):
     return (live or matches)[0]["todo"] if matches else ""
 
 
-def _drop_moved(sessions, blocks):
-    """A paused block that the plan has since moved or removed is over: left alone it keeps coming back."""
+def _drop_moved(sessions, blocks, now=None, folder=None):
+    """The running block follows the plan. Moved, removed or renamed in it: it is over (left alone it would keep him
+    locked, or keep coming back). Longer or shorter in it: so is the session."""
     status = sessions.get_status()
-    if not (blocks and status.get("isActive") and status.get("isPaused") and status.get("source") == "plan"
-            and status.get("endTime")):
+    if not (blocks and status.get("isActive") and status.get("source") == "plan" and status.get("endTime")):
         return
     end = datetime.fromisoformat(status["endTime"])
-    if not any(b["title"] == status.get("eventTitle") and abs((b["end"] - end).total_seconds()) < 90 for b in blocks):
+    same = [b for b in blocks if b["title"] == status.get("eventTitle")]
+    if any(abs((b["end"] - end).total_seconds()) < 90 for b in same):
+        return
+    if status.get("isPaused") and not (now and any(b["start"] <= now < b["end"] for b in same)):
         sessions.end_session("manual", MOVED)
+        return
+    # running: only when the plan was written after it started, so a computer with an older copy leaves it alone
+    if now is None or not folder or _newest(folder, now) < f"{datetime.fromisoformat(status['startTime']):%H%M}":
+        return
+    live = next((b for b in same if b["start"] <= now < b["end"]), None)
+    if live:
+        sessions.set_end(live["end"])
+    else:
+        sessions.end_session("manual", MOVED)
+
+
+def _end_ran_over(sessions, now):
+    """A block set aside for another session keeps its clock end. Past it, it is over, and the coach finds the rest a time."""
+    for parked in sessions.get_status().get("parkedSessions") or []:
+        if parked.get("source") == "plan" and parked.get("endTime") and datetime.fromisoformat(parked["endTime"]) <= now:
+            sessions.end_parked_session(parked["parkId"], "manual", RAN_OVER)
+
+
+def _newest(folder, now):
+    """The time in the name of that day's newest plan, "" without one."""
+    day = now.strftime("%Y-%m-%d")
+    try:
+        return max((m[2] for n in os.listdir(folder) if (m := _NAME.match(n)) and m[1] == day), default="")
+    except OSError:
+        return ""
+
+
+_REST_OF = re.compile(r"^(?:(?:make-?up|finish|continue|redo|rest(?: of)?|the rest(?: of)?)\s*:?\s+)+(?=\S)", re.I)
+_PART = re.compile(r"\s*(?:[,(:-]\s*)(?:the )?(?:rest|cont(?:inued|\.)?|part \d+|\d+ of \d+)\)?\s*$", re.I)
+
+
+def plain_title(title):
+    """The block's own name when this one is the rest of it: "Make-up: X", "Finish: X", "X (the rest)" are X."""
+    text = str(title or "").strip()
+    return _PART.sub("", _REST_OF.sub("", text)) or text
+
+
+def _sites(always, block):
+    """What a block may open. Claude so he can be taught, except in a mock contest, which has contest rules."""
+    if re.search(r"\bmock\b", block["title"], re.I) and not _is_after_mock(block["title"]):
+        return [s for s in list(always) + block["sites"] if not re.search(
+            r"claude\.ai|usaco\.guide|chatgpt|openai|gemini|copilot", str(s), re.I)]
+    return list(always) + block["sites"] + ["claude.ai"]
+
+
+def _is_after_mock(title):
+    return bool(re.search(r"upsolve|review|go over|fix", title, re.I))
 
 
 def _task_of(block):
@@ -245,7 +306,8 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
     done, holds = _day_state(day)
     with CHANGING:
         blocks = load_blocks(folder, now)
-        _drop_moved(sessions, blocks)
+        _drop_moved(sessions, blocks, now, folder)
+        _end_ran_over(sessions, now)
     for block in blocks:
         key = f"{block['id']}@{block['start']:%H:%M}"
         if key in done or now >= block["end"] or is_rest(block):
@@ -280,7 +342,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
             (block["end"] - now).total_seconds() / 60,
             "hard",
             [p for p in settings.get("processBlocklist", []) if str(p).lower() not in allowed_apps],
-            list(settings.get("domainWhitelist", [])) + block["sites"] + ["claude.ai"],     # so he can be taught
+            _sites(settings.get("domainWhitelist", []), block),
             source="plan",
             event_id=_task_of(block),
             event_title=block["title"],

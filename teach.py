@@ -15,7 +15,8 @@ logger = logging.getLogger(__name__)
 def is_lesson(block):
     """A block he is to be taught in: the plan says so, or its title or to-do reads like a lesson."""
     title, todo = str(block.get("title", "")), str(block.get("todo", ""))
-    name = title.lower()
+    import plan_inbox
+    name = plan_inbox.plain_title(title).lower()
     if name.startswith("physics") and "packet" not in name:     # physics is taught; the packet is his to do
         return True
     return name.startswith(("learn", "teach")) or bool(_LESSON.search(f"{title} {todo}"))

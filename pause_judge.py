@@ -93,7 +93,8 @@ def add_makeup(blocks, title, minutes, now):
     at = (now + timedelta(minutes=6)).replace(second=0, microsecond=0)
     end_of_day = now.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0)
     source = next((b for b in blocks if b["title"] == title), {})
-    added, left = [], minutes
+    added, left, taken = [], minutes, {str(b.get("id")) for b in blocks}
+    name = re.sub(r"^(?:make-?up:\s*)+", "", str(title), flags=re.I)        # making up a make-up is still the same work
     # Once his free time for the night has started, nothing is put after it.
     last_work = max((b["end"] for b in blocks if not plan_inbox.is_rest(b)), default=now)
     done = min((b["start"] for b in blocks if b["title"].lower().startswith("free time") and b["start"] >= last_work),
@@ -103,7 +104,11 @@ def add_makeup(blocks, title, minutes, now):
         gap = int((min(block["start"], end_of_day) - at).total_seconds() // 60)
         if left and gap >= min(10, left):
             length = min(gap, left)
-            added.append({"id": f"makeup-{at:%H%M}", "title": f"Make-up: {title}"[:80],
+            ident = f"makeup-{at:%H%M}"
+            while ident in taken:
+                ident += "b"
+            taken.add(ident)
+            added.append({"id": ident, "title": f"Make-up: {name}"[:80],
                           "todo": source.get("todo", ""), "start": at, "end": at + timedelta(minutes=length),
                           "sites": source.get("sites", []), "apps": source.get("apps", [])})
             left -= length

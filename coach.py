@@ -371,7 +371,7 @@ _ACT = (
     "- changes: only when what he said calls for it. {\"do\":\"resize\",\"id\":\"..\",\"minutes\":40} sets a block's full length, "
     "{\"do\":\"move\",\"id\":\"..\",\"start\":\"16:30\"}, {\"do\":\"add\",\"title\":\"..\",\"todo\":\"..\",\"start\":\"20:00\",\"minutes\":25}. "
     "{\"do\":\"remove\",\"id\":\"..\"} only for a block whose task is gone or done. Later blocks shift by themselves. Lengthen when the work is really bigger. Shorten when he is done or something real came "
-    "up, and then add the unfinished part to a gap later today or another day. Never shorten just because he is bored. Meals "
+    "up, and then add the unfinished part to a gap later today or another day, under exactly the same title, so its review or lesson opens. Never shorten just because he is bored. Meals "
     "and breaks are his: never put work on them.\n"
     "To add a block on a later day give it \"day\":\"YYYY-MM-DD\", only a day listed under Next days, in a gap after "
     "that day's first block: he may be at school before it.\n"
@@ -397,6 +397,8 @@ def _consider(what, sessions, now, ask_fn, again=True):
     status = sessions.get_status()
     blocks = plan_inbox.load_blocks(folder, now) if folder else []
     opened = [a.get("domain") for a in status.get("domainWhitelistAdditions") or []] if status.get("isActive") else []
+    if status.get("isActive") and status.get("isPaused") and status.get("source") != "plan":
+        status = {}                      # something set aside earlier, maybe days ago: not what he is doing now
     session = {"block": status.get("eventTitle"), "paused": status.get("isPaused"), "ends": status.get("endTime"),
                "opened_sites": opened} if status.get("isActive") else "nothing running"
     talk = [f"{m['at'][11:16]} {m['who']}: {m['text']}" for m in thread()[-12:] if m["at"][:10] == f"{now:%Y-%m-%d}"]
@@ -623,7 +625,7 @@ def _show_his_words(new, now):
     told = set(_load().get("told", []))
     for key, text in new:
         found = next((label.format(*m.groups()) for p, label in _TYPED if (m := p.fullmatch(text))), None)
-        if found and key not in told:
+        if found and key not in told and plan_inbox.RAN_OVER not in text:
             say("me", found, now)
     with _lock:
         data = _load()
