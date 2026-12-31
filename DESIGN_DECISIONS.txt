@@ -1556,3 +1556,8 @@ labels inside clickable cards stay unselectable; clicks never break.
   only while a browser's Claude tab is in front, because claude.ai only pre-fills ?q=. Windows only.
 - The teaching chat writes "Lesson <date> <time>.md" ending "Another session: yes, N min"; CARMEN books that
   into a free gap. A note was chosen over an API so the chat needs nothing but Drive.
+
+2026-12-31 -- Lessons moved inside CARMEN
+- Supersedes the claude.ai ?q= chat: pressing Enter in a browser failed for him. A lesson is now a CARMEN window
+  with its own Claude Code session (--session-id/--resume, so it never mixes with the planner chat) in the brain
+  folder. Sends itself and writes notes directly. Cost: no LaTeX rendering and no Canvas access; it reads notes.

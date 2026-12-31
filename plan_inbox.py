@@ -295,6 +295,14 @@ def _started(block=None):
     _on_gui(show)
 
 
+def _open_lesson(topic, until):
+    def show():
+        from qt_ui import lesson_window
+        lesson_window.open_lesson(plan_folder(), topic, until)
+
+    _on_gui(show)
+
+
 def start(stop_event):
     import threading
 
@@ -307,7 +315,8 @@ def start(stop_event):
                     import session_manager
                     import teach
                     now = datetime.now()
-                    teach.open_for_running(session_manager.get_status(), load_blocks(plan_folder(), now), now)
+                    teach.open_for_running(session_manager.get_status(), load_blocks(plan_folder(), now), now,
+                                           _open_lesson)
                 if ticks % SUMMARY_SECONDS == 0:
                     if plan_folder():
                         import teach
