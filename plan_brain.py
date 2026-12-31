@@ -2,6 +2,7 @@
 for the planner to read, plan edits, and a chat with Claude Code working in that folder."""
 import json
 import os
+import re
 import shutil
 import subprocess
 from datetime import datetime
@@ -39,6 +40,22 @@ def read_note(folder, name):
             return f.read(200_000)
     except (OSError, UnicodeError):
         return ""
+
+
+_LINK = re.compile(r"\[\[([^\]|#]+)")
+
+
+def graph(texts):
+    """(names, links) from {file name: text}: a link is a pair of notes joined by [[Name]]."""
+    names = sorted(texts)
+    by_title = {os.path.splitext(n)[0].lower(): i for i, n in enumerate(names)}
+    links = set()
+    for i, name in enumerate(names):
+        for target in _LINK.findall(texts[name]):
+            j = by_title.get(target.strip().lower())
+            if j is not None and j != i:
+                links.add((min(i, j), max(i, j)))
+    return names, sorted(links)
 
 
 def board_text(board, tasks, quick):
