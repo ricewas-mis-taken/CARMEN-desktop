@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -26,6 +26,7 @@ def folder(tmp_path, monkeypatch):
     pointer.write_text(str(tmp_path), encoding="utf-8")
     monkeypatch.setattr(plan_inbox, "FOLDER_FILE", str(pointer))
     monkeypatch.setattr(plan_inbox, "STATE_PATH", str(tmp_path / "state.json"))
+    monkeypatch.setattr(plan_inbox, "_pending", {})
     return tmp_path
 
 
@@ -98,3 +99,50 @@ def test_summary_lists_today_without_sites(folder):
     assert "16:30-17:20 Calc: ended natural, 2 slips" in text
     assert "secret" not in text and "01-03" not in text
     assert not plan_inbox.write_summary(now=NOW, history=history)
+
+
+def prompted(sessions, seconds=0, idle=0, asked=None):
+    asked = [] if asked is None else asked
+    result = plan_inbox.tick(now=NOW + timedelta(seconds=seconds), sessions=sessions, settings={},
+                             ask=lambda *a: asked.append(a), idle_seconds=idle)
+    return result, asked
+
+
+def test_warns_five_minutes_before(folder):
+    write(folder, "plan-2027-01-04-0750.json", block("16:44", "17:20"))
+    seen = []
+    for _ in range(2):
+        plan_inbox.tick(now=NOW, sessions=FakeSessions(), notify=lambda t, b: seen.append(t))
+    assert seen == ["Coming up"]
+
+
+def test_asks_first_then_starts_if_ignored(folder):
+    write(folder, "plan-2027-01-04-0750.json", block())
+    sessions = FakeSessions()
+    result, asked = prompted(sessions)
+    assert result is None and len(asked) == 1 and not sessions.started
+    assert prompted(sessions, 60)[0] is None
+    assert prompted(sessions, 121)[0] == "Calc"
+
+
+def test_away_never_starts(folder):
+    write(folder, "plan-2027-01-04-0750.json", block())
+    sessions = FakeSessions()
+    prompted(sessions)
+    prompted(sessions, 200, idle=700)
+    assert not sessions.started
+    assert len(prompted(sessions, 220)[1]) == 1     # asks again on return
+
+
+def test_snooze_and_skip(folder):
+    write(folder, "plan-2027-01-04-0750.json", block())
+    sessions = FakeSessions()
+    plan_inbox.answer("calc@16:30", "snooze")
+    prompted(sessions)
+    assert prompted(sessions, 300) == (None, [])
+    assert len(prompted(sessions, 601)[1]) == 1
+    plan_inbox.answer("calc@16:30", "skip")
+    prompted(sessions, 610)
+    assert prompted(sessions, 900) == (None, []) and not sessions.started
+    plan_inbox.write_summary(now=NOW, history=[])
+    assert "Calc: skipped" in (folder / "CARMEN 2027-01-04.md").read_text(encoding="utf-8")
