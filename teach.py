@@ -70,7 +70,7 @@ def send_when_ready(front_title=_front_title, enter=_enter, sleep=time.sleep):
     for _ in range(30):
         sleep(1)
         if ready():
-            sleep(3)            # the title appears before the box is ready
+            sleep(7)            # the title appears before the text is filled in
             if ready():
                 enter()
                 return True
