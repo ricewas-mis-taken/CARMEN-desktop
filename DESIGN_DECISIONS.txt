@@ -1447,3 +1447,6 @@ labels inside clickable cards stay unselectable; clicks never break.
 - A running or paused session is never replaced, and a block starts once.
 - New file names per revision, because the Drive connector that writes them cannot be relied on to edit.
 - No extension change: it sees an ordinary session.
+
+2026-12-30 -- Plan sessions are always soft lock
+- They start unattended, so they do not inherit a last-used hard lock.
