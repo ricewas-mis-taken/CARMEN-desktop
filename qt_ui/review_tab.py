@@ -430,6 +430,7 @@ def _problem_meta(problem):
     fastest = _fastest_display(problem)
     if fastest != "--:--":
         parts.append(f"fastest {fastest}")
+    parts.append(f"plan {review_store.estimate_minutes(review_store.list_sessions(problem['id']))} min")
     return ", ".join(parts)
 
 

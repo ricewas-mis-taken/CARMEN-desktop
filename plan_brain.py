@@ -58,7 +58,7 @@ def graph(texts):
     return names, sorted(links)
 
 
-def board_text(board, tasks, quick):
+def board_text(board, tasks, quick, reviews=()):
     lines = ["# CARMEN board", "", "## Board (importance 1-10)"]
     lines += [f"- [{t.get('importance', 5)}] {t.get('name', '')}"
               + (f" (due {t['dueDate']})" if t.get("dueDate") else "") for t in board]
@@ -66,14 +66,22 @@ def board_text(board, tasks, quick):
     lines += [f"- {t.get('name', '')}: {t.get('targetMinutes', 0)} min, {t.get('recurrence', '')}"
               for t in tasks if not t.get("archived")]
     lines += ["", "## Quick notes"] + [f"- {item}" for item in quick if item.strip()]
+    if reviews:
+        lines += ["", "## Review problems due (plan each for exactly these minutes)"]
+        lines += [f"- {name} ({subject}): {minutes} min" for name, subject, minutes in reviews]
     return "\n".join(lines) + "\n"
 
 
 def export_board(folder):
     import board_store
     import quicknote_store
+    import review_store
     import tasks_store
-    text = board_text(board_store.list_active_tasks(), tasks_store.load_tasks(), quicknote_store.load()[0])
+    today = date.today()
+    reviews = [(p["name"], p["subjectName"], review_store.estimate_minutes(review_store.list_sessions(p["id"])))
+               for p in review_store.problems_between(today, today)]
+    text = board_text(board_store.list_active_tasks(), tasks_store.load_tasks(), quicknote_store.load()[0],
+                      reviews)
     if text == read_note(folder, BOARD_FILE):
         return
     with open(os.path.join(folder, BOARD_FILE), "w", encoding="utf-8") as f:

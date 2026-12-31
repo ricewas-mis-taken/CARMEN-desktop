@@ -12,6 +12,7 @@ The interval math itself lives in review_scheduler.py (kept import-free of
 sqlite/Flask/PySide6 so it's separately unit-testable); this module just
 calls it and persists the result.
 """
+import math
 import json
 import os
 import sqlite3
@@ -1855,6 +1856,19 @@ def finish_review_for_problem(problem_id, duration_seconds, self_solved=True, sh
     persisted state is what supplies problem_id/started_at/duration_seconds
     in that case."""
     return _apply_review_outcome(problem_id, max(0, int(duration_seconds)), self_solved, shakiness, started_at=started_at)
+
+
+NEW_REVIEW_MINUTES = 50
+
+
+def estimate_minutes(sessions):
+    """How long to plan for one review, from its history (newest first, as list_sessions gives it): 50 for a
+    problem never reviewed or lately not solved alone; otherwise its slowest recent solve plus some slack."""
+    recent = sessions[:3]
+    if not recent or any(s.get("selfSolved") is False for s in recent):
+        return NEW_REVIEW_MINUTES
+    slowest = max(s["durationSeconds"] for s in recent) / 60
+    return min(90, max(15, math.ceil(slowest * 1.3 / 5) * 5))
 
 
 def list_sessions(problem_id):
