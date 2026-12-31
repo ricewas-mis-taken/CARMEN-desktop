@@ -50,3 +50,32 @@ def test_teaching_chat_link_carries_the_topic_and_the_brain():
     teach.open_chat("work & energy", open_url=opened.append)
     assert opened[0].startswith("https://claude.ai/new?q=Teach%20me%20this%3A%20work%20%26%20energy")
     assert "Obsidian" in teach.prompt("x")
+
+
+def test_pausing_a_planned_block_shortens_it_and_it_ends_on_time(isolate_state, isolate_config):
+    import session_manager
+    session_manager.start_session(50, "soft", [], [], source="plan", event_title="calc")
+    end = session_manager.get_status()["endTime"]
+    session_manager.pause_session("interrupted", "snack")
+    session_manager.resume_session()
+    assert session_manager.get_status()["endTime"] == end
+    session_manager.pause_session("interrupted", "snack")
+    session_manager._state["endTime"] = (datetime.now() - timedelta(seconds=1)).isoformat()
+    assert session_manager.get_status()["isActive"] is False
+
+
+def test_a_paused_block_that_was_moved_is_dropped(isolate_state, isolate_config):
+    import session_manager
+    session_manager.start_session(50, "soft", [], [], source="plan", event_title="calc")
+    session_manager.pause_session("interrupted", "mom")
+    end = datetime.fromisoformat(session_manager.get_status()["endTime"])
+    plan_inbox._drop_moved(session_manager, [{"title": "calc", "end": end}])
+    assert session_manager.get_status()["isActive"]
+    plan_inbox._drop_moved(session_manager, [{"title": "calc", "end": end + timedelta(minutes=30)}])
+    assert not session_manager.get_status()["isActive"]
+
+
+def test_makeup_splits_across_gaps():
+    blocks = [block("calc", (17, 0), (17, 50)), block("phys", (18, 30), (23, 0))]
+    added = pause_judge.add_makeup(blocks, "calc", 40, NOW)[len(blocks):]
+    assert [int((b["end"] - b["start"]).total_seconds() // 60) for b in added] == [24, 16]

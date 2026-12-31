@@ -903,7 +903,15 @@ def _get_status_locked():
     that already hold _lock — _lock isn't reentrant, so get_status() itself
     can't be called from inside another with _lock: block."""
     seconds_remaining = 0
-    if _state["isActive"] and _state["isPaused"]:
+    if _state["isActive"] and _state["isPaused"] and _state["source"] == "plan" and _state["endTime"]:
+        # A planned block ends at its clock time, paused or not: pausing shortens it.
+        end_time = datetime.fromisoformat(_state["endTime"])
+        seconds_remaining = max(0, int((end_time - datetime.now()).total_seconds()))
+        if seconds_remaining == 0:
+            _pending_natural_end["value"] = _finalize_to_history_locked(end_time, end_type="natural")
+            if _state["isActive"] and _state["isPaused"]:
+                seconds_remaining = _state["frozenSecondsRemaining"] or 0
+    elif _state["isActive"] and _state["isPaused"]:
         # Timer is frozen — return the exact value it was frozen at instead
         # of recomputing from endTime, and never self-finalize a "natural
         # end" while paused (the deadline math below is the only thing that
@@ -928,6 +936,7 @@ def _get_status_locked():
         "isActive": _state["isActive"],
         "isPaused": _state["isPaused"],
         "startTime": _state["startTime"],
+        "endTime": _state["endTime"],
         "secondsRemaining": seconds_remaining,
         "lockMode": _state["lockMode"],
         "processBlocklist": list(_state["processBlocklist"]),
@@ -1381,7 +1390,11 @@ def resume_session():
 
         now = datetime.now()
         frozen_remaining = _state["frozenSecondsRemaining"] or 0
-        _state["endTime"] = (now + timedelta(seconds=frozen_remaining)).isoformat()
+        if _state["source"] != "plan":      # a planned block keeps its clock end
+            _state["endTime"] = (now + timedelta(seconds=frozen_remaining)).isoformat()
+        elif _state["endTime"] and datetime.fromisoformat(_state["endTime"]) <= now:
+            _get_status_locked()            # its time is over: end it instead
+            return _get_status_locked()
         _state["isPaused"] = False
         _state["pausedAt"] = None
         _state["frozenSecondsRemaining"] = None

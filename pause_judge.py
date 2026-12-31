@@ -67,21 +67,21 @@ def ask(title, minutes, reasons, run=subprocess.run):
 
 
 def add_makeup(blocks, title, minutes, now):
-    """`blocks` plus a make-up block in the first free gap long enough, or None if the day is full."""
-    start = (now + timedelta(minutes=6)).replace(second=0, microsecond=0)
-    length = timedelta(minutes=minutes)
-    for block in sorted(blocks, key=lambda b: b["start"]):
-        if block["end"] <= start:
-            continue
-        if start + length <= block["start"]:
-            break
-        start = block["end"]
-    if start + length > now.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0):
-        return None
+    """`blocks` plus "Make-up" time in the free gaps from now (split if it has to), or None if it cannot all fit."""
+    at = (now + timedelta(minutes=6)).replace(second=0, microsecond=0)
+    end_of_day = now.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0)
     source = next((b for b in blocks if b["title"] == title), {})
-    return blocks + [{"id": f"makeup-{start:%H%M}", "title": f"Make-up: {title}"[:80],
-                      "todo": source.get("todo", ""), "start": start, "end": start + length,
-                      "sites": source.get("sites", []), "apps": source.get("apps", [])}]
+    added, left = [], minutes
+    for block in sorted(blocks, key=lambda b: b["start"]) + [{"start": end_of_day, "end": end_of_day}]:
+        gap = int((min(block["start"], end_of_day) - at).total_seconds() // 60)
+        if left and gap >= min(10, left):
+            length = min(gap, left)
+            added.append({"id": f"makeup-{at:%H%M}", "title": f"Make-up: {title}"[:80],
+                          "todo": source.get("todo", ""), "start": at, "end": at + timedelta(minutes=length),
+                          "sites": source.get("sites", []), "apps": source.get("apps", [])})
+            left -= length
+        at = max(at, block["end"])
+    return None if left else blocks + added
 
 
 def check(now=None, history=None, ask_fn=ask, notify=None):
@@ -102,8 +102,9 @@ def check(now=None, history=None, ask_fn=ask, notify=None):
     verdicts = []
     for entry in history:
         key = f"{entry.get('startTime')}"
-        if (entry.get("source") != "plan" or not str(entry.get("endTime", "")).startswith(f"{now:%Y-%m-%d}")
-                or key in judged):
+        today = f"{now:%Y-%m-%d}"
+        if (entry.get("source") != "plan" or key in judged or entry.get("reason") == plan_inbox.MOVED
+                or not key.startswith(today) or not str(entry.get("endTime", "")).startswith(today)):
             continue
         seconds, reasons = pauses(entry)
         if seconds >= MIN_PAUSE_SECONDS:

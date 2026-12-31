@@ -32,6 +32,7 @@ ANSWER_SECONDS = 180
 SNOOZE_MINUTES = 5
 MAX_SNOOZES = 2
 LATER_MINUTES = 30
+MOVED = "block moved"
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 12
 MAX_FILE_BYTES = 64 * 1024
@@ -158,6 +159,17 @@ def current_task(title, now=None):
     return (live or matches)[0]["todo"] if matches else ""
 
 
+def _drop_moved(sessions, blocks):
+    """A paused block that the plan has since moved or removed is over: left alone it keeps coming back."""
+    status = sessions.get_status()
+    if not (blocks and status.get("isActive") and status.get("isPaused") and status.get("source") == "plan"
+            and status.get("endTime")):
+        return
+    end = datetime.fromisoformat(status["endTime"])
+    if not any(b["title"] == status.get("eventTitle") and abs((b["end"] - end).total_seconds()) < 90 for b in blocks):
+        sessions.end_session("manual", MOVED)
+
+
 def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=None):
     """Warns ahead of a block, asks if he is ready, and starts it. Returns its title if it started one."""
     now = now or datetime.now()
@@ -168,7 +180,9 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
         import session_manager as sessions
     day = now.strftime("%Y-%m-%d")
     done, holds = _day_state(day)
-    for block in load_blocks(folder, now):
+    blocks = load_blocks(folder, now)
+    _drop_moved(sessions, blocks)
+    for block in blocks:
         key = f"{block['id']}@{block['start']:%H:%M}"
         if key in done or now >= block["end"]:
             continue
