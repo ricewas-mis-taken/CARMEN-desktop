@@ -1,18 +1,11 @@
-"""Opens a fresh Claude chat that teaches a planned block, sends it, and books the next session
-when the lesson note in the brain asks for one."""
+"""What a lesson is told, which blocks are lessons, and booking the next one when the lesson note asks."""
 import logging
 import os
 import re
-import sys
-import threading
-import time
-import webbrowser
-from urllib.parse import quote
 
 MAX_TOPIC = 600
 _LESSON = re.compile(r"\b(teach|learn|lesson)\b", re.I)
 _NEXT = re.compile(r"^\W*another session\W*yes\D+(\d{1,3})\s*min", re.I | re.M)
-_BROWSERS = ("chrome", "edge", "firefox", "brave", "opera")
 FOLLOW_UP_STATE = "lesson_followups.json"
 OPENED_STATE = "lessons_opened.json"
 
@@ -29,65 +22,23 @@ def is_lesson(block):
 
 
 def prompt(topic, until=None):
-    stop = (f"We have until {until:%H:%M} today. Check the time as we go; 5 minutes before, stop and wrap up.\n"
+    stop = (f"We have until {until:%H:%M}. Every message starts with the time; 5 minutes before, wrap up.\n"
             if until else "")
     return (
         "You are my teacher for this session: " + " ".join(str(topic).split())[:MAX_TOPIC] + "\n" + stop +
-        "1. Before saying anything to me, read my Obsidian brain: the Google Drive folder named Lucas "
-        "(lucastangsd@gmail.com), newer notes win, including earlier Lesson notes and the test announcement. "
-        "Read my Canvas announcements too if you can. Never ask me what you can look up.\n"
+        "1. Before saying anything to me, read the notes in this folder (my Obsidian brain): newer notes win, "
+        "including earlier Lesson notes and the test announcement. Never ask me what you can look up.\n"
         "2. Find what I know: a short diagnostic, one question at a time. Skip what I already have.\n"
         "3. Teach the gaps one small chunk at a time in plain English, with a worked example, then make me do one "
         "alone and wait. Do not give the answer until I try. Bring missed ideas back later.\n"
         "4. Make multiple choice and free response questions matching the announced test's format and topics.\n"
-        "5. At the end (time up, or I say stop) save a note to that folder as a plain .md file named "
-        "'Lesson YYYY-MM-DD HHMM.md': what we covered, what I got wrong, what is left, and one last line that is "
-        "exactly 'Another session: yes, N min' or 'Another session: no'.\n"
-        "Start now.")
+        "5. Keep a note here named 'Lesson YYYY-MM-DD HHMM.md' and rewrite it after every answer of mine: what we "
+        "covered, what I got wrong, what is left. Only when the lesson ends (time up, or I say stop), add one last "
+        "line that is exactly 'Another session: yes, N min' or 'Another session: no'.\n"
+        "Write math in plain text with symbols like ½mv², never LaTeX: this window cannot draw it. Start now.")
 
 
-def url(topic, until=None):
-    return "https://claude.ai/new?q=" + quote(prompt(topic, until))
-
-
-def _front_title():
-    import ctypes
-    user32 = ctypes.windll.user32
-    text = ctypes.create_unicode_buffer(300)
-    user32.GetWindowTextW(user32.GetForegroundWindow(), text, 300)
-    return text.value
-
-
-def _enter():
-    import ctypes
-    for flags in (0, 2):
-        ctypes.windll.user32.keybd_event(0x0D, 0, flags, 0)
-
-
-def send_when_ready(front_title=_front_title, enter=_enter, sleep=time.sleep):
-    """claude.ai only fills the message in. Presses Enter once, and only while a Claude tab in a browser is in
-    front, so the key can never land anywhere else."""
-    def ready():
-        title = front_title().lower()
-        return "claude" in title and any(b in title for b in _BROWSERS)
-
-    for _ in range(30):
-        sleep(1)
-        if ready():
-            sleep(7)            # the title appears before the text is filled in
-            if ready():
-                enter()
-                return True
-    return False
-
-
-def open_chat(topic, until=None, open_url=webbrowser.open):
-    open_url(url(topic, until))
-    if sys.platform == "win32" and open_url is webbrowser.open:
-        threading.Thread(target=send_when_ready, daemon=True).start()
-
-
-def open_for_running(status, blocks, now, state_path=None, open_=None):
+def open_for_running(status, blocks, now, open_, state_path=None):
     """Opens the lesson for the planned block being worked on, once. Covers a block that started before Carmen
     could open one (an update or relaunch), as well as a fresh start."""
     import json
@@ -109,7 +60,7 @@ def open_for_running(status, blocks, now, state_path=None, open_=None):
     os.makedirs(os.path.dirname(state_path), exist_ok=True)
     with open(state_path, "w", encoding="utf-8") as f:
         json.dump((opened + [key])[-100:], f)
-    (open_ or open_chat)(f"{block['title']}. {block.get('todo', '')}", until=block["end"])
+    open_(f"{block['title']}. {block.get('todo', '')}", until=block["end"])
     return True
 
 

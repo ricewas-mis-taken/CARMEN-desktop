@@ -3,6 +3,7 @@ from datetime import datetime
 
 import plan_inbox
 import teach
+from qt_ui import lesson_window
 
 NOW = datetime(2027, 1, 4, 18, 0)
 
@@ -19,13 +20,20 @@ def test_prompt_has_the_method_the_stop_time_and_the_note():
         assert part in text
 
 
-def test_enter_only_goes_to_a_claude_browser_tab():
-    pressed = []
-    titles = iter(["Code - claude", "New chat - Claude - Google Chrome", "New chat - Claude - Google Chrome"])
-    assert teach.send_when_ready(lambda: next(titles), lambda: pressed.append(1), lambda s: None)
-    assert pressed == [1]
-    assert not teach.send_when_ready(lambda: "Discord", lambda: pressed.append(1), lambda s: None)
-    assert pressed == [1]
+def test_the_lesson_window_sends_itself_and_keeps_one_session(qtbot, tmp_path):
+    calls = []
+
+    def fake(folder, message, session, first):
+        calls.append((message, session, first))
+        return True, "What is work?"
+
+    window = lesson_window.LessonWindow(str(tmp_path), "Physics: energy", None, ask_fn=fake)
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: len(calls) == 1 and not window._busy)
+    window.entry.setText("force times distance")
+    window._typed()
+    qtbot.waitUntil(lambda: len(calls) == 2 and not window._busy)
+    assert "Physics: energy" in calls[0][0] and calls[0][2] and not calls[1][2] and calls[0][1] == calls[1][1]
 
 
 def test_a_lesson_note_books_one_more_session(tmp_path, monkeypatch):
@@ -48,5 +56,5 @@ def test_the_block_being_worked_on_gets_one_lesson_chat(tmp_path):
     status = {"isActive": True, "isPaused": False, "source": "plan", "eventTitle": block["title"]}
     opened, path = [], str(tmp_path / "o.json")
     for _ in range(2):
-        teach.open_for_running(status, [block], NOW, path, lambda *a, **k: opened.append(a))
+        teach.open_for_running(status, [block], NOW, lambda *a, **k: opened.append(a), path)
     assert len(opened) == 1
