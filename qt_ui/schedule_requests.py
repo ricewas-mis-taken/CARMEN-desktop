@@ -2,7 +2,8 @@
 import logging
 import threading
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
 import schedule_inbox
@@ -43,6 +44,12 @@ class ScheduleRequests(QFrame):
             label.setTextFormat(Qt.PlainText)
             label.setWordWrap(True)
             line.addWidget(label, 1)
+            if entry.get("email"):
+                mail = QPushButton("Email", objectName="Segment")
+                mail.setToolTip(entry["email"])
+                mail.setCursor(Qt.PointingHandCursor)
+                mail.clicked.connect(lambda _=False, to=entry["email"]: QDesktopServices.openUrl(QUrl(f"mailto:{to}")))
+                line.addWidget(mail, 0, Qt.AlignVCenter)
             for text, accept, name in (("Accept", True, "Primary"), ("Decline", False, "Segment")):
                 button = QPushButton(text, objectName=name)
                 button.setCursor(Qt.PointingHandCursor)
