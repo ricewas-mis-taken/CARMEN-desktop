@@ -55,7 +55,7 @@ _OVERLAY_STYLESHEET = """
     }
     QLabel#LockOverlayBy {
         color: #C9CEFA;
-        font-size: 12px;
+        font-size: 14px;
         font-weight: 600;
     }
     QProgressBar {

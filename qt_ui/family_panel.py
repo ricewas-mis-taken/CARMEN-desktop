@@ -220,7 +220,7 @@ class FamilyPanel(QWidget):
         if label is None:
             return
         try:
-            label.setStyleSheet(f"color:{'#B42318' if error else '#1B2230'};font-size:12.5px;")
+            label.setStyleSheet(f"color:{'#B42318' if error else '#1B2230'};font-size:14px;")
             label.setText(text)
             label.setVisible(bool(text))
         except RuntimeError:
@@ -389,7 +389,7 @@ class FamilyPanel(QWidget):
             weight = "700" if not n["read"] else "400"
             line = QLabel(n["text"])
             line.setWordWrap(True)
-            line.setStyleSheet(f"font-size:13px;font-weight:{weight};background:transparent;")
+            line.setStyleSheet(f"font-size:14px;font-weight:{weight};background:transparent;")
             box.addWidget(line)
             box.addWidget(note(f"{_when(n['atMs'])}" + (f"  ·  {n['by']}" if n.get("by") else ""), size=11.5))
             if n.get("kind") == "link_push" and is_safe_http_url(n.get("url")):
