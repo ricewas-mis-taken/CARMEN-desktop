@@ -84,13 +84,13 @@ _URL_RE = re.compile(r"^https?://[^\s]+\.[^\s]+$", re.IGNORECASE)
 
 _SEGMENT_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
 _PRIMARY_INK = (
     f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 18px;}"
+    "font-size:14px;font-weight:600;padding:0 18px;}"
     "QPushButton:hover{background:#2B3445;}"
     "QPushButton:disabled{background:#EEF0F4;color:#A3ABB8;}")
 
@@ -215,7 +215,7 @@ def _subject_and_task_text(problem):
     task_id = topic.get("linkedTaskId") if topic else None
     task = tasks_store.get_task(task_id) if task_id else None
     if task:
-        text = f"{text} — {task['name']}"
+        text = f"{text}, {task['name']}"
     return text
 
 
@@ -269,17 +269,17 @@ def _timeline_row(number, session):
     badge = QLabel(number_text)
     badge.setFixedSize(34, 26)
     badge.setAlignment(Qt.AlignCenter)
-    badge.setStyleSheet("background:#FFFFFF;color:#4A5160;border-radius:8px;font-size:12px;font-weight:700;")
+    badge.setStyleSheet("background:#FFFFFF;color:#4A5160;border-radius:8px;font-size:14px;font-weight:700;")
     box.addWidget(badge)
     time_label = QLabel(duration)
     time_label.setStyleSheet("font-size:15px;font-weight:700;color:#1E2430;")
     box.addWidget(time_label)
     verdict = QLabel(shakiness_text.replace(" (A)", "") if solved else "Checked the answer")
-    verdict.setStyleSheet(f"font-size:12px;font-weight:600;color:{'#2F7D4F' if solved else '#B26A00'};")
+    verdict.setStyleSheet(f"font-size:14px;font-weight:600;color:{'#2F7D4F' if solved else '#B26A00'};")
     box.addWidget(verdict)
     box.addStretch(1)
     date_label = QLabel(date_text)
-    date_label.setStyleSheet("font-size:12px;color:#8A8F98;")
+    date_label.setStyleSheet("font-size:14px;color:#667085;")
     box.addWidget(date_label)
     return row
 
@@ -374,7 +374,7 @@ class _CategoryRow(QPushButton):
             p.drawEllipse(QPointF(18, rect.center().y()), 5, 5)
         text_left = 32 if self._color else 14
         font = p.font()
-        font.setPixelSize(13)
+        font.setPixelSize(14)
         font.setBold(self.isChecked() or self._color is None)
         p.setFont(font)
         p.setPen(ink)
@@ -459,9 +459,9 @@ class _ProblemRow(QFrame):
         outer.setContentsMargins(14, 12, 14, 12)
         outer.setSpacing(14)
         bar = QFrame()
-        bar.setFixedWidth(5)
-        bar.setStyleSheet(f"background:{color};border:none;border-radius:2px;")
-        outer.addWidget(bar)
+        bar.setFixedSize(10, 10)          # the subject's colour, as a dot beside the name
+        bar.setStyleSheet(f"background:{color};border:none;border-radius:5px;")
+        outer.addWidget(bar, 0, Qt.AlignVCenter)
 
         text = QVBoxLayout()
         text.setSpacing(5)
@@ -471,13 +471,13 @@ class _ProblemRow(QFrame):
         self.name_label.setStyleSheet(f"font-size:15px;font-weight:650;color:{INK};background:transparent;")
         top.addWidget(self.name_label)
         self.stars_label = QLabel(_star_text(problem["stars"]))
-        self.stars_label.setStyleSheet("font-size:12px;color:#F5A623;background:transparent;")
+        self.stars_label.setStyleSheet("font-size:14px;color:#F5A623;background:transparent;")
         top.addWidget(self.stars_label)
         top.addWidget(chip(problem["subjectName"], color, elide=True))
         top.addStretch(1)
         text.addLayout(top)
         self.meta_label = ElidedLabel(_problem_meta(problem))
-        self.meta_label.setStyleSheet(f"font-size:12px;color:{MUTED};background:transparent;")
+        self.meta_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.meta_label)
         outer.addLayout(text, 1)
 
@@ -582,7 +582,7 @@ class ReviewTab(QWidget):
             "QTabWidget::tab-bar { left: 28px; }"
             "QTabBar { background: transparent; }"
             f"QTabBar::tab {{ background: #FFFFFF; color: {INK}; border: 1px solid #E1E5EC; border-radius: 14px;"
-            " padding: 6px 16px; margin: 0 6px 8px 0; font-size: 13px; font-weight: 600; }"
+            " padding: 6px 16px; margin: 0 6px 8px 0; font-size: 14px; font-weight: 600; }"
             "QTabBar::tab:hover:!selected { background: #F6F7FA; }"
             f"QTabBar::tab:selected {{ background: {INK}; color: #FFFFFF; border-color: {INK}; }}")
         self._tabs.tabBarClicked.connect(self._on_tab_bar_clicked)
@@ -793,7 +793,7 @@ class ReviewTab(QWidget):
             view = _TopicView(topic["id"], review_tab=self)
             self._topic_views[topic["id"]] = view
             self._topic_names[topic["id"]] = topic["name"]
-            label = topic["name"] + (" 🔗" if topic.get("linkedTaskId") else "")
+            label = topic["name"] + (" (linked)" if topic.get("linkedTaskId") else "")
             self._tabs.addTab(view, label)
 
         self._plus_index = self._tabs.addTab(QWidget(), "+")
@@ -844,7 +844,7 @@ class ReviewTab(QWidget):
             topic = review_store.get_topic(topic_id)
             name = self._topic_names.get(topic_id, "")
             has_link = topic and topic.get("linkedTaskId")
-            self._tabs.setTabText(idx, name + (" 🔗" if has_link else ""))
+            self._tabs.setTabText(idx, name + (" (linked)" if has_link else ""))
 
     def _topic_id_at_tab(self, index):
         widget = self._tabs.widget(index)
@@ -916,7 +916,7 @@ class _AddTopicDialog(QWidget):
     def __init__(self, on_added):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — New Review Topic")
+        self.setWindowTitle("New Review Topic")
         self._on_added = on_added
         self.resize(440, 300)
 
@@ -1021,6 +1021,7 @@ class _TopicView(QWidget):
     def __init__(self, topic_id, review_tab=None):
         super().__init__()
         self._topic_id = topic_id
+        self._agreed_to_replace = {}
         self._due_only = True
         self._problems = []
         self._review_tab = review_tab
@@ -1038,7 +1039,7 @@ class _TopicView(QWidget):
 
         layout.addLayout(self._build_header())
         self._summary_label = QLabel()
-        self._summary_label.setStyleSheet(f"font-size: 13px; color: {MUTED}; background: transparent;")
+        self._summary_label.setStyleSheet(f"font-size: 14px; color: {MUTED}; background: transparent;")
         self._summary_label.setMinimumWidth(0)
         self._summary_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         summary_row = QHBoxLayout()
@@ -1256,12 +1257,12 @@ class _TopicView(QWidget):
 
         missed_button = button("Log a mistake", SECONDARY_STYLE, height=36)
         missed_button.clicked.connect(
-            lambda: _register_popup(_MissDialog(self._topic_id, on_done=self._after_quick_add)))
+            lambda: _open_once(("miss", self._topic_id), lambda: _MissDialog(self._topic_id, on_done=self._after_quick_add)))
         header.addWidget(missed_button)
 
         paste_button = button("Paste a list", SECONDARY_STYLE, height=36)
         paste_button.clicked.connect(
-            lambda: _register_popup(_BatchDialog(self._topic_id, on_done=self._after_quick_add)))
+            lambda: _open_once(("batch", self._topic_id), lambda: _BatchDialog(self._topic_id, on_done=self._after_quick_add)))
         header.addWidget(paste_button)
 
         add_button = button("+ Add problem", _PRIMARY_INK, height=36)
@@ -1336,16 +1337,17 @@ class _TopicView(QWidget):
 
         def heading(text):
             label = QLabel(text)
-            label.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {MUTED}; background: transparent;")
+            label.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {MUTED}; background: transparent;")
             return label
 
         box.addWidget(heading("Find"))
         self._search_edit = QLineEdit()
-        self._search_edit.setPlaceholderText("Search name, subject or notes")
+        self._search_edit.setPlaceholderText("Search problems")
         self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.setToolTip("Searches names, subjects and notes")
         self._search_edit.setStyleSheet(
             "QLineEdit { background: #F7F8FA; border: 1px solid #E6E9EF; border-radius: 10px; padding: 7px 10px; "
-            f"font-size: 13px; color: {INK}; }} QLineEdit:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }}")
+            f"font-size: 14px; color: {INK}; }} QLineEdit:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }}")
         self._search_edit.textChanged.connect(self._set_search)
         box.addWidget(self._search_edit)
 
@@ -1366,7 +1368,7 @@ class _TopicView(QWidget):
         self._sort_combo.setCursor(Qt.PointingHandCursor)
         self._sort_combo.setStyleSheet(
             "QComboBox { background: #F7F8FA; border: 1px solid #E6E9EF; border-radius: 10px; padding: 7px 10px; "
-            f"font-size: 13px; color: {INK}; }} QComboBox:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }} "
+            f"font-size: 14px; color: {INK}; }} QComboBox:focus {{ border: 1.5px solid {INK}; background: #FFFFFF; }} "
             "QComboBox::drop-down { border: none; width: 24px; }")
         for key, label in SORT_CHOICES:
             self._sort_combo.addItem(label, key)
@@ -1505,7 +1507,7 @@ class _TopicView(QWidget):
             row = _ProblemRow(
                 problem, is_current=problem["id"] == current_id, on_start=self._start_problem,
                 on_open=lambda p: _DescriptionPopup(p), on_edit=self._open_edit_problem,
-                on_score=lambda p: _register_popup(_ScoreDialog(p, on_done=self.refresh)),
+                on_score=lambda p: _open_once(("score", p["id"]), lambda: _ScoreDialog(p, on_done=self.refresh)),
                 on_delete=self._delete_problem, on_aside=self._toggle_aside)
             self._rows.append(row)
             self._list_layout.addWidget(row)
@@ -1552,7 +1554,8 @@ class _TopicView(QWidget):
         self.refresh()
 
     def _open_edit_problem(self, problem):
-        _register_popup(_AddProblemDialog(self._topic_id, on_added=lambda _p: self.refresh(), problem=problem))
+        _open_once(("edit", problem["id"]), lambda: _AddProblemDialog(
+            self._topic_id, on_added=lambda _p: self.refresh(), problem=problem))
 
     def _start_problem(self, problem):
         fated = self._active_fate()
@@ -1566,7 +1569,7 @@ class _TopicView(QWidget):
         tab = self._review_tab
         if tab is None:
             if not self._review_banner.is_running():
-                _ReviewStartDialog(problem, on_start=self._begin_review)
+                self._open_start_window(problem, None)
             return
         if tab.banner.current_problem_id() == problem["id"] or tab.banner.is_finishing():
             return
@@ -1578,9 +1581,37 @@ class _TopicView(QWidget):
         if tab.banner.is_running():
             if not tab.confirm_switch("start", problem["name"]):
                 return
-            _ReviewStartDialog(problem, on_start=self._switch_to_review)
+            self._open_start_window(problem, tab.banner._problem)
         else:
-            _ReviewStartDialog(problem, on_start=self._begin_review)
+            self._open_start_window(problem, None)
+
+    def _open_start_window(self, problem, agreed_to_replace):
+        # The review the user has already agreed to set aside for this one, if any.
+        self._agreed_to_replace[problem["id"]] = agreed_to_replace
+        _open_once(("start", problem["id"]),
+                   lambda: _ReviewStartDialog(problem, on_start=self._start_from_window), fresh=True)
+
+    def _start_from_window(self, problem):
+        """The start window's button. A window can sit minimised while other reviews start, so what is
+        running is looked at again when it is pressed, not only when the window opened."""
+        agreed = self._agreed_to_replace.get(problem["id"])
+        tab = self._review_tab
+        if tab is None:
+            if not self._review_banner.is_running():
+                self._begin_review(problem)
+            return
+        if tab.banner.current_problem_id() == problem["id"] or tab.banner.is_finishing():
+            return
+        parked = tab.parked_row_for_problem(problem["id"])
+        if parked is not None:
+            tab._resume_row(parked)
+            return
+        if not tab.banner.is_running():
+            self._begin_review(problem)
+            return
+        if tab.banner._problem is not agreed and not tab.confirm_switch("start", problem["name"]):
+            return
+        self._switch_to_review(problem)
 
     def _switch_to_review(self, problem):
         # Only now (the start dialog confirmed) does the running review step
@@ -1602,6 +1633,8 @@ class _TopicView(QWidget):
         # since the review started, pause or no pause, forever diverging
         # from the correct pause-aware number this banner actually displays
         # (see _elapsed_seconds_now()'s end_session_on_finish branch).
+        if self._review_banner.is_running():
+            return                    # one banner, one review: a second would leave the first still counting
         end_session_on_finish = False
         topic = review_store.get_topic(self._topic_id)
         # See _make_room_for(): the review gets its own blocking session unless the
@@ -1658,7 +1691,7 @@ class _TopicView(QWidget):
         self.refresh()
 
     def _open_add_problem(self):
-        _register_popup(_AddProblemDialog(
+        _open_once(("add", self._topic_id), lambda: _AddProblemDialog(
             self._topic_id, on_added=self._after_add_problem,
             on_start_first_attempt=self._start_first_attempt,
         ))
@@ -1670,14 +1703,25 @@ class _TopicView(QWidget):
         problem even has a name/subject/description yet. The dialog hides
         while the banner runs and reopens once you finish, pre-filled with
         the recorded time/outcome, to actually save the problem."""
-        if self._review_tab and not self._review_tab.can_start_review():
+        tab = self._review_tab
+        if tab and tab.banner.is_finishing():
+            _raise_window(_open_popups.get(("finish", tab.banner)))     # rate that one first
             return
+        topic = review_store.get_topic(self._topic_id)
+        task = tasks_store.get_task(topic["linkedTaskId"]) if topic and topic.get("linkedTaskId") else None
+        if task and _first_attempt_open(task["id"]):
+            # A task's sessions are told apart by the task, so a second one would hide the first.
+            add_problem_dialog.say(f"A first attempt for {task['name']} is already open. Finish that one first.")
+            return
+        if tab and tab.banner.is_running():
+            # A paused review still sits in the banner: offer to set it aside, as starting a problem does.
+            if not tab.confirm_switch("start", "a first attempt"):
+                return
+            tab.park_current_review()
         add_problem_dialog.hide()
 
         end_session_on_finish = False
         event_id = None
-        topic = review_store.get_topic(self._topic_id)
-        task = tasks_store.get_task(topic["linkedTaskId"]) if topic and topic.get("linkedTaskId") else None
         if task and _make_room_for(task):
             session_manager.start_session(
                 duration_minutes=tasks_store.BURNOUT_MINUTES,
@@ -2313,6 +2357,9 @@ class _ReviewBanner(QWidget):
         self._on_finished()
 
     def _finish(self):
+        if self._finishing:
+            _raise_window(_open_popups.get(("finish", self)))       # already asking how it went
+            return
         self._tick_timer.stop()
         self._finishing = True
         review_store.clear_first_attempt()
@@ -2333,13 +2380,14 @@ class _ReviewBanner(QWidget):
         self._first_attempt_callback = None
         self._first_attempt_cancelled_callback = None
         self.hide()
-        _PostReviewDialog(
+        self._finishing_token = token
+        _open_once(("finish", self), lambda: _PostReviewDialog(
             problem_name=problem["name"],
             on_submit=lambda self_solved, shakiness: self._complete_finish(
                 token, end_session, self_solved, shakiness, elapsed,
                 first_attempt_callback, problem, started_at_iso, fated,
             ),
-        )
+        ))
 
     def _complete_finish(
         self, token, end_session, self_solved, shakiness, elapsed,
@@ -2369,6 +2417,7 @@ class _ReviewBanner(QWidget):
         else:
             _file_untimed_review(problem, elapsed, fated=fated)
         self._finishing = False
+        _open_popups.pop(("finish", self), None)
         self._on_finished()
 
 
@@ -2407,6 +2456,13 @@ def _file_untimed_review(problem, seconds, now=None, fated=False):
     return entry
 
 
+def _first_attempt_open(task_id):
+    """True if a first attempt for this task is being timed or waiting on a session."""
+    status = session_manager.get_status()
+    sessions = ([status] if status.get("isActive") else []) + list(status.get("parkedSessions") or [])
+    return any(s.get("eventId") == task_id and session_manager.is_first_attempt(s) for s in sessions)
+
+
 def _can_drive_over(status):
     """True when a review may start its own blocking session: nothing is running, or
     what is running is paused (it is set aside and comes back when the review ends)."""
@@ -2436,6 +2492,9 @@ def finish_review_from_card(token, name, seconds):
             if banner.is_running() and banner._session_token == token:
                 banner._finish()
                 return True
+            if banner.is_finishing() and banner._finishing_token == token:
+                _raise_window(_open_popups.get(("finish", banner)))
+                return True
         except RuntimeError:
             _live_banners.discard(banner)
 
@@ -2444,8 +2503,9 @@ def finish_review_from_card(token, name, seconds):
     fated = bool(problem) and review_wheel.fate() == problem["id"]
 
     def submit(self_solved, shakiness):
-        review_store.finish_review(token, self_solved=self_solved, shakiness=shakiness, duration_seconds=seconds)
-        if problem:
+        saved = review_store.finish_review(
+            token, self_solved=self_solved, shakiness=shakiness, duration_seconds=seconds)
+        if problem and saved is not None:       # None: it was already recorded somewhere else
             _file_untimed_review(problem, seconds, fated=fated)
         if fated:
             review_wheel.clear()
@@ -2455,7 +2515,7 @@ def finish_review_from_card(token, name, seconds):
             except RuntimeError:
                 _live_banners.discard(banner)
 
-    _register_popup(_PostReviewDialog(problem_name=name, on_submit=submit))
+    _open_once(("finish", token), lambda: _PostReviewDialog(problem_name=name, on_submit=submit))
     return True
 
 
@@ -2646,7 +2706,7 @@ class _PostReviewDialog(QWidget):
     def __init__(self, problem_name, on_submit):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Review complete")
+        self.setWindowTitle("Review complete")
         self.resize(440, 400)
         self._on_submit = on_submit
         self._self_solved = None
@@ -2793,7 +2853,7 @@ class _TopicTaskLinkDialog(QWidget):
     def __init__(self, topic, on_saved):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle(f"Link tab — {topic['name']}")
+        self.setWindowTitle(f"Link tab: {topic['name']}")
         self.resize(440, 300)
         self._topic = topic
         self._on_saved = on_saved
@@ -3253,6 +3313,38 @@ class _ScoreDialog(QWidget):
 _popup_refs = set()
 
 
+_open_popups = {}
+
+
+def _raise_window(window):
+    """Brings a window back, out of the Dock if it was minimised. False if there is none to bring."""
+    try:
+        if window is None or not window.isVisible():
+            return False
+        window.setWindowState((window.windowState() & ~Qt.WindowMinimized) | Qt.WindowActive)
+        window.show()
+        window.raise_()
+        window.activateWindow()
+        return True
+    except RuntimeError:          # Qt has already deleted it
+        return False
+
+
+def _open_once(key, make, fresh=False):
+    """One window per thing: asking again brings the open one back instead of stacking a second copy.
+    fresh=True replaces the open one instead, for a window whose contents go out of date."""
+    existing = _open_popups.get(key)
+    if fresh:
+        if _raise_window(existing):
+            existing.close()
+    elif _raise_window(existing):
+        return existing
+    window = make()
+    if window is not None:
+        _open_popups[key] = _register_popup(window)
+    return window
+
+
 def _register_popup(popup):
     _popup_refs.add(popup)
     popup.destroyed.connect(lambda: _popup_refs.discard(popup))
@@ -3304,7 +3396,7 @@ class _AddProblemDialog(QWidget):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
         self._editing = problem is not None
-        self.setWindowTitle(f"Carmen Focus — {'Edit' if self._editing else 'Add'} Problem")
+        self.setWindowTitle(f"{'Edit' if self._editing else 'Add'} Problem")
         self.resize(500, 760)
         self._topic_id = topic_id
         self._on_added = on_added
@@ -3335,7 +3427,7 @@ class _AddProblemDialog(QWidget):
             layout.addWidget(first_attempt_button)
 
             self._first_attempt_status = QLabel()
-            self._first_attempt_status.setStyleSheet("color: #157F3B; font-size: 12.5px;")
+            self._first_attempt_status.setStyleSheet("color: #157F3B; font-size: 14px;")
             self._first_attempt_status.setWordWrap(True)
             self._first_attempt_status.setVisible(False)
             layout.addWidget(self._first_attempt_status)
@@ -3612,6 +3704,10 @@ class _AddProblemDialog(QWidget):
             ) or problem
         self.close()
         self._on_added(problem)
+
+    def say(self, message):
+        self._first_attempt_status.setText(message)
+        self._first_attempt_status.setVisible(True)
 
     def _start_first_attempt(self):
         self._on_start_first_attempt(self)

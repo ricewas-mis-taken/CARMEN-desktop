@@ -187,3 +187,13 @@ def test_quicknote_on_the_board_adds_ticks_and_clears(qtbot, tmp_path, monkeypat
     tab._note_rows[0][0].setChecked(True)
     tab._clear_ticked()
     assert saved[-1] == ["two", "three"]
+
+
+def test_the_check_on_a_card_marks_it_done_in_one_click(qtbot, isolate_board, monkeypatch):
+    monkeypatch.setattr(board_tab, "show_confetti", lambda: None)
+    task = board_store.create_task("Buy milk", importance=5)
+    changed = []
+    card = board_tab._BoardCard(task, on_changed=lambda: changed.append(1))
+    qtbot.addWidget(card)
+    card._done_button.click()
+    assert board_store.get_task(task["id"])["finished"] and changed

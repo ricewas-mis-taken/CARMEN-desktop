@@ -11,6 +11,7 @@ to catch bugs that a single-device test would hide -- e.g. FK translation
 only breaks once a device is applying a pulled row it doesn't already
 have locally.
 """
+from datetime import timedelta
 import board_store
 import calendar_store
 import device_id
@@ -194,3 +195,14 @@ def test_last_write_wins_skips_older_incoming_task(isolate_device, fake_logged_i
     sync_client.sync_now()
     local = tasks_store.get_task(task["id"])
     assert local["name"] == "Renamed on B"
+
+
+def test_an_edit_right_after_a_sync_is_pushed_when_this_clock_runs_ahead(isolate_device, fake_logged_in, fake_server):
+    fake_server.date_skew = timedelta(seconds=-5)          # the cloud's clock is 5 seconds behind ours
+    isolate_device("a")
+    task = tasks_store.create_task({"name": "Original", "color": "#222222"})
+    sync_client.sync_now()
+    sync_client.sync_now()
+    tasks_store.update_task(task["id"], {"name": "Renamed"})
+
+    assert sync_client.sync_now().pushed == 1

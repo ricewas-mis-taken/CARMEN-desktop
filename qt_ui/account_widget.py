@@ -67,12 +67,12 @@ class _AccountRow(QWidget):
         self._avatar.setAlignment(Qt.AlignCenter)
         self._avatar.setStyleSheet(
             "background: #5B8DEF; color: white; border-radius: 13px; "
-            "font-size: 12px; font-weight: 700;"
+            "font-size: 14px; font-weight: 700;"
         )
         layout.addWidget(self._avatar)
 
         self._email_label = ElidedLabel("")
-        self._email_label.setStyleSheet("color: #E8EAED; font-size: 12px;")
+        self._email_label.setStyleSheet("color: #E8EAED; font-size: 14px;")
         layout.addWidget(self._email_label, 1)
 
     def set_compact(self, compact):
@@ -112,7 +112,7 @@ class AccountArea(QWidget):
         layout.addWidget(self._account_row)
 
         self._status_label = QLabel("")
-        self._status_label.setStyleSheet("color: #8A8F98; font-size: 11px; padding: 0px 14px;")
+        self._status_label.setStyleSheet("color: #667085; font-size: 14px; padding: 0px 14px;")
         # Wraps instead of being cut off at the sidebar edge: a sync error can be
         # a whole sentence, and the part that says what to do is at the end.
         self._status_label.setWordWrap(True)
@@ -259,7 +259,7 @@ class _AuthDialog(QWidget):
     def __init__(self, on_success):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Sign In")
+        self.setWindowTitle("Sign In")
         self.resize(400, 400)
         self._on_success = on_success
 
@@ -399,12 +399,12 @@ class _AuthTab(QWidget):
         self._submit_button.setEnabled(not busy)
 
     def show_error(self, text):
-        self._message_label.setStyleSheet("color: #B42318; font-size: 12.5px;")
+        self._message_label.setStyleSheet("color: #B42318; font-size: 14px;")
         self._message_label.setText(text)
         self._message_label.setVisible(True)
 
     def show_info(self, text):
-        self._message_label.setStyleSheet("color: #1B2230; font-size: 12.5px;")
+        self._message_label.setStyleSheet("color: #1B2230; font-size: 14px;")
         self._message_label.setText(text)
         self._message_label.setVisible(True)
 

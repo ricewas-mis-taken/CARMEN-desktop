@@ -52,7 +52,7 @@ class TaskHistoryDialog(QWidget):
     def __init__(self, task):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle(f"{task.get('name') or 'Task'} — History")
+        self.setWindowTitle(f"{task.get('name') or 'Task'}: history")
         self.resize(780, 780)
         self._task = task
         self.sessions = task_sessions(task.get("id"), session_history.load_all())
@@ -96,7 +96,7 @@ class TaskHistoryDialog(QWidget):
 
         span = QLabel(f"First session {_date_text(stats['first'])}, last {_date_text(stats['last'])}"
                       if stats["sessions"] else "")
-        span.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        span.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         span.setVisible(bool(stats["sessions"]))
         outer.addWidget(span)
 

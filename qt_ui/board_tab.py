@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from qt_ui import motion
+from qt_ui.ui_kit import FlowLayout
 from qt_ui.wrap_edit import WrapEdit
 
 import board_store
@@ -132,7 +133,7 @@ def _build_info_content(layout, task):
 
     if not any_content:
         empty_label = QLabel("No extra info added.")
-        empty_label.setStyleSheet("color: #667085; font-size: 13.5px;")
+        empty_label.setStyleSheet("color: #667085; font-size: 14px;")
         layout.addWidget(empty_label)
 
 
@@ -150,14 +151,14 @@ def importance_colors(value):
 
 def _importance_style(value, size):
     bg, fg = importance_colors(value)
-    return (f"background:{bg};color:{fg};border-radius:{size // 3}px;font-size:{size // 2}px;"
+    return (f"background:{bg};color:{fg};border-radius:{size // 3}px;font-size:{max(14, size // 2)}px;"
             "font-family:'Bahnschrift SemiBold','Segoe UI Semibold','Segoe UI';")
 
 
 def _importance_button_style(value, radius):
     bg, fg = importance_colors(value)
     return (
-        f"QPushButton {{ border-radius: {radius}px; font-size: 12px; font-weight: 600; "
+        f"QPushButton {{ border-radius: {radius}px; font-size: 14px; font-weight: 600; "
         "background: #EEF0F4; color: #1B2230; border: none; padding: 0; }"
         f"QPushButton:hover {{ background: {bg}; color: {fg}; }}"
         f"QPushButton:checked {{ background: {fg}; color: #FFFFFF; }}"
@@ -174,7 +175,7 @@ def _numeral_font(pixel_size):
 _CHIP_ON = f"QPushButton{{background:{INK};color:#FFFFFF;border:1px solid {INK};border-radius:13px;"
 _CHIP_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 13px;}"
+    "font-size:14px;font-weight:600;padding:0 13px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
@@ -258,14 +259,14 @@ class BoardTab(QWidget):
         if notes:
             count = QLabel(str(len(notes)))
             count.setStyleSheet(f"background:#EEF0F4;color:{MUTED};border:none;border-radius:10px;padding:1px 9px;"
-                                "font-size:12px;font-weight:600;")
+                                "font-size:14px;font-weight:600;")
             top.addWidget(count)
         top.addStretch(1)
         self._clear_button = QPushButton("Clear ticked")
         self._clear_button.setCursor(Qt.PointingHandCursor)
         self._clear_button.setFlat(True)
         self._clear_button.setStyleSheet(
-            f"QPushButton{{color:{MUTED};font-size:13px;font-weight:600;border:none;background:transparent;}}"
+            f"QPushButton{{color:{MUTED};font-size:14px;font-weight:600;border:none;background:transparent;}}"
             f"QPushButton:hover{{color:{INK};}}")
         self._clear_button.clicked.connect(self._clear_ticked)
         top.addWidget(self._clear_button)
@@ -285,7 +286,7 @@ class BoardTab(QWidget):
         add.setCursor(Qt.PointingHandCursor)
         add.setFixedSize(58, 36)
         add.setStyleSheet(
-            f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;font-size:13.5px;"
+            f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;font-size:14px;"
             "font-weight:600;}QPushButton:hover{background:#2F353D;}")
         add.clicked.connect(self._add_note)
         adder.addWidget(add)
@@ -295,7 +296,7 @@ class BoardTab(QWidget):
         if not notes:
             empty = QLabel("Nothing jotted down yet. Quick reminders and questions land here.")
             empty.setWordWrap(True)
-            empty.setStyleSheet(f"color: {MUTED}; font-size: 13.5px; background: transparent; border: none;"
+            empty.setStyleSheet(f"color: {MUTED}; font-size: 14px; background: transparent; border: none;"
                                 "padding: 6px 2px;")
             column.addWidget(empty)
         planned = [n for n in notes if plan_store.note_meta(n)]
@@ -313,8 +314,8 @@ class BoardTab(QWidget):
 
     @staticmethod
     def _note_group_title(title, count):
-        label = QLabel(f"{title}  ·  {count}")
-        label.setStyleSheet(f"color:{MUTED};font-size:12.5px;font-weight:700;background:transparent;border:none;"
+        label = QLabel(f"{title} ({count})")
+        label.setStyleSheet(f"color:{MUTED};font-size:14px;font-weight:700;background:transparent;border:none;"
                             "padding:10px 0 2px 0;")
         return label
 
@@ -396,7 +397,7 @@ class BoardTab(QWidget):
         self._subtitle = QLabel()
         self._subtitle.setWordWrap(True)
         self._subtitle.setMinimumWidth(0)
-        self._subtitle.setStyleSheet(f"font-size: 13px; color: {MUTED}; background: transparent;")
+        self._subtitle.setStyleSheet(f"font-size: 14px; color: {MUTED}; background: transparent;")
         titles.addWidget(self._subtitle)
         header.addLayout(titles, 1)   # the subtitle gets all the free width, the links stay right
 
@@ -414,26 +415,18 @@ class BoardTab(QWidget):
         header.addSpacing(10)
 
         add_button = button("+ Add task", f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
-                            "font-size:13.5px;font-weight:600;padding:0 18px;}"
+                            "font-size:14px;font-weight:600;padding:0 18px;}"
                             "QPushButton:hover{background:#2B3445;}", height=38)
         add_button.clicked.connect(self._open_add_dialog)
         header.addWidget(add_button)
         return header
 
     def _build_tag_chips(self):
-        """One chip per tag, instead of a drop-down: click one to show only that tag."""
-        holder = QScrollArea()
-        holder.setFrameShape(QScrollArea.NoFrame)
-        holder.setWidgetResizable(True)
-        holder.setFixedHeight(38)
-        holder.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        holder.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        holder.setStyleSheet("QScrollArea{background:transparent;border:none;}")
-        inner = QWidget()
-        inner.setStyleSheet("background:transparent;")
-        row = QHBoxLayout(inner)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
+        """One chip per tag, instead of a drop-down: click one to show only that tag. They wrap onto a
+        second line in a narrow window: in one scrolling line the last tags were cut off with no sign of more."""
+        holder = QWidget()
+        holder.setStyleSheet("background:transparent;")
+        row = FlowLayout(holder, spacing=6)
         self._tag_chips = {}
         entries = [("all", "All")] + [(t["id"], t["label"]) for t in board_store.PRESET_TAGS]
         for tag_id, label in entries:
@@ -446,8 +439,6 @@ class BoardTab(QWidget):
             chip.clicked.connect(lambda _checked=False, t=tag_id: self._set_tag_filter(t))
             self._tag_chips[tag_id] = chip
             row.addWidget(chip)
-        row.addStretch(1)
-        holder.setWidget(inner)
         return holder
 
     def _set_tag_filter(self, tag_id):
@@ -548,8 +539,8 @@ class BoardTab(QWidget):
 
     @staticmethod
     def _section_title(text, count):
-        label = QLabel(f"{text}  ·  {count}")
-        label.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {MUTED}; background: transparent; "
+        label = QLabel(f"{text} ({count})")
+        label.setStyleSheet(f"font-size: 14px; font-weight: 700; color: {MUTED}; background: transparent; "
                             "padding: 6px 2px 0 2px;")
         return label
 
@@ -567,7 +558,7 @@ def _make_tag_pill(tag):
     pill = QLabel(tag["label"])
     pill.setStyleSheet(
         f"background: {tag['bg']}; color: {tag['color']}; "
-        f"border-radius: 9px; padding: 1px 9px; font-size: 11px; font-weight: 600;"
+        f"border-radius: 9px; padding: 1px 9px; font-size: 14px; font-weight: 600;"
     )
     return pill
 
@@ -623,16 +614,30 @@ class _BoardCard(QFrame):
         recurring_text = _recurring_text(task)
         if recurring_text:
             recur_label = QLabel(f"↻ {recurring_text.replace('Repeats: ', '')}")
-            recur_label.setStyleSheet(f"font-size: 12px; color: {MUTED}; background: transparent;")
+            recur_label.setStyleSheet(f"font-size: 14px; color: {MUTED}; background: transparent;")
             meta_row.addWidget(recur_label)
         next_due = _format_date(task.get("nextDueDate")) if task.get("finished") else None
         if next_due:
             next_label = QLabel(f"Next: {next_due}")
-            next_label.setStyleSheet(f"font-size: 12px; color: {MUTED}; background: transparent;")
+            next_label.setStyleSheet(f"font-size: 14px; color: {MUTED}; background: transparent;")
             meta_row.addWidget(next_label)
         meta_row.addStretch(1)
         text_col.addLayout(meta_row)
         top_row.addLayout(text_col, 1)
+
+        if not task.get("finished"):
+            # One click to finish, right on the card (no need to open Details first).
+            self._done_button = QPushButton("✓")
+            self._done_button.setFixedSize(34, 34)
+            self._done_button.setCursor(Qt.PointingHandCursor)
+            self._done_button.setToolTip("Mark done")
+            self._done_button.setAccessibleName("Mark done")
+            self._done_button.setStyleSheet(
+                "QPushButton{background:transparent;color:#667085;border:2px solid #C9CFD9;border-radius:17px;"
+                "font-size:16px;font-weight:700;padding:0;}"
+                "QPushButton:hover{background:#157F3B;color:#FFFFFF;border-color:#157F3B;}")
+            self._done_button.clicked.connect(self._handle_mark_done)
+            top_row.addWidget(self._done_button, 0, Qt.AlignVCenter)
 
         self._details_button = button("Details", SECONDARY_STYLE, height=34)
         self._details_button.clicked.connect(self._toggle_details)
@@ -772,7 +777,7 @@ def _build_importance_editor(current, on_save, on_cancel):
     cancel_button.clicked.connect(on_cancel)
     button_row.addWidget(cancel_button)
     save_button = button("Save", f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
-                         "font-size:13.5px;font-weight:600;padding:0 18px;}QPushButton:hover{background:#2B3445;}",
+                         "font-size:14px;font-weight:600;padding:0 18px;}QPushButton:hover{background:#2B3445;}",
                          height=34)
     save_button.clicked.connect(lambda: on_save(pending["value"]))
     button_row.addWidget(save_button)
@@ -810,23 +815,23 @@ def _build_details_panel(task, on_deleted, on_deleted_all, on_marked_done, on_ed
 
     opened_text = _format_date(task.get("firstOpenedAt")) or "Just now"
     opened_label = QLabel(f"Opened: {opened_text}")
-    opened_label.setStyleSheet("color: #5A6070; font-size: 12px;")
+    opened_label.setStyleSheet("color: #5A6070; font-size: 14px;")
     layout.addWidget(opened_label)
 
     recurring_text = _recurring_text(task)
     if recurring_text:
         recur_label = QLabel(recurring_text)
-        recur_label.setStyleSheet("color: #5A6070; font-size: 12px;")
+        recur_label.setStyleSheet("color: #5A6070; font-size: 14px;")
         layout.addWidget(recur_label)
 
     if task.get("finished"):
         finished_label = QLabel(f"Completed: {_format_date(task.get('finishedAt'))}")
-        finished_label.setStyleSheet("color: #43a047; font-size: 12px; font-weight: 600;")
+        finished_label.setStyleSheet("color: #43a047; font-size: 14px; font-weight: 600;")
         layout.addWidget(finished_label)
         next_due = _format_date(task.get("nextDueDate"))
         if next_due:
             next_label = QLabel(f"Next due: {next_due}")
-            next_label.setStyleSheet("color: #5A6070; font-size: 12px;")
+            next_label.setStyleSheet("color: #5A6070; font-size: 14px;")
             layout.addWidget(next_label)
 
     _build_info_content(layout, task)
@@ -840,7 +845,7 @@ def _build_details_panel(task, on_deleted, on_deleted_all, on_marked_done, on_ed
         done_button = button(
             "Mark done",
             "QPushButton{background:#157F3B;color:#FFFFFF;border:none;border-radius:12px;"
-            "font-size:13.5px;font-weight:600;padding:0 20px;}QPushButton:hover{background:#116B32;}", height=36)
+            "font-size:14px;font-weight:600;padding:0 20px;}QPushButton:hover{background:#116B32;}", height=36)
         done_button.clicked.connect(on_marked_done)
         action_row.addWidget(done_button)
 
@@ -932,7 +937,7 @@ class _FinishedListDialog(QWidget):
         finished = board_store.list_finished_tasks()
         if not finished:
             empty_label = QLabel("Nothing finished yet.")
-            empty_label.setStyleSheet("color: #667085; font-size: 13.5px;")
+            empty_label.setStyleSheet("color: #667085; font-size: 14px;")
             self._list_layout.addWidget(empty_label)
         for task in finished:
             self._list_layout.addWidget(_BoardCard(task, on_changed=self._handle_changed))
@@ -992,7 +997,7 @@ class _UpcomingListDialog(QWidget):
         upcoming = board_store.list_upcoming_tasks()
         if not upcoming:
             empty_label = QLabel("Nothing upcoming.")
-            empty_label.setStyleSheet("color: #667085; font-size: 13.5px;")
+            empty_label.setStyleSheet("color: #667085; font-size: 14px;")
             self._list_layout.addWidget(empty_label)
         for task in upcoming:
             self._list_layout.addWidget(_BoardCard(task, on_changed=self._handle_changed))
@@ -1017,7 +1022,7 @@ def _build_tag_picker(layout, initial_tags=None):
         btn.setCheckable(True)
         btn.setChecked(tag["id"] in initial_tags)
         btn.setStyleSheet(
-            "QPushButton { border-radius: 9px; padding: 3px 12px; font-size: 12px; font-weight: 600; "
+            "QPushButton { border-radius: 9px; padding: 3px 12px; font-size: 14px; font-weight: 600; "
             f"background: #F0F1F5; color: {tag['color']}; border: 1px solid {tag['color']}; }}"
             f"QPushButton:checked {{ background: {tag['bg']}; }}"
         )
@@ -1082,7 +1087,7 @@ class _AddTaskDialog(QWidget):
     def __init__(self, on_added):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Add Board Task")
+        self.setWindowTitle("Add Board Task")
         self.resize(500, 780)
         self._on_added = on_added
         self._photo_path = None
@@ -1220,7 +1225,7 @@ class _EditTaskDialog(QWidget):
     def __init__(self, task, on_saved):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Edit Board Task")
+        self.setWindowTitle("Edit Board Task")
         self.resize(500, 740)
         self._task_id = task["id"]
         self._on_saved = on_saved

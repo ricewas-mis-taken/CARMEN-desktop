@@ -58,6 +58,9 @@ STYLESHEET_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "styl
 
 
 def _load_stylesheet(app):
+    font = app.font()
+    font.setPixelSize(14)          # no tiny text: unstyled widgets follow this
+    app.setFont(font)
     try:
         with open(STYLESHEET_PATH, "r", encoding="utf-8") as f:
             app.setStyleSheet(ui_kit.with_check_icon(theme.apply_to_stylesheet(f.read(), theme.startup_colours())))
@@ -135,6 +138,10 @@ def main():
             mac_windows.install(app)
         except Exception:
             logging.getLogger(__name__).exception("could not install the Mac window rules")
+    from qt_ui import selectable_text
+    selectable_text.install(app)     # highlight-and-copy for labels (see selectable_text)
+    from qt_ui import focus_ring
+    focus_ring.install(app)          # a visible ring for keyboard users
     import gc_guard
     gc_guard.install(app)            # cycle collection only ever runs on this thread (see gc_guard)
     # Background threads (sync, saving, the API) share the interpreter lock with the interface. The default
@@ -324,7 +331,7 @@ def main():
                     info["phase"], info["cycle"], info["totalCycles"])
         if info["phase"] == "break":
             calendar_toast.show_toast(
-                "Break time", f"Cycle {info['cycle']} of {info['totalCycles']} done — take a break."
+                "Break time", f"Cycle {info['cycle']} of {info['totalCycles']} done. Take a break."
             )
         else:
             calendar_toast.show_toast(
@@ -352,6 +359,8 @@ def main():
     score_store.start(stop_event)
     import plan_prompt
     plan_prompt.start(stop_event)       # learns the usual stop time and nudges before it (plan_prompt.py)
+    import plan_inbox
+    plan_inbox.start(stop_event)        # starts study blocks from a synced plan folder; off until set up
 
     # Instant re-minimize on click (hard lock only) -- a WinEvent hook, not
     # part of window_tracker's poll loop, so it needs a real Windows message

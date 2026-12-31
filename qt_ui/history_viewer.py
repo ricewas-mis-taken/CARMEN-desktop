@@ -63,7 +63,7 @@ STRIP_DAYS = 14
 _TONE_BY_KIND = {"task": None, "review": ("#E4ECFB", "#2F4D9A"), "manual": GREY, "calendar": TEAL}
 _PILL_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:13px;"
-    "font-size:12.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
@@ -188,7 +188,7 @@ class _Stat(QFrame):
         self.value.setStyleSheet(f"font-size:32px;{NUM_CSS}color:{INK};background:transparent;")
         box.addWidget(self.value)
         self.caption = QLabel(caption)
-        self.caption.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.caption.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         box.addWidget(self.caption)
 
 
@@ -235,7 +235,7 @@ class _ActivityStrip(QWidget):
         peak = max(self._peak, 1)
         today = date.today()
         font = p.font()
-        font.setPixelSize(10)
+        font.setPixelSize(14)
         p.setFont(font)
         for i, (day, minutes) in enumerate(self._days):
             x = i * (bar_w + gap)
@@ -284,7 +284,7 @@ class _SessionCard(QFrame):
         self.title_label.setStyleSheet(f"font-size:14.5px;font-weight:700;color:{INK};background:transparent;")
         text.addWidget(self.title_label)
         self.time_label = QLabel(_time_range(session))
-        self.time_label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.time_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.time_label)
         row.addLayout(text, 1)
 
@@ -302,7 +302,8 @@ class _SessionCard(QFrame):
         if pomodoro:
             chips.addWidget(chip(f"Pomodoro {pomodoro.get('currentCycle')}/{pomodoro.get('totalCycles')}",
                                  "#6C3FA8"))
-        chips.addWidget(chip("Hard lock" if session.get("lockMode") == "hard" else "Soft lock"))
+        self.lock_chip = chip("Hard lock" if session.get("lockMode") == "hard" else "Soft lock")
+        chips.addWidget(self.lock_chip)
         if session.get("beside"):
             chips.addWidget(chip("Beside session"))
         if end_type == "nuclear":
@@ -319,9 +320,16 @@ class _SessionCard(QFrame):
         self.duration_label.setStyleSheet(f"font-size:20px;{NUM_CSS}color:{INK};background:transparent;")
         row.addWidget(self.duration_label)
         self.arrow = QLabel("▸")
-        self.arrow.setStyleSheet(f"font-size:12px;color:{FAINT};background:transparent;")
+        self.arrow.setStyleSheet(f"font-size:14px;color:{FAINT};background:transparent;")
         row.addWidget(self.arrow)
         self._outer.addLayout(row)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # In a narrow window the lock tag gives its room to the session's name, which was cut to "Math olympiad p...".
+        narrow = event.size().width() < 600
+        self.lock_chip.setVisible(not narrow)
+        self.setToolTip(self.lock_chip.text() if narrow else "")
 
     @property
     def expanded(self):
@@ -421,7 +429,7 @@ class _SessionCard(QFrame):
             label = QLabel(text_html)
             label.setWordWrap(True)
             label.setTextFormat(Qt.RichText)
-            label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+            label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
             box.addWidget(label)
             return label
 
@@ -560,7 +568,7 @@ class HistoryTab(QWidget):
         strip_box.setContentsMargins(18, 12, 18, 10)
         strip_box.setSpacing(6)
         strip_title = QLabel("Last two weeks")
-        strip_title.setStyleSheet(f"font-size:12.5px;font-weight:700;color:{MUTED};background:transparent;")
+        strip_title.setStyleSheet(f"font-size:14px;font-weight:700;color:{MUTED};background:transparent;")
         strip_box.addWidget(strip_title)
         self.strip = _ActivityStrip()
         strip_box.addWidget(self.strip)
@@ -585,6 +593,8 @@ class HistoryTab(QWidget):
             self._stat_grid.removeWidget(stat)
         for index, stat in enumerate(self._stats):
             self._stat_grid.addWidget(stat, index // columns, index % columns)
+        for column in range(4):          # an unused column must not keep half the row for itself
+            self._stat_grid.setColumnStretch(column, 1 if column < columns else 0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -668,12 +678,12 @@ class HistoryTab(QWidget):
             hrow = QHBoxLayout(heading)
             hrow.setContentsMargins(2, 8, 2, 0)
             name = QLabel(day_label(day))
-            name.setStyleSheet(f"font-size:13px;font-weight:700;color:{INK};background:transparent;")
+            name.setStyleSheet(f"font-size:14px;font-weight:700;color:{INK};background:transparent;")
             hrow.addWidget(name)
             counted = _counted(items)
             total = QLabel(f"{_duration_text(sum(worked_seconds(s) for s in counted))}, "
                            f"{len(counted)} session{'s' if len(counted) != 1 else ''}")
-            total.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+            total.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
             hrow.addWidget(total)
             hrow.addStretch(1)
             self._timeline.addWidget(heading)
@@ -697,7 +707,7 @@ def _stat_time(seconds):
 
 
 def _wrap_html(body):
-    return f'<div style="font-family: Consolas, monospace; font-size: 10pt;">{body}</div>'
+    return f'<div style="font-family: Consolas, monospace; font-size: 11pt;">{body}</div>'
 
 
 def format_session_html(session):
@@ -736,7 +746,7 @@ def format_session_html(session):
     if pomodoro_label:
         parts.append(f'<span style="color:#6C3FA8;">{_esc(pomodoro_label)}</span><br>')
 
-    parts.append(f'<span style="color:#888888;">{"─" * len(header)}</span><br>')
+    parts.append(f'<span style="color:#667085;">{"─" * len(header)}</span><br>')
 
     reason = session.get("reason")
     if end_type == "nuclear":
@@ -754,12 +764,12 @@ def format_session_html(session):
     violation_count = session.get(
         "violationCount", sum(1 for e in violation_log if e.get("kind") in ("process", "domain"))
     )
-    parts.append(f'<span style="color:#888888;">Violations: {violation_count}</span><br>')
+    parts.append(f'<span style="color:#667085;">Violations: {violation_count}</span><br>')
 
     for entry in violation_log:
         kind = entry.get("kind", "process")
         if kind in ("pause", "resume"):
-            parts.append(f'<span style="color:#888888;">&nbsp;&nbsp;{_esc(_format_pause_event(entry))}</span><br>')
+            parts.append(f'<span style="color:#667085;">&nbsp;&nbsp;{_esc(_format_pause_event(entry))}</span><br>')
         else:
             line, color = _format_violation(entry)
             parts.append(f'<span style="color:{color};">&nbsp;&nbsp;{_esc(line)}</span><br>')
@@ -767,13 +777,13 @@ def format_session_html(session):
     process_exceptions = session.get("processBlocklistExceptions") or []
     domain_additions = session.get("domainWhitelistAdditions") or []
     if process_exceptions or domain_additions:
-        parts.append('<span style="color:#888888;">Mid-session exceptions:</span><br>')
+        parts.append('<span style="color:#667085;">Mid-session exceptions:</span><br>')
         for entry in process_exceptions:
             parts.append(f"&nbsp;&nbsp;{_esc(_format_exception('app unblocked', entry, 'process'))}<br>")
         for entry in domain_additions:
             parts.append(f"&nbsp;&nbsp;{_esc(_format_exception('site allowed', entry, 'domain'))}<br>")
 
-    parts.append(f'<br><span style="color:#888888;">{SEPARATOR}</span><br><br>')
+    parts.append(f'<br><span style="color:#667085;">{SEPARATOR}</span><br><br>')
     return "".join(parts)
 
 
@@ -837,7 +847,7 @@ def _format_violation(entry):
         resolution = "never corrected before session ended"
         color = "#c62828"
 
-    return f"[{kind}] {name}  —  {time_text}  —  {resolution}", color
+    return f"[{kind}] {name}, {time_text}, {resolution}", color
 
 
 def _format_pause_event(entry):
@@ -852,7 +862,7 @@ def _format_exception(kind_label, entry, key):
     reason = entry.get("reason") or "(no reason given)"
     ts = _parse(entry.get("timestamp"))
     time_text = ts.strftime("%H:%M:%S") if ts else "?"
-    return f"[{kind_label}] {name}  —  {time_text}  —  {reason}"
+    return f"[{kind_label}] {name}, {time_text}: {reason}"
 
 
 def _format_dt(dt):

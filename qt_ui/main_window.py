@@ -16,7 +16,7 @@ if sys.platform != "darwin":
 
 from PySide6.QtCore import Qt
 from PySide6.QtCore import QEvent, QSize, QTimer
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QFrame,
     QButtonGroup,
@@ -38,6 +38,7 @@ from qt_ui.board_tab import BoardTab
 from qt_ui.focus_tab import FocusTab
 from qt_ui.history_viewer import HistoryTab
 from qt_ui.openings_tab import OpeningsTab
+from qt_ui.plan_tab import PlanTab
 from qt_ui.review_tab import ReviewTab
 from qt_ui.scribe_tab import ScribeTab
 from qt_ui.screentime_tab import ScreenTimeTab
@@ -193,7 +194,7 @@ _NORMAL_SIZE = (800, 800)
 # squeezed until buttons and titles lost their text. Content widths, beside the sidebar.
 _PAGE_MIN_WIDTH = {
     "home": 480, "today": 560, "focus": 630, "tasks": 520, "board": 600,
-    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640,
+    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640, "plan": 560,
 }
 _MIN_HEIGHT = 560
 _SIDEBAR_FULL = 180
@@ -333,14 +334,22 @@ class _MainWindow(QWidget):
         self._add_page("screentime", ScreenTimeTab())
         self._add_page("history", HistoryTab())
         self._add_page("openings", OpeningsTab())
+        self._add_page("plan", PlanTab())
 
         motion.install()
+        self._add_keys()
         self._show_tab("home")
         QTimer.singleShot(0, lambda: self._move_marker(animated=False))
         QTimer.singleShot(4000, self._maybe_show_report_card)
         from qt_ui import tour_runner
         tour_runner.register(self)
         QTimer.singleShot(1500, tour_runner.start_if_new)
+
+    def _add_keys(self):
+        """⌘W (Ctrl+W) closes the window, as anywhere else; ⌘1 to ⌘9 jump down the sidebar."""
+        QShortcut(QKeySequence("Ctrl+W"), self, self.close)
+        for number, key in enumerate(list(self._pages)[:9], 1):
+            QShortcut(QKeySequence(f"Ctrl+{number}"), self, lambda k=key: self._show_tab(k))
 
     def showEvent(self, event):
         _remembered["open"] = True
@@ -378,7 +387,7 @@ class _MainWindow(QWidget):
         self._update_button.setFixedHeight(34)
         self._update_button.setStyleSheet(
             "QPushButton{margin:0 12px 8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.35);"
-            "background:rgba(255,255,255,0.12);color:#FFFFFF;font-weight:700;font-size:13px;}"
+            "background:rgba(255,255,255,0.12);color:#FFFFFF;font-weight:700;font-size:14px;}"
             "QPushButton:hover{background:rgba(255,255,255,0.22);}QPushButton:disabled{color:rgba(255,255,255,0.6);}")
         self._update_button.clicked.connect(self._apply_update)
         self._update_button.hide()
@@ -392,7 +401,7 @@ class _MainWindow(QWidget):
         self._nav_group.setExclusive(True)
         # (page key, label) in groups; a group's heading is the line above it.
         nav_groups = [
-            ("Today", [("home", "Home"), ("today", "Today")]),
+            ("Today", [("home", "Home"), ("today", "Today"), ("plan", "Plan")]),
             ("Work", [("focus", "Focus"), ("tasks", "Tasks"), ("board", "The Board")]),
             ("Study", [("review", "Review"), ("scribe", "Scribe")]),
             ("Look back", [("screentime", "Screen Time"), ("history", "Session History")]),

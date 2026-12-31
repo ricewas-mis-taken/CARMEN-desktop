@@ -473,7 +473,7 @@ class MiniTimer(QWidget):
         accent = colours["accent"]
         long_style = (
             "QPushButton{background:%s;color:#FFFFFF;border:none;border-radius:13px;padding:0 8px;"
-            "font-size:13px;font-weight:600;}QPushButton:hover{background:%s;}"
+            "font-size:14px;font-weight:600;}QPushButton:hover{background:%s;}"
             "QPushButton:disabled{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.35);}")
         if primary:
             self._button.setStyleSheet(long_style % (accent, theme.darken(accent, 0.12)))
@@ -482,14 +482,14 @@ class MiniTimer(QWidget):
         self._finish.setStyleSheet(long_style % (accent, theme.darken(accent, 0.12)))
         self._end.setStyleSheet(
             "QPushButton{background:rgba(255,92,100,0.20);color:#FFB3B8;border:none;border-radius:9px;"
-            "padding:0;font-size:11px;font-weight:600;}QPushButton:hover{background:rgba(255,92,100,0.34);}"
+            "padding:0;font-size:14px;font-weight:600;}QPushButton:hover{background:rgba(255,92,100,0.34);}"
             "QPushButton:disabled{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.3);}")
         arrow = ("QPushButton{background:transparent;color:rgba(255,255,255,0.55);border:none;font-size:24px;"
                  "padding-bottom:3px;}QPushButton:hover{color:#FFFFFF;}")
         self._prev.setStyleSheet(arrow)
         self._next.setStyleSheet(arrow)
         self._close.setStyleSheet(
-            "QPushButton{background:transparent;color:rgba(255,255,255,0.5);border:none;font-size:11px;}"
+            "QPushButton{background:transparent;color:rgba(255,255,255,0.5);border:none;font-size:14px;}"
             "QPushButton:hover{color:#FFFFFF;}")
 
     def _place_buttons(self):

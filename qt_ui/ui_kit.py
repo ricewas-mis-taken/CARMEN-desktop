@@ -191,7 +191,7 @@ class Ring(QWidget):
         p.setPen(QColor(self._faint if self._dim else self._ink))
         p.drawText(QRectF(0, self.height() / 2 - 14, self.width(), 30), Qt.AlignCenter, self._big)
         small = QFont(TEXT_FONT)
-        small.setPixelSize(11)
+        small.setPixelSize(14)
         p.setFont(small)
         p.setPen(QColor(self._faint if self._dim else self._muted))
         p.drawText(QRectF(0, self.height() / 2 + 16, self.width(), 18), Qt.AlignCenter, self._small)
@@ -244,7 +244,7 @@ class Ring(QWidget):
         top = self.height() / 2 - 22 if self._small else self.height() / 2 - 15
         p.drawText(QRectF(0, top, self.width(), 30), Qt.AlignCenter, self._big)
         small = QFont(TEXT_FONT)
-        small.setPixelSize(11)
+        small.setPixelSize(14)
         p.setFont(small)
         p.setPen(QColor(self._faint if self._dim else self._muted))
         p.drawText(QRectF(0, self.height() / 2 + 6, self.width(), 18), Qt.AlignCenter, self._small)
@@ -301,7 +301,8 @@ class ElidedChip(QLabel):
 
     def minimumSizeHint(self):
         hint = super().minimumSizeHint()
-        hint.setWidth(60)
+        # Enough to read a word or so: at 60 a subject shrank to "Co..." beside a long name.
+        hint.setWidth(min(120, self.fontMetrics().horizontalAdvance(self._full) + self._PAD))
         return hint
 
     def resizeEvent(self, event):
@@ -322,11 +323,11 @@ def chip(text, color=None, solid=False, tone=None, elide=False):
         css = f"background:{tint(color, 0.14)};color:{darker(color, .55)};"
     else:
         css = f"background:#F2F4F7;color:{MUTED};"
-    label.setStyleSheet(css + "border-radius:10px;padding:2px 10px;font-size:11.5px;font-weight:600;")
+    label.setStyleSheet(css + "border-radius:10px;padding:2px 10px;font-size:14px;font-weight:600;")
     return label
 
 
-def note(text="", color=MUTED, size=12.5):
+def note(text="", color=MUTED, size=14):
     label = QLabel(text)
     label.setWordWrap(True)
     label.setStyleSheet(f"font-size:{size}px;color:{color};background:transparent;")
@@ -343,24 +344,24 @@ def primary_style(color):
 
 SECONDARY_STYLE = (
     f"QPushButton{{background:#F2F4F7;color:{INK};border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 16px;}"
+    "font-size:14px;font-weight:600;padding:0 16px;}"
     "QPushButton:hover{background:#E7EAF0;}")
 
 
 def accent_style(color):
     return (
         f"QPushButton{{background:{tint(color, .12)};color:{darker(color, .55)};border:none;"
-        "border-radius:12px;font-size:13.5px;font-weight:600;padding:0 16px;}"
+        "border-radius:12px;font-size:14px;font-weight:600;padding:0 16px;}"
         f"QPushButton:hover{{background:{tint(color, .2)};}}")
 
 
 DANGER_STYLE = (
     "QPushButton{background:#FEF3F2;color:#B42318;border:none;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 20px;}"
+    "font-size:14px;font-weight:600;padding:0 20px;}"
     "QPushButton:hover{background:#FEE4E2;}")
 
 LINK_STYLE = (
-    f"QPushButton{{border:none;background:transparent;color:{MUTED};font-size:12.5px;padding:0;text-align:left;}}"
+    f"QPushButton{{border:none;background:transparent;color:{MUTED};font-size:14px;padding:0;text-align:left;}}"
     f"QPushButton:hover:enabled{{color:{INK};text-decoration:underline;}}"
     f"QPushButton:disabled{{color:{FAINT};}}")
 
@@ -522,6 +523,10 @@ def _nav_pixmap(key, color):
         p.drawLine(QPointF(18.9, 8.8), QPointF(14.9, 9.4))
         p.drawLine(QPointF(6.3, 19.2), QPointF(5.1, 15.2))
         p.drawLine(QPointF(5.1, 15.2), QPointF(9.1, 14.6))
+    elif key == "plan":      # a clock
+        p.drawEllipse(QPointF(12, 12), 7.5, 7.5)
+        p.drawLine(QPointF(12, 12), QPointF(12, 7.5))
+        p.drawLine(QPointF(12, 12), QPointF(15.5, 13.5))
     elif key == "today":     # a rail with two stops and a block beside each
         p.drawLine(QPointF(7, 5), QPointF(7, 19))
         p.setBrush(QColor(color))

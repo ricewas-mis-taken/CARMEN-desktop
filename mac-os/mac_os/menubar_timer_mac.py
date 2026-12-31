@@ -67,10 +67,10 @@ _PRIMARY = (
     "QPushButton:disabled{background:#D5D9E0;color:#FFFFFF;}")
 _QUIET = (
     f"QPushButton{{background:#F2F4F7;color:{INK};border:none;border-radius:10px;"
-    "font-size:12.5px;font-weight:600;padding:0 10px;}"
+    "font-size:14px;font-weight:600;padding:0 10px;}"
     "QPushButton:hover{background:#E7EAF0;}")
 _LINK = (
-    f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:12px;padding:0;}}"
+    f"QPushButton{{background:transparent;color:{MUTED};border:none;font-size:14px;padding:0;}}"
     f"QPushButton:hover{{color:{INK};text-decoration:underline;}}")
 
 
@@ -153,7 +153,7 @@ class _Pill(QWidget):
     def set_state(self, text, color):
         self._text, self._color = text, QColor(color)
         font = self.font()
-        font.setPixelSize(11)
+        font.setPixelSize(14)
         font.setBold(True)
         self.setFont(font)
         self.setFixedWidth(self.fontMetrics().horizontalAdvance(text) + 20)
@@ -204,6 +204,11 @@ def open_nuclear_end():
     nuclear_dialog.open_nuclear_reason_dialog(_NoTray(), tray.format_end_summary)
 
 
+def card_x(centre, width, screen_left, screen_width):
+    """Left edge for the card: centred under the menu-bar item and kept on the item's own screen."""
+    return max(screen_left + 4, min(centre - width // 2, screen_left + screen_width - width - 4))
+
+
 class _Panel(QWidget):
     WIDTH = 296
 
@@ -235,7 +240,7 @@ class _Panel(QWidget):
         top = QHBoxLayout()
         top.setSpacing(8)
         self._label = ElidedLabel("")
-        self._label.setStyleSheet(f"font-size:12.5px;font-weight:600;color:{MUTED};")
+        self._label.setStyleSheet(f"font-size:14px;font-weight:600;color:{MUTED};")
         top.addWidget(self._label, 1)
         self._pill = _Pill()
         top.addWidget(self._pill, 0, Qt.AlignVCenter)
@@ -249,7 +254,7 @@ class _Panel(QWidget):
         box.addWidget(self._bar)
 
         self._summary = QLabel("")
-        self._summary.setStyleSheet(f"font-size:12.5px;color:{MUTED};")
+        self._summary.setStyleSheet(f"font-size:14px;color:{MUTED};")
         box.addWidget(self._summary)
 
         self._primary = QPushButton("Pause")
@@ -636,10 +641,14 @@ class MenubarTimer:
 
     def _place(self):
         left, top, width, height = self._button_rect()
-        x = left + width // 2 - self._panel.width() // 2
-        screen = NSScreen.screens()[0].frame().size.width
-        x = max(4, min(x, int(screen) - self._panel.width() - 4))
-        self._panel.move(x, top + height - 6)
+        centre = left + width // 2
+        screen_left, screen_width = 0, int(NSScreen.screens()[0].frame().size.width)
+        for screen in NSScreen.screens():          # x is the same in Cocoa and Qt coordinates
+            x, _y, w, _h = _rect(screen.frame())
+            if x <= centre < x + w:
+                screen_left, screen_width = int(x), int(w)
+                break
+        self._panel.move(card_x(centre, self._panel.width(), screen_left, screen_width), top + height - 6)
 
     def _check_leave(self):
         pos = QCursor.pos()

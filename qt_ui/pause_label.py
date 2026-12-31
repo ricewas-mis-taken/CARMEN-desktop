@@ -48,7 +48,7 @@ class _Popup(QWidget):
         title.setStyleSheet(f"color:{INK};font-size:19px;font-weight:700;background:transparent;")
         layout.addWidget(title)
         ask_label = QLabel("What was it?")
-        ask_label.setStyleSheet(f"color:{MUTED};font-size:13px;background:transparent;")
+        ask_label.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         layout.addWidget(ask_label)
         self._buttons = {}
         for key, label, hint in _CHOICES:
@@ -65,7 +65,7 @@ class _Popup(QWidget):
             row.addWidget(button, 1)
             note = QLabel(hint)
             note.setFixedWidth(150)
-            note.setStyleSheet(f"color:{MUTED};font-size:12px;background:transparent;")
+            note.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
             row.addWidget(note)
             layout.addLayout(row)
 

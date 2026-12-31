@@ -21,6 +21,7 @@ import device_id
 import server_clock
 import sync_trigger
 import paths
+import breaks
 import vacation
 
 TASKS_PATH = paths.private_path("tasks.json")
@@ -385,7 +386,7 @@ def required_minutes_for_date(task, day):
     goal there is no per-day target: this is the whole period's requirement."""
     if is_period_task(task):
         return required_minutes_for_period(task, day)
-    if not is_scheduled_on(task, day):
+    if not is_scheduled_on(task, day) or breaks.on_break(day):
         return 0
     target = _target_minutes_for_date(task, day)
     cashed = (task.get("cashedInDates") or {}).get(day.isoformat(), 0)
@@ -615,6 +616,9 @@ def required_minutes_for_period(task, day, today=None):
     today = today or date.today()
     start, end = period_bounds(task, day)
     target = _target_minutes_for_date(task, min(end, today))
+    # A break inside the period takes its share of the target with it.
+    days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+    target = round(target * sum(1 for d in days if not breaks.on_break(d)) / len(days))
     return max(0, target - _cashed_in_period(task, start, end))
 
 
@@ -715,8 +719,8 @@ def vacation_by_day(task, sessions, until, live_status=None):
     quality = _quality_by_day(entries, days)
     earned_by_day, streak, banked_this_week, week_key = {}, 0, 0.0, None
     for day in sorted(days):
-        if not is_scheduled_on(task, day):
-            continue
+        if not is_scheduled_on(task, day) or breaks.on_break(day):
+            continue                          # a break leaves the streak where it was
         key = day.isocalendar()[:2]
         if key != week_key:
             week_key, banked_this_week = key, 0.0

@@ -11,6 +11,7 @@ import os
 import threading
 from datetime import datetime, timedelta
 
+import breaks
 import config
 import paths
 import plan_store
@@ -71,8 +72,8 @@ def tick(now=None, idle_seconds=None, notify=None):
     around = idle_seconds is None or idle_seconds < IDLE_AFTER_SECONDS
     if around:
         shutdown_model.note_active(now)
-    enabled = bool(config.load_config().get("nightlyPrompt", True))
     day = _tomorrow(now)
+    enabled = bool(config.load_config().get("nightlyPrompt", True)) and not breaks.on_break(day)     # nothing to plan
     lead = due_nudge(now, _sent(), plan_store.has_plan(day), enabled, around)
     if lead is None:
         return None

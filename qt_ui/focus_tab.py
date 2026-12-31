@@ -58,7 +58,7 @@ DEFAULT_COLOR = "#5B8DEF"
 
 _PILL_STYLE = (
     f"QPushButton{{background:#FFFFFF;color:{INK};border:1px solid #E1E5EC;border-radius:12px;"
-    "font-size:13.5px;font-weight:600;padding:0 14px;}"
+    "font-size:14px;font-weight:600;padding:0 14px;}"
     "QPushButton:hover{background:#F6F7FA;}"
     f"QPushButton:checked{{background:{INK};color:#FFFFFF;border:1px solid {INK};}}")
 
@@ -77,7 +77,7 @@ def _card():
 
 def _section_title(text):
     label = QLabel(text)
-    label.setStyleSheet(f"font-size:13px;font-weight:700;color:{MUTED};background:transparent;")
+    label.setStyleSheet(f"font-size:14px;font-weight:700;color:{MUTED};background:transparent;")
     return label
 
 
@@ -177,7 +177,7 @@ class _WaitingRow(QFrame):
         self.name_label.setStyleSheet(f"font-size:14.5px;font-weight:700;color:{INK};background:transparent;")
         text.addWidget(self.name_label)
         self.detail_label = ElidedLabel("")
-        self.detail_label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.detail_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.detail_label)
         row.addLayout(text, 1)
         self.switch_button = button("Switch to this", SECONDARY_STYLE, height=34)
@@ -227,7 +227,7 @@ class _NoteRow(QFrame):
         text.addWidget(self.name_label)
         self.detail_label = ElidedLabel(
             f"{format_clock(review.get('elapsedSeconds', 0))} elapsed, paused, resume it in the Review tab")
-        self.detail_label.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self.detail_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         text.addWidget(self.detail_label)
         row.addLayout(text, 1)
 
@@ -264,7 +264,7 @@ class FocusTab(QWidget):
         head.addWidget(title)
         head.addStretch(1)
         self._summary_label = QLabel()
-        self._summary_label.setStyleSheet(f"font-size:13px;color:{MUTED};background:transparent;")
+        self._summary_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         head.addWidget(self._summary_label)
         layout.addLayout(head)
 
@@ -339,7 +339,7 @@ class FocusTab(QWidget):
         rules = QHBoxLayout()
         rules.setSpacing(12)
         self._rules_summary = QLabel()
-        self._rules_summary.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self._rules_summary.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         rules.addWidget(self._rules_summary, 1)
         self._rules_button = button("Pick apps, websites, profiles", SECONDARY_STYLE, height=34)
         self._rules_button.clicked.connect(self._open_rules)
@@ -354,12 +354,12 @@ class FocusTab(QWidget):
         go.addWidget(self._start_button)
         self._start_note = QLabel()
         self._start_note.setWordWrap(True)
-        self._start_note.setStyleSheet(f"font-size:12.5px;color:{MUTED};background:transparent;")
+        self._start_note.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         go.addWidget(self._start_note, 1)
         box.addLayout(go)
 
         self._start_error = QLabel()
-        self._start_error.setStyleSheet("font-size:12.5px;color:#B42318;background:transparent;")
+        self._start_error.setStyleSheet("font-size:14px;color:#B42318;background:transparent;")
         self._start_error.hide()
         box.addWidget(self._start_error)
 
@@ -430,14 +430,14 @@ class FocusTab(QWidget):
         self._clock_label.setStyleSheet(f"font-size:52px;{NUM_CSS}color:{INK};background:transparent;")
         clock_row.addWidget(self._clock_label, 0, Qt.AlignBottom)
         self._clock_caption = QLabel("")
-        self._clock_caption.setStyleSheet(f"font-size:13px;color:{MUTED};background:transparent;")
+        self._clock_caption.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         clock_row.addWidget(self._clock_caption, 0, Qt.AlignBottom)
         clock_row.addStretch(1)
         box.addLayout(clock_row)
 
         self._status_label = QLabel()
         self._status_label.setWordWrap(True)
-        self._status_label.setStyleSheet(f"font-size:13px;color:{MUTED};background:transparent;")
+        self._status_label.setStyleSheet(f"font-size:14px;color:{MUTED};background:transparent;")
         box.addWidget(self._status_label)
 
         buttons = QHBoxLayout()
@@ -549,7 +549,7 @@ class FocusTab(QWidget):
         self._now_chip.setText(text)
         self._now_chip.setStyleSheet(
             f"background:{tone[0]};color:{tone[1]};border-radius:10px;padding:2px 10px;"
-            "font-size:11.5px;font-weight:600;")
+            "font-size:14px;font-weight:600;")
         self._now_chip.show()
 
     def _update_now_review(self, review, status, active):

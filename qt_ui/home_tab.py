@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 import board_store
+import breaks
 import calendar_recurrence
 import calendar_store
 import quicknote_store
@@ -41,6 +42,8 @@ from qt_ui.ui_kit import (
     BREAK_COLOR, ElidedLabel, FlowLayout, Ring, button, format_minutes, safe_color, tint,
 )
 from qt_ui import inkwrite
+from qt_ui.board_tab import importance_colors
+from qt_ui import motion
 from qt_ui.wrap_edit import WrapEdit
 
 WIDE_FROM = 900          # page width where the two-column layout starts
@@ -63,15 +66,15 @@ def _apply_theme():
     INK, MUTED, FAINT, ACCENT = colours["ink"], colours["muted"], colours["faint"], colours["accent"]
     _GRID_BLUE = ACCENT
     _SKY = theme.current_sky()
-    _CARD = ("QFrame#HomeCard{background:rgba(255,255,255,0.95);border:1px solid rgba(255,255,255,0.95);"
-             "border-radius:18px;}")
+    _CARD = ("QFrame#HomeCard{background:transparent;border:none;border-bottom:1px solid #E8E8F0;"
+             "border-radius:0;}")
     _PRIMARY = (
         f"QPushButton{{background:{INK};color:#FFFFFF;border:none;border-radius:12px;"
         "font-size:14px;font-weight:700;padding:0 22px;}"
         f"QPushButton:hover{{background:{tint_hex(INK, 0.85)};}}")
     SECONDARY_STYLE = (
         f"QPushButton{{background:{tint(ACCENT, 0.13)};color:{INK};border:none;"
-        "border-radius:12px;font-size:13.5px;font-weight:600;padding:0 16px;}"
+        "border-radius:12px;font-size:14px;font-weight:600;padding:0 16px;}"
         f"QPushButton:hover{{background:{tint(ACCENT, 0.24)};}}")
 
 
@@ -96,12 +99,12 @@ def greeting(now):
     return "Good evening"
 
 
-def streak_days(minutes):
+def streak_days(minutes, on_break=lambda _day: False):
     """Days in a row with some focus, counted back from today (or from yesterday while today is
     still empty, so the streak does not read 0 every morning). `minutes` is [(date, minutes)]
     oldest first."""
-    days = [m for _d, m in minutes]
-    if days and days[-1] < 1:
+    days = [m for d, m in minutes if m >= 1 or not on_break(d)]       # empty break days don't count either way
+    if days and minutes[-1][1] < 1 and not on_break(minutes[-1][0]):
         days = days[:-1]
     run = 0
     for m in reversed(days):
@@ -191,11 +194,6 @@ def welcome_line(now):
     return lines[now.timetuple().tm_yday % len(lines)]
 
 
-def importance_colour(n):
-    n = n or 0
-    return "#5B8DEF" if n <= 3 else "#14B8A6" if n <= 5 else "#F5A524" if n <= 7 else "#F97316" if n <= 9 else "#E5484D"
-
-
 def summary(tasks, sessions, due_reviews, today, live_minutes=0.0, status=None):
     """Everything Home shows, as plain data (so it can be tested without a window)."""
     open_tasks, done_tasks, suggested = [], [], []
@@ -243,7 +241,7 @@ def summary(tasks, sessions, due_reviews, today, live_minutes=0.0, status=None):
         "suggested_logged": sum(x["logged"] for x in suggested),
         "due_reviews": due_reviews,
         "week": week,
-        "streak": streak_days(_with_live(minutes_by_day(sessions, 60, today=today), live_minutes)),
+        "streak": streak_days(_with_live(minutes_by_day(sessions, 400, today=today), live_minutes), breaks.on_break),
         "grid": grid_cells(sessions, today, live_minutes=live_minutes),
     }
 
@@ -263,22 +261,12 @@ def _card():
 
 
 def _heading(text):
-    """A card's title: centred and large, a rule under it, then the content."""
-    box = QWidget()
-    column = QVBoxLayout(box)
-    column.setContentsMargins(0, 0, 0, 4)
-    column.setSpacing(8)
+    """A section's title."""
     label = QLabel(text)
-    label.setAlignment(Qt.AlignCenter)
-    label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)      # shrinks with the card, never widens the page
-    label.setMinimumHeight(28)
-    label.setStyleSheet(f"color:{INK};font-size:19px;font-weight:700;background:transparent;")
-    column.addWidget(label)
-    rule = QFrame()
-    rule.setFixedHeight(2)
-    rule.setStyleSheet(f"background:{tint(ACCENT, 0.35)};border:none;border-radius:1px;")
-    column.addWidget(rule)
-    return box
+    label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)      # shrinks with the page, never widens it
+    label.setMinimumHeight(30)
+    label.setStyleSheet(f"color:{INK};font-size:20px;font-weight:700;background:transparent;")
+    return label
 
 
 def _plain(text, size=13, colour=None, weight=400):
@@ -288,7 +276,7 @@ def _plain(text, size=13, colour=None, weight=400):
     return label
 
 
-def _text(text, size=13, colour=None, weight=400):
+def _text(text, size=14, colour=None, weight=400):
     label = ElidedLabel(text)
     colour = colour or MUTED
     label.setStyleSheet(f"color:{colour};font-size:{size}px;font-weight:{weight};background:transparent;")
@@ -403,7 +391,7 @@ class _Grid(QWidget):
     """A year of days, one square each, darker the more focus that day, months along the top.
     Hover a day to read it (the line under the grid and the tooltip both say it)."""
     hovered = Signal(str)
-    MAX_STEP, LEFT, TOP = 26, 30, 20
+    MAX_STEP, LEFT, TOP = 26, 44, 24
 
     def __init__(self, columns):
         super().__init__()
@@ -471,7 +459,7 @@ class _Grid(QWidget):
         radius = max(1.5, side * 0.25)
         today = date.today()
         font = p.font()
-        font.setPixelSize(11)
+        font.setPixelSize(14)
         p.setFont(font)
         p.setPen(QColor(FAINT))
         for row, name in ((0, "Mon"), (2, "Wed"), (4, "Fri")):
@@ -549,12 +537,18 @@ def _paint_sky(p, rect, drift=None):
 
 
 class _SkyBody(QWidget):
-    """The page itself: the animated dusk behind every card."""
+    """The page itself: the animated dusk behind the welcome, then one white sheet for everything else."""
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         _paint_sky(p, QRectF(self.rect()))
+        banner = next((c for c in self.children() if isinstance(c, _Banner) and not c.isHidden()), None)
+        if banner is not None:
+            top = banner.geometry().bottom() + 1
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#FFFFFF"))
+            p.drawRoundedRect(QRectF(0, top, self.width(), self.height() - top + 24), 24, 24)
 
 
 def _paint_spaced(p, x, baseline, text, font, colour, reveal=1.0, rise=14):
@@ -580,14 +574,13 @@ def _spaced_width(text, font):
 
 
 class _Banner(QWidget):
-    """The welcome, straight on the page: the weekday written large and centred, the date and
-    time under it, and a line to start the day with."""
+    """The welcome: the weekday handwritten, then the date, the time and a line to start the day with."""
 
     def __init__(self, now, reveal=1.0):
         super().__init__()
         self._now = now
         self.reveal = reveal
-        self.setFixedHeight(300)
+        self.setFixedHeight(176)
         self.setMinimumWidth(0)
         self._tick = QTimer(self)
         self._tick.setInterval(20000)
@@ -603,34 +596,27 @@ class _Banner(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         white = QColor("#FFFFFF")
         now = self._now
-        size = 96
-        text = now.strftime("%A").upper()
-        lettering = inkwrite.Lettering(text, inkwrite.make_font(size, size * 0.34))
-        while lettering.width > self.width() - 60 and size > 28:
+        size = 52
+        text = now.strftime("%A")
+        lettering = inkwrite.Lettering(text, inkwrite.make_font(size, 2))
+        while lettering.width > self.width() and size > 28:
             size -= 4
-            lettering = inkwrite.Lettering(text, inkwrite.make_font(size, size * 0.34))
-        top = 30
-        inkwrite.draw(p, lettering, (self.width() - lettering.width) / 2, top + lettering.ascent, white,
-                      self.reveal, stroke=max(1.4, size / 40))
-
-        def centred(line, baseline, font, amount):
-            width = _spaced_width(line, font)
-            _paint_spaced(p, (self.width() - width) / 2, baseline, line, font, white, amount, rise=8)
-
-        late = max(0.0, min(1.0, (self.reveal - 0.5) / 0.5)) if self.reveal < 1 else 1.0
-        base = top + lettering.height + 8
-        centred(f"{now.day}  {now.strftime('%B').upper()},  {now.year}.", base + 34,
-                _banner_font(28, 5, QFont.DemiBold), late)
-        centred(f"- {now.strftime('%I:%M %p').lstrip('0')} -", base + 82,
-                _banner_font(26, 4, QFont.DemiBold), late)
+            lettering = inkwrite.Lettering(text, inkwrite.make_font(size, 2))
+        top = 24
+        inkwrite.draw(p, lettering, 8, top + lettering.ascent, white, self.reveal, stroke=max(1.4, size / 40))
+        amount = max(0.0, min(1.0, (self.reveal - 0.5) / 0.5)) if self.reveal < 1 else 1.0
+        font = QFont()
+        font.setPixelSize(17)
+        font.setWeight(QFont.Medium)
+        p.setFont(font)
         soft = QColor("#E6DCFF")
-        soft.setAlphaF(0.92 * max(0.0, min(1.0, (self.reveal - 0.75) / 0.25)) if self.reveal < 1 else 0.92)
+        soft.setAlphaF(amount)
         p.setPen(soft)
-        line_font = QFont()
-        line_font.setPixelSize(20)
-        line_font.setWeight(QFont.Medium)
-        p.setFont(line_font)
-        p.drawText(QRectF(20, self.height() - 48, self.width() - 40, 34), Qt.AlignCenter, welcome_line(now))
+        when = f"{now.day} {now.strftime('%B %Y')}, {now.strftime('%I:%M %p').lstrip('0')}"
+        y = top + lettering.height + 10
+        for line in (when, welcome_line(now)):
+            p.drawText(QRectF(8, y, self.width() - 16, 26), Qt.AlignLeft | Qt.AlignVCenter, line)
+            y += 28
 
 
 class _Boot(QWidget):
@@ -768,9 +754,9 @@ class HomeTab(QWidget):
         self._body.setObjectName("HomePage")
         scroll.setWidget(self._body)
         self._grid = QGridLayout(self._body)
-        self._grid.setContentsMargins(32, 28, 32, 32)
-        self._grid.setHorizontalSpacing(16)
-        self._grid.setVerticalSpacing(16)
+        self._grid.setContentsMargins(32, 0, 32, 32)
+        self._grid.setHorizontalSpacing(40)
+        self._grid.setVerticalSpacing(0)
         self._blocks = []
         self._timer = QTimer(self)
         self._timer.setInterval(TIMER_MS)
@@ -789,7 +775,7 @@ class HomeTab(QWidget):
 
     def showEvent(self, event):
         global _BOOTED
-        if not _BOOTED and "PYTEST_CURRENT_TEST" not in os.environ:
+        if not _BOOTED and motion.enabled():
             _BOOTED = True
             self._reveal = 0.0
             self._boot = _Boot(self, self._set_reveal, self._boot_done)
@@ -802,13 +788,13 @@ class HomeTab(QWidget):
 
     def _wake_motion(self):
         app = QApplication.instance()
-        if app is None or app.applicationState() == Qt.ApplicationActive:
+        if motion.enabled() and (app is None or app.applicationState() == Qt.ApplicationActive):
             self._motion.start()
 
     def _on_app_state(self, state):
         # Nobody sees the sky while another app is in front, so stop spending battery on it.
         if state == Qt.ApplicationActive:
-            if self.isVisible():
+            if self.isVisible() and motion.enabled():
                 self._motion.start()
         else:
             self._motion.stop()
@@ -875,6 +861,7 @@ class HomeTab(QWidget):
             self._grid.removeWidget(block)
             block.hide()          # gone from view at once; deleteLater only runs on the next loop turn
             block.deleteLater()
+        breaks.apply_due()
         now = datetime.now()
         status = session_manager.get_status()
         self._signature = self._signature_of(status)
@@ -934,7 +921,7 @@ class HomeTab(QWidget):
     def _hero(self, data, status):
         card = _card()
         row = QVBoxLayout(card) if self._compact else QHBoxLayout(card)
-        row.setContentsMargins(26, 24, 26, 24)
+        row.setContentsMargins(4, 26, 4, 26)
         row.setSpacing(18 if self._compact else 24)
         text = QVBoxLayout()
         text.setSpacing(4)
@@ -958,8 +945,8 @@ class HomeTab(QWidget):
             title.addWidget(self._big(label), 1)
             pill = QLabel("Paused" if paused else "Live")
             pill.setStyleSheet(
-                f"color:{'#FFFFFF'};background:{FAINT if paused else '#2FB67C'};border-radius:11px;"
-                "padding:3px 12px;font-size:12.5px;font-weight:700;")
+                f"color:{'#FFFFFF'};background:{FAINT if paused else '#1F7A52'};border-radius:11px;"
+                "padding:3px 12px;font-size:14px;font-weight:700;")
             title.addWidget(pill, 0, Qt.AlignVCenter)
             text.addLayout(title)
             if can_pause:
@@ -984,18 +971,20 @@ class HomeTab(QWidget):
                 days = top["days_left"]
                 text.addWidget(_text(
                     f"{format_minutes(top['period_left'])} left {top['period_phrase']}, over {days} day{'s' if days != 1 else ''}",
-                    13, FAINT))
+                    14, FAINT))
             action = button("Start a session", _PRIMARY, height=44)
             task_id = top["task"].get("id")
             action.clicked.connect(lambda: self._on_navigate("tasks", task_id))     # that task's card, Start open
             actions.addWidget(action)
         elif data["due_reviews"]:
+            text.addStretch(1)
             text.addWidget(self._big(f"{data['due_reviews']} reviews are due"))
             text.addWidget(_text("Every task goal for today is met."))
             action = button("Open Review", _PRIMARY, height=44)
             action.clicked.connect(lambda: self._go("review"))
             actions.addWidget(action)
         else:
+            text.addStretch(1)
             text.addWidget(self._big("Nothing is waiting for you"))
             text.addWidget(_text("Goals met, nothing due."))
             action = button("Plan something", SECONDARY_STYLE, height=44)
@@ -1018,7 +1007,7 @@ class HomeTab(QWidget):
     def _today(self, data):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(12)
         done = data["done"]
         layout.addWidget(_heading("Today" + (f": {done} done" if done else "")))
@@ -1046,7 +1035,7 @@ class HomeTab(QWidget):
                            f"{format_minutes(item['left'])} left", item["logged"] / item["required"])
         more = len(data["open"]) - skip - 5
         if more > 0:
-            layout.addWidget(_text(f"and {more} more", 12.5, FAINT))
+            layout.addWidget(_text(f"and {more} more", 14, FAINT))
         for task in data["done_tasks"][:5]:
             self._task_row(layout, safe_color(task.get("color")), task.get("name", "Task"), "done", 1.0)
         for item in data["suggested"][:4]:
@@ -1056,6 +1045,7 @@ class HomeTab(QWidget):
         link = button("All tasks", SECONDARY_STYLE, height=34)
         link.clicked.connect(lambda: self._go("tasks"))
         layout.addWidget(link, 0, Qt.AlignLeft)
+        layout.addStretch(1)
         return card
 
     def _task_row(self, layout, colour, name_text, note, fraction, dashed=False):
@@ -1087,7 +1077,7 @@ class HomeTab(QWidget):
         card = _card()
         card.setProperty("tourId", "score")           # the tour points at it
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(10)
         layout.addWidget(_heading("Score"))
         row = QHBoxLayout()
@@ -1111,7 +1101,7 @@ class HomeTab(QWidget):
         moved = QLabel(f"{'+' if change > 0 else ''}{change} this week" if change else "No change this week")
         moved.setStyleSheet(
             f"color:{'#2F9E44' if change > 0 else '#D9363E' if change < 0 else MUTED};"
-            "font-size:13.5px;font-weight:600;background:transparent;")
+            "font-size:14px;font-weight:600;background:transparent;")
         layout.addWidget(moved)
         last = button("Last week's report", SECONDARY_STYLE, height=34)
         last.clicked.connect(self._show_report_card)
@@ -1126,7 +1116,7 @@ class HomeTab(QWidget):
     def _needs_you(self, data, status, now):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(12)
         layout.addWidget(_heading("Needs you"))
         rows = 0
@@ -1135,7 +1125,8 @@ class HomeTab(QWidget):
                 continue            # the hero already has its Resume button
             rows += 1
             layout.addLayout(self._need_row("Resume", waiting["label"], "set aside", lambda: self._go("focus")))
-        if data["due_reviews"]:
+        hero_is_reviews = not status.get("isActive") and not data["open"]     # it already says so
+        if data["due_reviews"] and not hero_is_reviews:
             rows += 1
             count = data["due_reviews"]
             layout.addLayout(self._need_row(
@@ -1161,7 +1152,7 @@ class HomeTab(QWidget):
         name = ElidedLabel(title)
         name.setStyleSheet(f"color:{INK};font-size:16px;font-weight:600;background:transparent;")
         texts.addWidget(name)
-        texts.addWidget(_text(caption, 13))
+        texts.addWidget(_text(caption, 14))
         line.addLayout(texts, 1)
         if action:
             go = button(action, SECONDARY_STYLE, height=32)
@@ -1172,22 +1163,21 @@ class HomeTab(QWidget):
     def _board_card(self):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(4, 22, 4, 22)
         layout.setSpacing(8)
         layout.addWidget(_heading("Top of the board"))
         board = board_store.list_active_tasks()[:4]
         if not board:
             layout.addWidget(_text("Nothing on the board yet.", 15))
         for item in board:
-            colour = importance_colour(item.get("importance"))
             row = QPushButton()
             row.setCursor(Qt.PointingHandCursor)
-            row.setFixedHeight(52)
+            row.setFixedHeight(46)
             row.setStyleSheet(
-                f"QPushButton{{background:{tint(colour, 0.13)};border:none;border-left:6px solid {colour};"
-                f"border-radius:12px;text-align:left;}}QPushButton:hover{{background:{tint(colour, 0.24)};}}")
+                "QPushButton{background:transparent;border:none;border-radius:8px;text-align:left;}"
+                f"QPushButton:hover{{background:{tint(ACCENT, 0.09)};}}")
             inner = QHBoxLayout(row)
-            inner.setContentsMargins(16, 0, 14, 0)
+            inner.setContentsMargins(8, 0, 4, 0)
             inner.setSpacing(10)
             name = ElidedLabel(item.get("name", "Task"))
             name.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -1197,7 +1187,8 @@ class HomeTab(QWidget):
             rank.setFixedSize(32, 26)
             rank.setAlignment(Qt.AlignCenter)
             rank.setAttribute(Qt.WA_TransparentForMouseEvents)
-            rank.setStyleSheet(f"color:#FFFFFF;background:{colour};border-radius:13px;font-size:13px;font-weight:700;")
+            fill, ink = importance_colors(item.get("importance") or 0)
+            rank.setStyleSheet(f"color:{ink};background:{fill};border-radius:13px;font-size:14px;font-weight:700;")
             inner.addWidget(rank)
             row.clicked.connect(lambda _c=False: self._go("board"))
             layout.addWidget(row)
@@ -1208,7 +1199,7 @@ class HomeTab(QWidget):
         """The streak, and under it the quick-capture line, in one box."""
         card = _card()
         outer = QVBoxLayout(card)
-        outer.setContentsMargins(22, 18, 22, 18)
+        outer.setContentsMargins(4, 22, 4, 22)
         outer.setSpacing(12)
         row = QHBoxLayout()
         row.setSpacing(16)
@@ -1226,6 +1217,7 @@ class HomeTab(QWidget):
         col.addWidget(_text(f"{goal - streak} more to reach {goal}" if streak else "No streak yet", 14, FAINT))
         row.addLayout(col, 1)
         outer.addLayout(row)
+        outer.addLayout(self._break_row())
         outer.addWidget(_heading("Jot something down"))
         edit = WrapEdit(boxed=False, max_rows=3)
         edit.setPlaceholderText(_NOTE_HINT)
@@ -1236,6 +1228,35 @@ class HomeTab(QWidget):
         edit.returnPressed.connect(lambda: self._capture_note(edit))
         outer.addWidget(edit)
         return card
+
+    def _break_row(self):
+        row = QHBoxLayout()
+        running, booked = breaks.active(), breaks.upcoming()
+        if booked and not running:
+            first, last = booked
+            row.addWidget(_text(f"Break booked: {first:%b} {first.day} to {last:%b} {last.day}.", 15, INK, 700), 1)
+            act = button("Cancel", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._end_break)
+        elif running:
+            back = running[1] + timedelta(days=1)
+            row.addWidget(_text(f"On break. Back {back:%a, %b} {back.day}.", 15, INK, 700), 1)
+            act = button("End break", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._end_break)
+        else:
+            row.addStretch(1)
+            act = button("Take a break", SECONDARY_STYLE, height=36)
+            act.clicked.connect(self._take_break)
+        row.addWidget(act)
+        return row
+
+    def _take_break(self):
+        from qt_ui import break_dialog
+        if break_dialog.BreakDialog(self.window()).exec():
+            self.refresh()
+
+    def _end_break(self):
+        breaks.end_now()
+        self.refresh()
 
     def _capture_note(self, edit):
         text = edit.text().strip()
@@ -1249,7 +1270,7 @@ class HomeTab(QWidget):
     def _consistency(self, data):
         card = _card()
         layout = QVBoxLayout(card)
-        layout.setContentsMargins(22, 18, 22, 16)
+        layout.setContentsMargins(4, 22, 4, 16)
         layout.setSpacing(8)
         streak = data["streak"]
         days = [(d, m) for col in data["grid"] for d, m in col if d is not None]
@@ -1257,8 +1278,8 @@ class HomeTab(QWidget):
         total = sum(m for _d, m in days)
         head = QHBoxLayout()
         for text, size, colour, weight, align in (
-                (f"{streak}-day streak" if streak else "No streak yet", 17, INK, 700, Qt.AlignLeft),
-                (f"{active} active days, {format_minutes(total)} this year", 13, MUTED, 400, Qt.AlignRight)):
+                ("This year", 20, INK, 700, Qt.AlignLeft),
+                (f"{active} active days, {format_minutes(total)} this year", 14, MUTED, 400, Qt.AlignRight)):
             label = QLabel(text)
             label.setAlignment(align | Qt.AlignVCenter)
             label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)     # shrinks with the window
@@ -1267,10 +1288,11 @@ class HomeTab(QWidget):
         layout.addLayout(head)
         grid = _Grid(data["grid"])
         layout.addWidget(grid)
-        readout = _text(" ", 13, MUTED)
+        readout = _text(" ", 14, MUTED)
         readout.setMinimumHeight(20)
         grid.hovered.connect(lambda text: readout.setText(text or " "))
         layout.addWidget(readout)
+        card.setStyleSheet("QFrame#HomeCard{background:transparent;border:none;}")    # the last section
         return card
 
 

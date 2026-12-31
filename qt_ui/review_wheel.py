@@ -264,7 +264,7 @@ class WheelWidget(QWidget):
         chord = 2 * radius * 0.6 * math.sin(math.radians(min(sweep, 170)) / 2)
         font = QFont(self.font())
         font.setBold(True)
-        font.setPixelSize(int(max(9, min(17, chord * 0.7))))
+        font.setPixelSize(int(max(14, min(17, chord * 0.7))))
         p.save()
         p.translate(centre)
         p.rotate(mid - 90)

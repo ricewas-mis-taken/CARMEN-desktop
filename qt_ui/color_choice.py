@@ -75,7 +75,7 @@ class ColorChoice(QWidget):
             self._on_change(hexval)
 
     def _paint(self, btn, hexval, selected):
-        border = "3px solid #1B2230" if selected else "1px solid #0002"
+        border = "3px solid #1B2230" if selected else "1px solid rgba(0,0,0,0.13)"
         btn.setStyleSheet(f"background: {hexval}; border-radius: {self._radius}px; border: {border}; padding: 0;")
 
     def _open_dialog(self):

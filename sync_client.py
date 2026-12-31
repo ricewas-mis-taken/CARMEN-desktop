@@ -52,9 +52,10 @@ file name (never an absolute path from another machine).
 """
 import logging
 import os
+import threading
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
@@ -68,6 +69,7 @@ import calendar_store
 import device_id
 import multi_device
 import review_store
+import server_clock
 import sync_cloud
 import sync_photos
 import tasks_store
@@ -1176,8 +1178,18 @@ def add_pulled_listener(listener):
     _pulled_listeners.append(listener)
 
 
+# The timer, push-on-change and the Sync button can all ask at once. Two passes together wrote the same
+# temporary cursor file (one then failed with FileNotFoundError), so they take turns.
+_sync_lock = threading.Lock()
+
+
 def sync_now():
     """Never raises. Returns a SyncResult describing what happened."""
+    with _sync_lock:
+        return _sync_now_locked()
+
+
+def _sync_now_locked():
     if not auth_manager.is_logged_in():
         return SyncResult(success=False, pushed=0, pulled=0, skipped=0, error="Not logged in.", not_logged_in=True)
 
@@ -1192,7 +1204,10 @@ def sync_now():
             error="This device's local data belongs to a different account. Sign back in to that account.",
         )
 
-    sync_start_wire = datetime.now(timezone.utc).isoformat()
+    # The next push sends what was stamped after this. Some stores stamp with this computer's clock and others
+    # with the cloud's, so take the earlier of the two, less a second for the offset's own jitter. Sending a
+    # record twice is harmless; skipping one loses the edit.
+    sync_start_wire = (min(datetime.now(timezone.utc), server_clock.now_utc()) - timedelta(seconds=1)).isoformat()
     last_sync_wire = _load_last_sync()
     cutoff_local = _from_wire_ts(last_sync_wire)
 

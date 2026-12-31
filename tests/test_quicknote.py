@@ -41,6 +41,14 @@ def test_a_new_note_is_one_empty_bullet(note):
     assert note._list.items() == [""]
 
 
+def test_opening_starts_a_fresh_line_after_your_notes(note):
+    note._list.set_items(["milk", "eggs"])
+    note._list.start_new_line()
+    assert note._list.items() == ["milk", "eggs", ""]
+    note._list.start_new_line()                       # already on an empty line: no second blank
+    assert note._list.items() == ["milk", "eggs", ""]
+
+
 def test_enter_adds_a_bullet_below_and_moves_to_it(note):
     first = note._list._edits[0]
     _type(first, "buy milk")

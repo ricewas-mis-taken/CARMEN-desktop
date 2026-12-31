@@ -47,6 +47,7 @@ def test_a_newer_remote_board_replaces_layers_but_keeps_the_local_view(isolate_s
 
 def test_live_lane_gathers_once_and_applies_remote(isolate_state, monkeypatch):
     monkeypatch.setattr(scribe_store, "SETTLE_SECONDS", 0)
+    monkeypatch.setattr(scribe_store, "_pen_down_at", None)   # an earlier test may have left the pen down
     scribe_store.save(_doc_with("hi"))
     records, stamp = sync_live._gather_scribe()
     assert records[0]["table_name"] == "scribe" and records[0]["sync_id"] == "board" and stamp

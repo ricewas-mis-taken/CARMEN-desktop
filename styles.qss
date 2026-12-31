@@ -16,7 +16,7 @@ QWidget#ContentArea {
 
 QWidget#ContentArea QLabel {
     color: #1F2328;
-    font-size: 13px;
+    font-size: 14px;
 }
 
 /* Dialogs opened from a tab (message boxes, input/colour dialogs) are children of
@@ -43,7 +43,7 @@ QWidget#PopupBg QLabel,
 QWidget#PopupBg QCheckBox,
 QWidget#PopupBg QRadioButton {
     color: #1B2230;
-    font-size: 13px;
+    font-size: 14px;
     background: transparent;
 }
 
@@ -53,23 +53,23 @@ QWidget#PopupBg QLabel[role="title"] {
 }
 
 QWidget#PopupBg QLabel[role="subtitle"] {
-    font-size: 13px;
+    font-size: 14px;
     color: #667085;
 }
 
 QWidget#PopupBg QLabel[role="field"] {
-    font-size: 12.5px;
+    font-size: 14px;
     font-weight: 650;
     color: #667085;
 }
 
 QWidget#PopupBg QLabel[role="hint"] {
-    font-size: 12px;
+    font-size: 14px;
     color: #98A2B3;
 }
 
 QWidget#PopupBg QLabel[role="error"] {
-    font-size: 12.5px;
+    font-size: 14px;
     color: #B42318;
 }
 
@@ -85,7 +85,7 @@ QWidget#PopupBg QListWidget {
     border-radius: 10px;
     padding: 7px 10px;
     color: #1B2230;
-    font-size: 13.5px;
+    font-size: 14px;
     selection-background-color: #1B2230;
     selection-color: #FFFFFF;
     placeholder-text-color: #98A2B3;
@@ -132,7 +132,7 @@ QWidget#PopupBg QPushButton {
     border: none;
     border-radius: 10px;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -209,7 +209,7 @@ QWidget#PopupBg QTabBar::tab {
     border-radius: 12px;
     padding: 7px 18px;
     margin: 0 6px 10px 0;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -264,7 +264,7 @@ QInputDialog QPushButton {
     border-radius: 10px;
     padding: 8px 20px;
     min-width: 76px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -292,7 +292,7 @@ QToolTip {
     color: #FFFFFF;
     border: none;
     padding: 6px 9px;
-    font-size: 12.5px;
+    font-size: 14px;
 }
 
 QWidget#Sidebar {
@@ -308,7 +308,7 @@ QLabel#SidebarTitle {
 
 QLabel#SidebarGroup {
     color: #6F7A90;
-    font-size: 11.5px;
+    font-size: 14px;
     font-weight: 600;
     padding: 14px 22px 4px 22px;
     background: transparent;
@@ -321,7 +321,7 @@ QPushButton.NavButton {
     border-radius: 10px;
     text-align: left;
     padding: 9px 12px;
-    font-size: 13.5px;
+    font-size: 14px;
     margin: 1px 12px;
 }
 
@@ -342,7 +342,7 @@ QPushButton.SecondaryButton {
     border: none;
     border-radius: 8px;
     padding: 7px 14px;
-    font-size: 12px;
+    font-size: 14px;
 }
 
 QPushButton.SecondaryButton:hover {
@@ -364,7 +364,7 @@ QPushButton.AccentButton {
     border: none;
     border-radius: 10px;
     padding: 8px 16px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -383,7 +383,7 @@ QLineEdit#SearchBox {
     border: 1px solid #E3E5E9;
     border-radius: 8px;
     padding: 7px 10px;
-    font-size: 13px;
+    font-size: 14px;
     color: #1F2328;
 }
 
@@ -417,7 +417,7 @@ QFrame.DayCell:hover {
 
 QLabel.DayNumber {
     color: #1F2328;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
     padding: 4px 6px;
 }
@@ -432,14 +432,14 @@ QLabel.DayNumber[inMonth="false"] {
 
 QLabel.WeekdayHeader {
     color: #8A8F98;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 700;
     padding: 8px 0px;
 }
 
 QLabel.EventPill {
     color: white;
-    font-size: 11px;
+    font-size: 14px;
     border-radius: 8px;
     padding: 2px 8px;
     margin: 1px 4px;
@@ -447,7 +447,7 @@ QLabel.EventPill {
 
 QLabel.OverflowLabel {
     color: #8A8F98;
-    font-size: 10px;
+    font-size: 14px;
     padding: 0px 6px;
 }
 
@@ -469,7 +469,7 @@ QPushButton.TaskDescriptionButton {
     background: transparent;
     padding: 0;
     color: #3A3F48;
-    font-size: 13px;
+    font-size: 14px;
 }
 
 QPushButton.TaskDescriptionButton:hover {
@@ -486,7 +486,7 @@ QPushButton#reviewStartButton {
     border: none;
     border-radius: 6px;
     padding: 4px 10px;
-    font-size: 12px;
+    font-size: 14px;
     font-weight: 600;
 }
 
@@ -516,7 +516,7 @@ QTabBar::tab {
     border-top-right-radius: 8px;
     padding: 8px 18px;
     margin-right: 4px;
-    font-size: 13px;
+    font-size: 14px;
 }
 
 QTabBar::tab:selected {
@@ -542,7 +542,7 @@ QHeaderView::section {
     border: none;
     border-bottom: 1px solid #ECEEF1;
     padding: 6px 8px;
-    font-size: 11px;
+    font-size: 14px;
     font-weight: 700;
 }
 

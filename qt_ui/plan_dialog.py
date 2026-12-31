@@ -110,7 +110,7 @@ class _PlanRow(QWidget):
         fill, ink = KIND_COLORS[kind]
         label = KIND_NAMES[kind]
         if kind == "task":
-            label += f" · {_minutes_text(self.minutes())}"
+            label += f", {_minutes_text(self.minutes())}"
         if self.tags():
             label += "  " + " ".join("#" + t for t in self.tags()[:2])
         if not self.sure():
@@ -121,7 +121,7 @@ class _PlanRow(QWidget):
                              else "Not sure about this one. Tap to check or change it.")
         self.chip.setStyleSheet(
             f"QPushButton{{background:{fill};color:{ink};border:{border};border-radius:14px;padding:0 12px;"
-            f"font-size:12.5px;font-weight:600;}}QPushButton:hover{{border:1px solid {ink};}}")
+            f"font-size:14px;font-weight:600;}}QPushButton:hover{{border:1px solid {ink};}}")
         self.chip.show()
 
     # --- changing the guess ----------------------------------------------------------------------------------
@@ -200,7 +200,7 @@ class PlanDialog(QWidget):
     def __init__(self, day=None, on_saved=None):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Plan")
+        self.setWindowTitle("Plan")
         self.resize(540, 640)
         self._day = day or date.today() + timedelta(days=1)
         self._on_saved = on_saved
@@ -251,7 +251,7 @@ class PlanDialog(QWidget):
         row = QHBoxLayout()
         points = QLabel(f"Planning earns +{plan_store.PLAN_MADE_POINTS}. Doing it earns up to "
                         f"{plan_store.SWING} more.")
-        points.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;")
+        points.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         row.addWidget(points)
         row.addStretch(1)
         cancel = QPushButton("Not now")
@@ -269,14 +269,14 @@ class PlanDialog(QWidget):
         if not before:
             return
         caption = QLabel("Not done yesterday:")
-        caption.setStyleSheet(f"color:{MUTED};font-size:12.5px;background:transparent;")
+        caption.setStyleSheet(f"color:{MUTED};font-size:14px;background:transparent;")
         self._carry.addWidget(caption)
         for item in before:
             button = QPushButton("+ " + item["text"])
             button.setCursor(Qt.PointingHandCursor)
             button.setStyleSheet(
                 f"QPushButton{{background:#F3F5F9;color:{INK};border:1px solid #E3E6EC;border-radius:13px;"
-                "padding:3px 11px;font-size:12.5px;}QPushButton:hover{background:#E9EDF5;}")
+                "padding:3px 11px;font-size:14px;}QPushButton:hover{background:#E9EDF5;}")
             button.clicked.connect(lambda _=False, i=item, b=button: self._bring_over(i, b))
             self._carry.addWidget(button)
         self._carry.addStretch(1)
@@ -335,7 +335,7 @@ class PlanDialog(QWidget):
             n = sum(1 for e in entries if e["kind"] == kind)
             if n:
                 parts.append(f"{n} {word}{'s' if n != 1 else ''}")
-        self._summary.setText(" · ".join(parts))
+        self._summary.setText(", ".join(parts))
 
     def save(self):
         entries = self.entries()

@@ -6,6 +6,7 @@ background, zoom and position on the board. Every change is written to
 private/scribe.json a moment later (see scribe_store.py), and again when the tab
 is hidden or the app quits. Shape maths lives in scribe_geometry.py.
 """
+import sys
 import collections
 import copy
 import gc
@@ -1262,7 +1263,7 @@ class ScribeCanvas(QWidget):
         p.fillRect(QRectF(0, 0, RULER, h), back)
         step = next(10 ** e * m for e in range(-3, 8) for m in (1, 2, 5) if 10 ** e * m * z >= 60)
         font = QFont()
-        font.setPixelSize(9)
+        font.setPixelSize(14)
         p.setFont(font)
         p.setPen(ink)
         left, top = self.view["x"] - w / 2 / z, self.view["y"] - h / 2 / z
@@ -2069,19 +2070,26 @@ class ScribeCanvas(QWidget):
 
 
 # (key, name, hotkey) -- in the order the tool rail shows them, grouped by what they do.
+def _keys(text):
+    """Shortcut names as this computer shows them: Qt's "Ctrl" is the Command key on a Mac."""
+    if sys.platform != "darwin":
+        return text
+    return text.replace("Ctrl+Shift+", "⇧⌘").replace("Ctrl+", "⌘")
+
+
 _TOOLS = [
     ("select", "Select", "V"), ("freehand", "Freehand", "P"), ("line", "Line", "L"),
     ("curve", "Curve", "C"), ("arrow", "Arrow", "A"),
     None,
     ("rect", "Rectangle", "R"), ("circle", "Circle", "O"),
     None,
-    ("text", "Text", "T"), ("fill", "Fill", "F"), ("eraser", "Eraser", "E"), ("insert", "Insert image", "Ctrl+V"),
+    ("text", "Text", "T"), ("fill", "Fill", "F"), ("eraser", "Eraser", "E"), ("insert", "Insert image", _keys("Ctrl+V")),
 ]
 
 # What each control does: shown when the pointer rests on it.
 # Hover text is a name and its key, never help text.
 TOOL_HELP = collections.defaultdict(str)
-HELP = collections.defaultdict(str, {"undo": "Undo  (Ctrl+Z)", "redo": "Redo  (Ctrl+Y)"})
+HELP = collections.defaultdict(str, {"undo": _keys("Undo  (Ctrl+Z)"), "redo": _keys("Redo  (Ctrl+Y)")})
 
 SCRIBE_INK = "#1F2328"
 _QUICK_COLORS = ["#000000", "#E03131", "#F08C00", "#FAB005", "#2F9E44", "#1971C2", "#7048E8", "#FFFFFF"]
@@ -2092,9 +2100,9 @@ _QUICK_COLORS = ["#000000", "#E03131", "#F08C00", "#FAB005", "#2F9E44", "#1971C2
 _STYLE = """
 QFrame#ScribeCard { background: #FFFFFF; border: 1px solid #E6E9EF; border-radius: 16px; }
 QLabel { color: #1F2328; background: transparent; }
-QLabel[scribe="heading"] { color: #667085; font-size: 12px; font-weight: 700; }
-QLabel[scribe="muted"] { color: #667085; font-size: 12px; }
-QCheckBox { color: #1F2328; spacing: 8px; font-size: 12.5px; }
+QLabel[scribe="heading"] { color: #667085; font-size: 14px; font-weight: 700; }
+QLabel[scribe="muted"] { color: #667085; font-size: 14px; }
+QCheckBox { color: #1F2328; spacing: 8px; font-size: 14px; }
 QCheckBox::indicator { width: 16px; height: 16px; border: 1.5px solid #B8BFCC; border-radius: 5px; background: #FFFFFF; }
 QCheckBox::indicator:hover { border-color: #2F9E44; }
 QCheckBox::indicator:checked { background: #2F9E44; border-color: #2F9E44; image: url(@CHECK@); }
@@ -2102,7 +2110,7 @@ QListWidget::indicator { width: 16px; height: 16px; border: 1.5px solid #B8BFCC;
 QListWidget::indicator:checked { background: #2F9E44; border-color: #2F9E44; image: url(@CHECK@); }
 QMenu::indicator:checked { image: url(@CHECK@); }
 QPushButton { color: #1F2328; background: #F2F4F7; border: none; border-radius: 10px; padding: 6px 10px;
-    font-size: 12.5px; font-weight: 600; }
+    font-size: 14px; font-weight: 600; }
 QPushButton:hover { background: #E7EAF0; }
 QPushButton:checked { background: #1F2328; color: #FFFFFF; }
 QPushButton[scribe="tool"] { background: transparent; border-radius: 12px; padding: 0; }
@@ -2113,13 +2121,13 @@ QPushButton[scribe="ghost"]:hover { background: #EEF0F4; color: #1F2328; }
 QPushButton[scribe="danger"] { color: #B42318; background: #FEF3F2; }
 QPushButton[scribe="danger"]:hover { background: #FEE4E2; }
 QToolButton { color: #1F2328; background: #F2F4F7; border: none; border-radius: 10px; padding: 6px 10px;
-    font-size: 12.5px; font-weight: 600; }
+    font-size: 14px; font-weight: 600; }
 QToolButton:hover { background: #E7EAF0; }
 QToolButton::menu-indicator { image: none; }
 QComboBox, QSpinBox, QDoubleSpinBox { background: #F7F8FA; color: #1F2328; border: 1px solid #E6E9EF; border-radius: 9px;
-    padding: 3px 8px; font-size: 12.5px; }
+    padding: 3px 8px; font-size: 14px; }
 QListWidget { background: #F7F8FA; color: #1F2328; border: 1px solid #E6E9EF; border-radius: 10px;
-    padding: 3px; font-size: 12.5px; }
+    padding: 3px; font-size: 14px; }
 QListWidget::item { padding: 4px 6px; border-radius: 6px; }
 QListWidget::item:selected { background: #1F2328; color: #FFFFFF; }
 QSlider::groove:horizontal { height: 4px; background: #E1E5EC; border-radius: 2px; }
@@ -2462,7 +2470,7 @@ class _PaperPicker(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         label_font = QFont(self.font())
-        label_font.setPixelSize(12)
+        label_font.setPixelSize(14)
         for index, key in enumerate(self._keys):
             rect = self._tile(index)
             hover = index == self._hover
@@ -2935,13 +2943,15 @@ class ScribeTab(QWidget):
         minus.clicked.connect(lambda: self.canvas.zoom_by(1 / 1.25))
         plus.clicked.connect(lambda: self.canvas.zoom_by(1.25))
         minus.setToolTip("Zoom out  (scroll down)")
+        minus.setAccessibleName("Zoom out")
         plus.setToolTip("Zoom in  (scroll up)")
+        plus.setAccessibleName("Zoom in")
         self._zoom_label = QLabel("100%")
         self._zoom_label.setMinimumWidth(52)
         self._zoom_label.setAlignment(Qt.AlignCenter)
         self._zoom_label.setToolTip(HELP["zoom_label"])
         self._zoom_label.setStyleSheet(
-            "font-size: 13px; font-weight: 700; color: #1F2328; background: transparent;")
+            "font-size: 14px; font-weight: 700; color: #1F2328; background: transparent;")
         self._pan_button = QPushButton("Pan")
         self._pan_button.setCheckable(True)
         self._pan_button.setToolTip("Pan  (hold Space and drag)")
@@ -2958,6 +2968,8 @@ class ScribeTab(QWidget):
 
         undo = QPushButton("↶")
         redo = QPushButton("↷")
+        undo.setAccessibleName("Undo")
+        redo.setAccessibleName("Redo")
         for button, fn, tip in ((undo, self.canvas.undo, HELP["undo"]), (redo, self.canvas.redo, HELP["redo"])):
             button.setFixedSize(32, 32)
             button.setStyleSheet("font-size: 17px; padding: 0 0 2px 0;")
@@ -2968,8 +2980,8 @@ class ScribeTab(QWidget):
         self._coords_button = QPushButton("")
         self._coords_button.setProperty("scribe", "ghost")
         self._coords_button.setMinimumWidth(176)
-        self._coords_button.setToolTip("Go to  (Ctrl+G)")
-        self._coords_button.setStyleSheet("font-size: 12px; font-weight: 600;")
+        self._coords_button.setToolTip(_keys("Go to  (Ctrl+G)"))
+        self._coords_button.setStyleSheet("font-size: 14px; font-weight: 600;")
         self._coords_button.clicked.connect(self._open_go_to)
         bar.addWidget(self._coords_button)
         self._options_button = QPushButton("Hide options")   # hides the card, or opens it as a popup when narrow
@@ -3032,6 +3044,7 @@ class ScribeTab(QWidget):
         row.setSpacing(4)
         swap = QPushButton("⇄")
         swap.setToolTip(HELP["swap"])
+        swap.setAccessibleName("Swap stroke and fill")
         swap.setProperty("scribe", "ghost")
         swap.setFixedHeight(26)
         swap.clicked.connect(self._swap_colors)
@@ -3136,6 +3149,7 @@ class ScribeTab(QWidget):
                               ("↓", lambda: self.canvas.move_layer(-1), "Move down")):
             button = QPushButton(text)
             button.setToolTip(tip)
+            button.setAccessibleName(tip)
             button.setFixedHeight(28)
             button.clicked.connect(fn)
             row.addWidget(button)
@@ -3207,9 +3221,9 @@ class ScribeTab(QWidget):
         actions.setVerticalSpacing(6)
         self._selection_buttons = []
         for n, (text, tip, fn, kind) in enumerate((
-                ("Front", "Bring to front  (Ctrl+Shift+])", lambda: self.canvas.arrange("front"), None),
-                ("Back", "Send to back  (Ctrl+Shift+[)", lambda: self.canvas.arrange("back"), None),
-                ("Duplicate", "Duplicate  (Ctrl+D)", self.canvas.duplicate_selection, None),
+                ("Front", _keys("Bring to front  (Ctrl+Shift+])"), lambda: self.canvas.arrange("front"), None),
+                ("Back", _keys("Send to back  (Ctrl+Shift+[)"), lambda: self.canvas.arrange("back"), None),
+                ("Duplicate", _keys("Duplicate  (Ctrl+D)"), self.canvas.duplicate_selection, None),
                 ("Delete", "Delete  (Del)", self.canvas.delete_selection, "danger"))):
             button = QPushButton(text)
             button.setToolTip(tip)

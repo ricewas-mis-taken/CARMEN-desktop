@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from qt_ui.picker_dialogs import app_label
 from qt_ui.wrap_edit import WrapEdit
 from qt_ui.color_choice import ColorChoice
 
@@ -178,7 +179,7 @@ class _TaskEditor(QWidget):
         self._on_saved = on_saved
         self._color = (task or {}).get("color", COLOR_PALETTE[0])
 
-        self.setWindowTitle("Carmen Focus — Edit Task" if task else "Carmen Focus — New Task")
+        self.setWindowTitle("Edit Task" if task else "New Task")
 
         # The form scrolls and the Save/Cancel row stays put, so a screen shorter than the form
         # (a laptop, or the smaller monitor) never pushes the buttons out of reach.
@@ -372,6 +373,7 @@ class _TaskEditor(QWidget):
             delete_button.clicked.connect(self._delete)
             button_row.addWidget(delete_button)
         button_row.addStretch(1)
+        button_row.setSpacing(10)
         cancel_button = QPushButton("Cancel")
         cancel_button.clicked.connect(self.close)
         button_row.addWidget(cancel_button)
@@ -395,7 +397,7 @@ class _TaskEditor(QWidget):
             return
         for app in apps:
             name = app["process_name"]
-            self._process_add_row(name, f"{app['display_name']} ({name})", name.lower() in self._existing_process_set)
+            self._process_add_row(name, app_label(app["display_name"], name), name.lower() in self._existing_process_set)
         self._scan_note.setVisible(False)
 
     def closeEvent(self, event):

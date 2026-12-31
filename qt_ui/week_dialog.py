@@ -5,6 +5,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QMimeData, QPoint, Qt, QTimer
 from PySide6.QtGui import QCursor, QDrag
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QScrollArea, QSizePolicy, QSlider, QVBoxLayout, QWidget,
 )
@@ -54,6 +55,9 @@ def _weekday(day, today):
     return "Today" if day == today else "Tomorrow" if day == today + timedelta(days=1) else day.strftime("%A")
 
 
+_TAG_NAME_WIDTH = 230
+
+
 class _Tag(QFrame):
     """One review, as a small tag with its subject's colour. Press and drag to move it."""
 
@@ -72,14 +76,19 @@ class _Tag(QFrame):
         dot.setFixedSize(8, 8)
         dot.setStyleSheet(f"background:{colour};border-radius:4px;")
         row.addWidget(dot)
-        name = QLabel(problem["name"])
-        name.setStyleSheet(f"color:{INK};font-size:13px;font-weight:600;background:transparent;")
+        name = QLabel()
+        name.setStyleSheet(f"color:{INK};font-size:14px;font-weight:600;background:transparent;")
+        # A long name made the row wider than the window and cut off the day's workload; the tooltip has it all.
+        font = name.font()
+        font.setPixelSize(14)
+        font.setWeight(QFont.DemiBold)
+        name.setText(QFontMetrics(font).elidedText(problem["name"], Qt.ElideRight, _TAG_NAME_WIDTH))
         row.addWidget(name)
         if day is not None:
             lost = -cost_for_day(problem, day)[0]
             chip = QLabel(f"-{lost} pts" if lost else "free")
             chip.setStyleSheet(
-                f"color:{'#D9480F' if lost else '#2F9E44'};background:transparent;font-size:11.5px;font-weight:700;")
+                f"color:{'#D9480F' if lost else '#2F9E44'};background:transparent;font-size:14px;font-weight:700;")
             pass
             row.addWidget(chip)
         self.setToolTip(f"{problem['name']}, {problem.get('subjectName') or ''}")
@@ -158,7 +167,7 @@ class _DayRow(QFrame):
             f"color:{INK if is_today else MUTED};font-size:30px;font-weight:{800 if is_today else 600};background:transparent;")
         gutter.addWidget(number)
         name = QLabel(_weekday(self.day, today))
-        name.setStyleSheet(f"color:{INK if is_today else FAINT};font-size:12.5px;font-weight:600;background:transparent;")
+        name.setStyleSheet(f"color:{INK if is_today else FAINT};font-size:14px;font-weight:600;background:transparent;")
         gutter.addWidget(name)
         holder = QWidget()
         holder.setLayout(gutter)
@@ -173,7 +182,7 @@ class _DayRow(QFrame):
         middle.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
         if not entry["reviews"]:
             empty = QLabel("Nothing to review")
-            empty.setStyleSheet(f"color:{FAINT};font-size:13px;background:transparent;")
+            empty.setStyleSheet(f"color:{FAINT};font-size:14px;background:transparent;")
             row.addWidget(empty, 1, Qt.AlignVCenter)
         else:
             row.addWidget(middle, 1)
@@ -192,7 +201,7 @@ class _DayRow(QFrame):
         caption = QLabel(text)
         caption.setAlignment(Qt.AlignRight)
         caption.setStyleSheet(
-            f"color:{AMBER if entry['heavy'] else MUTED};font-size:12px;font-weight:{700 if entry['heavy'] else 500};"
+            f"color:{AMBER if entry['heavy'] else MUTED};font-size:14px;font-weight:{700 if entry['heavy'] else 500};"
             "background:transparent;")
         load.addWidget(caption)
         holder = QWidget()
@@ -210,7 +219,7 @@ class _DayRow(QFrame):
         text = "too late" if not can else "free" if points == 0 else f"-{abs(points)} points"
         colour = FAINT if not can else "#2F9E44" if points == 0 else "#D9480F"
         self._cost.setText(text)
-        self._cost.setStyleSheet(f"color:{colour};font-size:13px;font-weight:700;background:transparent;")
+        self._cost.setStyleSheet(f"color:{colour};font-size:14px;font-weight:700;background:transparent;")
 
     def _rest(self):
         self.setStyleSheet("QFrame#WeekRow{background:transparent;border:none;border-bottom:1px solid #E6E9EF;}")
@@ -294,7 +303,7 @@ class WeekDialog(QWidget):
         layout.addWidget(scroll, 1)
         bar = QHBoxLayout()
         self._span_label = QLabel("")
-        self._span_label.setStyleSheet(f"color:{MUTED};font-size:13px;font-weight:600;background:transparent;")
+        self._span_label.setStyleSheet(f"color:{MUTED};font-size:14px;font-weight:600;background:transparent;")
         self._span_label.setFixedWidth(84)
         self._span = QSlider(Qt.Horizontal)
         self._span.setStyleSheet(

@@ -176,7 +176,7 @@ def test_the_first_tour_ends_on_every_option(window):
     assert prefs is not None and prefs.windowTitle() == "Your preferences"
     from PySide6.QtWidgets import QCheckBox, QPushButton
     boxes = [b.text() for b in prefs.findChildren(QCheckBox)]
-    assert any("Discord" in b for b in boxes) and any("plan tomorrow" in b for b in boxes) and any("Windows" in b for b in boxes)
+    assert any("Discord" in b for b in boxes) and any("plan tomorrow" in b for b in boxes) and any("when I sign in" in b for b in boxes)
     assert not any(b.text() == "Play the whole tour" for b in prefs.findChildren(QPushButton))
     prefs.close()
 

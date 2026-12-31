@@ -163,7 +163,7 @@ class AttemptLinkDialog(QWidget):
     def __init__(self, session, on_saved=None):
         super().__init__(None, Qt.WindowStaysOnTopHint)
         self.setObjectName("PopupBg")
-        self.setWindowTitle("Carmen Focus — Save as an attempt")
+        self.setWindowTitle("Save as an attempt")
         self.resize(480, 640)
         self._session = session
         self._on_saved = on_saved
