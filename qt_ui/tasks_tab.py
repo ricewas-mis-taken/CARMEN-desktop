@@ -1277,7 +1277,7 @@ class _TaskCard(QFrame):
         # see qt_ui/review_tab.py's _begin_review) run under this task's eventId too --
         # without treating them as "this task's session" the card would read as locked
         # by some other session for the whole review.
-        return status.get("source") in ("task", "review") and status.get("eventId") == self._task["id"]
+        return status.get("source") in ("task", "review", "plan") and status.get("eventId") == self._task["id"]
 
     def _is_locked_by_other_session(self):
         # Nothing locks a task: starting it while another session runs sets that one aside (free, no pause

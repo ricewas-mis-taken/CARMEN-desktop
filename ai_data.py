@@ -119,7 +119,7 @@ def tasks(days=14, today=None):
         by_day = {}
         for e in entries:
             # What Carmen counts: this task's own sessions and its reviews, not ones timed inside another.
-            if e.get("source") in ("task", "review") and e.get("eventId") == task.get("id") and not e.get("beside"):
+            if e.get("source") in ("task", "review", "plan") and e.get("eventId") == task.get("id") and not e.get("beside"):
                 for day in {str(e.get("startTime"))[:10], str(e.get("endTime"))[:10]}:
                     if day >= first and _worked(e, day):
                         by_day[day] = by_day.get(day, 0) + _worked(e, day)

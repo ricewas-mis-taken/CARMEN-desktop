@@ -259,6 +259,18 @@ def update_task(
         return get_task(task_id)
 
 
+def rename_task(task_id, name):
+    with _lock:
+        tasks = load_board(include_deleted=True)
+        for task in tasks:
+            if task["id"] == task_id:
+                task["name"] = name
+                task["updatedAt"] = server_clock.local_stamp(task.get("updatedAt"))
+        save_board(tasks)
+        sync_trigger.note_change()
+        return get_task(task_id)
+
+
 def delete_task(task_id):
     """Soft-deletes: the row is tombstoned (isDeleted=True) rather than
     removed, so a future sync push can tell other devices this task was

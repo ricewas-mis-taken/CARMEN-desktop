@@ -13,7 +13,7 @@ HELP = (
     "Actions: start_session(minutes, lock 'soft' or 'hard', title), pause_session(reason), resume_session, "
     "end_session(reason), add_task(name, minutes), set_task_minutes(name, minutes), delete_task(name), "
     "add_board(name, importance 1-10), finish_board(name), set_importance(name, importance), delete_board(name), "
-    "add_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
+    "rename_board(name, to), add_note(text), edit_note(text, to), remove_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, focus, tasks, board, review, "
     "scribe, screentime, history), teach(topic) which opens a lesson window that teaches him: use it "
     "whenever he wants to learn something, do not teach here, and put what to cover in topic (look it up in "
@@ -87,11 +87,14 @@ def _run(a, confirm, open_page):
     if do == "add_board":
         board_store.create_task(str(a["name"]), a.get("importance", 5))
         return f"Added {a['name']} to the board"
-    if do in ("finish_board", "set_importance", "delete_board"):
+    if do in ("finish_board", "set_importance", "rename_board", "delete_board"):
         item = _find(board_store.list_active_tasks(), a["name"])
         if do == "finish_board":
             board_store.finish_task(item["id"])
             return f"Finished {item['name']}"
+        if do == "rename_board":
+            board_store.rename_task(item["id"], str(a["to"]).strip()[:200] or item["name"])
+            return f"{item['name']} is now {a['to']}"
         if do == "set_importance":
             board_store.update_importance(item["id"], int(a["importance"]))
             return f"{item['name']} is now importance {int(a['importance'])}"
@@ -104,6 +107,16 @@ def _run(a, confirm, open_page):
         items = quicknote_store.load()[0]
         quicknote_store.save([i for i in items if i.strip()] + [str(a["text"])])
         return "Added a quick note"
+    if do in ("edit_note", "remove_note"):
+        import quicknote_store
+        items = quicknote_store.load()[0]
+        note = _find([{"name": i} for i in items if i.strip()], a["text"])["name"]
+        at = items.index(note)
+        if do == "remove_note" and not confirm(f"Remove the quick note \"{note}\"?"):
+            return f"Kept the note {note}"
+        items[at:at + 1] = [str(a["to"])] if do == "edit_note" else []
+        quicknote_store.save(items or [""])
+        return f"Changed the note to {a['to']}" if do == "edit_note" else f"Removed the note {note}"
     if do == "take_break":
         if breaks.start(date.today() + timedelta(days=int(a["days"]) - 1)) is None:
             raise ValueError("that break cannot be booked")
