@@ -101,6 +101,42 @@ def _plain(name):
     return re.sub(r"[^a-z0-9]+", " ", str(name).lower()).strip().removeprefix("the ")
 
 
+def problem_of(title):
+    """The problem a "USACO review: X" block is for, due or not. None if there isn't exactly one."""
+    import review_store
+    found = _REVIEW.match(str(title or ""))
+    if not found:
+        return None
+    due = review_problem(title)
+    if due:
+        return due
+    same = [p for topic in review_store.list_topics() for p in review_store.list_problems(topic["id"], due_only=False)
+            if _plain(p["name"]) == _plain(found[1])]
+    return same[0] if len(same) == 1 else None
+
+
+def start_review(sessions=None):
+    """The review starts with its block: the block that is running, or was already, is that review from here."""
+    if sessions is None:
+        import session_manager as sessions
+    status = sessions.get_status()
+    if not status.get("isActive") or status.get("source") != "plan" or status.get("reviewProblemId") is not None:
+        return False
+    problem = problem_of(status.get("eventTitle"))
+    return bool(problem) and sessions.set_review(problem)
+
+
+def seconds_before(title, start, day=None):
+    """Time already put into the same block earlier today (it was cut in two, or got more minutes)."""
+    import session_history
+    import tasks_store
+    day = day or start[:10]
+    return sum(tasks_store.worked_seconds(e["startTime"], e["endTime"], e.get("violationLog"))
+               for e in session_history.load_all()
+               if e.get("source") == "plan" and e.get("eventTitle") == title and e.get("endTime")
+               and str(e.get("startTime", "")).startswith(day) and e["startTime"] < start)
+
+
 def review_problem(title, day=None):
     """The due review problem this block was for, so finishing the block can take it off the list. None if it isn't
     one, or he already logged it in Review."""
@@ -117,6 +153,7 @@ def log_review(problem, entry, alone):
     import review_store
     import tasks_store
     seconds = tasks_store.worked_seconds(entry["startTime"], entry["endTime"], entry.get("violationLog"))
+    seconds += seconds_before(entry.get("eventTitle"), entry["startTime"])
     return review_store.finish_review_for_problem(problem["id"], seconds, self_solved=alone,
                                                   started_at=datetime.fromisoformat(entry["startTime"]))
 

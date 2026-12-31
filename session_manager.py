@@ -530,6 +530,19 @@ def set_end(end):
         return True
 
 
+def set_review(problem):
+    """Marks the running planned block as the review of this problem, so the Review page times and finishes it."""
+    with _lock:
+        if not _state["isActive"] or _state["source"] != "plan" or _state["reviewProblemId"] is not None:
+            return False
+        _state["reviewProblemId"] = problem["id"]
+        _state["reviewProblemName"] = problem["name"]
+        _state["reviewSubjectName"] = problem.get("subjectName")
+        _save()
+        state_events.bump()
+        return True
+
+
 def update_guide(guide):
     """Replaces the who-set-this record of the running session (a study block's set of blocks changed). A no-op when
     nothing is running or the running session was not set by a guide."""

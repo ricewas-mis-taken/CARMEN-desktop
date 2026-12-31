@@ -226,6 +226,12 @@ def end_running():
     return True
 
 
+def after_review(title):
+    """He finished a planned review on the Review page: the time that is left is his, like any block done early."""
+    if plan_inbox.plan_folder():
+        _open(title, "offer_time", True)
+
+
 def after_natural_end():
     """A session ran out. Asks about it if it was a planned block that nothing else is asking about."""
     import teach

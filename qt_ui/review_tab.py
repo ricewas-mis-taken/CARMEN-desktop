@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 from qt_ui.wrap_edit import WrapEdit
 
 from calendar_log import logger as calendar_logger
+import block_end
 import review_store
 import review_wheel
 import session_history
@@ -572,6 +573,7 @@ class ReviewTab(QWidget):
         # Banner state of set-aside first attempts (their callbacks into the Add
         # Problem dialog can't be rebuilt from any store).
         self._stash = []
+        self._planned_shown = None          # the planned block whose review was last brought up
 
         self._tabs = QTabWidget()
         self._tabs.setDocumentMode(True)
@@ -617,7 +619,9 @@ class ReviewTab(QWidget):
         if self.isVisible():
             self._refresh_strip()
         if self.banner.is_running():
-            return
+            if not self._planned_review_began():
+                return
+            self.park_current_review()          # it waits in the strip, like when another review is started by hand
         for view in self._topic_views.values():
             # The review being timed now comes first: the live session if it is one, then an independent
             # review (running or paused). Reviews set aside behind it only fill the banner when nothing
@@ -626,6 +630,15 @@ class ReviewTab(QWidget):
                     or view._resume_linked_session()):
                 self._refresh_strip()
                 return
+
+    def _planned_review_began(self):
+        """True once per planned block that is a review, when the banner is still showing another one."""
+        status = session_manager.get_status()
+        if (not status.get("isActive") or status.get("source") != "plan" or status.get("reviewProblemId") is None
+                or status.get("sessionId") == self._planned_shown or self.banner.is_finishing()):
+            return False
+        self._planned_shown = status.get("sessionId")
+        return not _session_belongs_to(self.banner._problem or {}, status)
 
     # ---- reviews set aside while another one runs --------------------------
     def park_current_review(self):
@@ -659,7 +672,8 @@ class ReviewTab(QWidget):
             sessions.append({**status, "parkId": None})
         sessions.extend(status.get("parkedSessions") or [])
         for session in sessions:
-            if session.get("source") != "review":
+            if session.get("source") != "review" and not (
+                    session.get("source") == "plan" and session.get("reviewProblemId") is not None):
                 continue
             if shown is not None and _session_belongs_to(shown, session):
                 continue
@@ -1108,6 +1122,17 @@ class _TopicView(QWidget):
             candidates.append(status)
         if include_waiting:
             candidates.extend(status.get("parkedSessions") or [])
+        for session in candidates:
+            if session.get("source") != "plan" or session.get("reviewProblemId") is None:
+                continue
+            problem = review_store.get_problem(session["reviewProblemId"])       # a planned block that is this review
+            if problem and problem["topicId"] == self._topic_id:
+                if self._review_tab:
+                    self._review_tab.on_review_started()
+                self._review_banner.start(
+                    problem, token=None, end_session_on_finish=True,
+                    carried_seconds=block_end.seconds_before(session.get("eventTitle"), session["startTime"]))
+                return True
         topic = review_store.get_topic(self._topic_id)
         if not topic or not topic.get("linkedTaskId"):
             return False
@@ -1958,7 +1983,7 @@ class _ReviewBanner(QWidget):
     def start(
         self, problem, token, end_session_on_finish=False,
         first_attempt_callback=None, first_attempt_cancelled_callback=None,
-        resumed_started_at=None, accumulated_seconds=0,
+        resumed_started_at=None, accumulated_seconds=0, carried_seconds=0,
     ):
         self._problem = problem
         self._session_token = token
@@ -1972,7 +1997,7 @@ class _ReviewBanner(QWidget):
         # widget instance is new.
         self._start_time = resumed_started_at or datetime.now()
         self._accumulated_seconds = accumulated_seconds
-        self._carried_seconds = 0
+        self._carried_seconds = carried_seconds
         self._is_paused = False
         is_first_attempt = first_attempt_callback is not None or (
             problem.get("id") is None and problem.get("name") == session_manager.FIRST_ATTEMPT_NAME
@@ -2031,8 +2056,8 @@ class _ReviewBanner(QWidget):
         if problem_id is None:
             return self._make_first_attempt_independent()
         status, is_parked = self._linked_view()
-        if is_parked or not status.get("isActive"):
-            return False
+        if is_parked or not status.get("isActive") or status.get("source") == "plan":
+            return False                    # a planned block is not a review's session to give away
         token = review_store.start_review_with_elapsed(
             problem_id, self._elapsed_seconds_now(), paused=bool(status.get("isPaused")))
         if token is None:
@@ -2290,6 +2315,10 @@ class _ReviewBanner(QWidget):
                 review_store.pause_active_review()
             self._pause_btn.setText(self._pause_button_text(self._currently_paused()))
             return
+        if self._planned_block() and not self._currently_paused():
+            from qt_ui import pause_reason
+            pause_reason.ask(self)              # a planned block is paused with a reason, wherever it is paused
+            return
         self._auto_paused = False
         if self._currently_paused():
             self._is_paused = False
@@ -2329,7 +2358,18 @@ class _ReviewBanner(QWidget):
             first_attempt_cancelled_callback()
         self._on_finished()
 
+    def _planned_block(self):
+        """The title of the planned block this review is, while it is the running one. Else None."""
+        if not self._end_session_on_finish:
+            return None
+        status, is_parked = self._linked_view()
+        return status.get("eventTitle") if status.get("source") == "plan" and not is_parked else None
+
     def _end_early(self):
+        if self._planned_block():
+            from qt_ui import finish_card
+            if finish_card.end_running():       # asks if it is done, and finds time for the rest
+                return
         self._tick_timer.stop()
         review_store.clear_first_attempt()
         token = self._session_token
@@ -2368,6 +2408,7 @@ class _ReviewBanner(QWidget):
         end_session = self._end_session_on_finish
         problem = self._problem
         elapsed = self._elapsed_seconds_now()
+        planned = self._planned_block()
         # Grabbed now, before end_session() (called from _complete_finish,
         # after the post-review dialog closes) resets session_manager's
         # state -- only needed for the token=None recovery path below, but
@@ -2386,13 +2427,13 @@ class _ReviewBanner(QWidget):
             problem_name=problem["name"],
             on_submit=lambda self_solved, shakiness: self._complete_finish(
                 token, end_session, self_solved, shakiness, elapsed,
-                first_attempt_callback, problem, started_at_iso, fated,
+                first_attempt_callback, problem, started_at_iso, fated, planned,
             ),
         ))
 
     def _complete_finish(
         self, token, end_session, self_solved, shakiness, elapsed,
-        first_attempt_callback, problem, started_at_iso, fated=False,
+        first_attempt_callback, problem, started_at_iso, fated=False, planned=None,
     ):
         if first_attempt_callback is not None:
             # No problem exists yet -- hand the timing/outcome back to the
@@ -2413,7 +2454,14 @@ class _ReviewBanner(QWidget):
                 problem["id"], elapsed, self_solved=self_solved, shakiness=shakiness,
                 started_at=datetime.fromisoformat(started_at_iso) if started_at_iso else None,
             )
-        if end_session:
+        if planned and _planned_is_live(problem):
+            from qt_ui import finish_card
+            session_manager.end_session(
+                end_type="manual", reason="done early: finished the review" + ("" if self_solved else ", with help"))
+            finish_card.after_review(planned)
+        elif planned:
+            pass                                # its time ran out while he was saying how it went
+        elif end_session:
             _end_session_for_problem(problem)
         else:
             _file_untimed_review(problem, elapsed, fated=fated)
@@ -2629,6 +2677,11 @@ class _ParkedStrip(QWidget):
             self._rows_layout.addWidget(frame)
             frame.show()  # added to an already-visible parent: not shown by itself
         self.setVisible(bool(rows))
+
+
+def _planned_is_live(problem):
+    status = session_manager.get_status()
+    return bool(status.get("isActive")) and status.get("source") == "plan" and _session_belongs_to(problem, status)
 
 
 def _end_session_for_problem(problem):
