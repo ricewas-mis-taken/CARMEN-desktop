@@ -3,25 +3,59 @@ from datetime import datetime
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 import theme
 
-HOUR_PX = 92
+HOUR_PX = 128             # a quarter hour fits one title line
 GUTTER = 72
 TOP = 14
-MIN_CARD = 44
+MIN_CARD = 30
 PALETTE = ("#5B6CF0", "#0F9D8A", "#C2571B", "#8B4FD8", "#C43D6B", "#2F7DC4")
+MAX_WIDTH = 1100
+
+
+def _clock(moment):
+    return f"{moment:%I:%M}".lstrip("0")
 
 
 class DayTimeline(QWidget):
-    clicked = Signal(str)
+    """Titles only. Pressing a block opens its details in place."""
+    allow = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._blocks, self._first, self._last, self._cards = [], 8, 18, []
         self.now = None          # tests set this
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.ClickFocus)
+        self._open = None
+        self.detail = QFrame(self)
+        self.detail.setObjectName("Detail")
+        ink = theme.current_colours()["ink"]
+        self.detail.setStyleSheet(
+            f"QFrame#Detail{{background:#FFFFFF;border:2px solid {ink};border-radius:12px;}}"
+            f"QLabel{{font-size:15px;color:{ink};background:transparent;}}"
+            f"QPushButton{{font-size:14px;font-weight:600;color:{ink};background:#EEEDF5;border:none;"
+            "border-radius:8px;padding:7px 14px;}")
+        inside = QVBoxLayout(self.detail)
+        inside.setContentsMargins(16, 14, 16, 14)
+        self.detail_title, self.detail_when, self.detail_note = QLabel(), QLabel(), QLabel()
+        self.detail_title.setStyleSheet("font-size:18px;font-weight:700;")
+        for label in (self.detail_title, self.detail_when, self.detail_note):
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.PlainText)
+            inside.addWidget(label)
+        row = QHBoxLayout()
+        self.detail_allow = QPushButton("Allowed sites and apps")
+        self.detail_allow.clicked.connect(lambda: self.allow.emit(self._open))
+        close = QPushButton("Close")
+        close.clicked.connect(self.close_detail)
+        row.addWidget(self.detail_allow)
+        row.addStretch(1)
+        row.addWidget(close)
+        inside.addLayout(row)
+        self.detail.hide()
 
     def set_blocks(self, blocks):
         """blocks: dicts with id, title, start, end (datetimes), and optionally note, color, done."""
@@ -31,7 +65,41 @@ class DayTimeline(QWidget):
         last = max([b["end"].hour + (1 if b["end"].minute else 0) for b in self._blocks] + [now.hour + 4])
         self._first, self._last = first, min(24, max(last, first + 6))
         self.setMinimumHeight(TOP * 2 + (self._last - self._first) * HOUR_PX)
+        self._place_detail()
         self.update()
+
+    def open_detail(self, block_id):
+        self._open = str(block_id)
+        self._place_detail()
+
+    def close_detail(self):
+        self._open = None
+        self.detail.hide()
+
+    def _place_detail(self):
+        found = next(((b, r) for b, r in self.cards() if str(b["id"]) == self._open), None)
+        if not found:
+            self.close_detail()
+            return
+        block, rect = found
+        self.detail_title.setText(block["title"])
+        self.detail_when.setText(f"{_clock(block['start'])} to {_clock(block['end'])}")
+        self.detail_note.setText(block.get("note") or "No details for this one.")
+        self.detail_allow.setVisible(bool(block.get("planned")))
+        width = int(min(520, max(280, self.width() - GUTTER - 20)))
+        self.detail.setFixedWidth(width)
+        layout = self.detail.layout()
+        height = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() else layout.sizeHint().height()
+        self.detail.setFixedHeight(height)
+        top = min(int(rect.bottom()) + 4, self.height() - height - 4)
+        self.detail.move(GUTTER, max(4, top))
+        self.detail.show()
+        self.detail.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._open:
+            self._place_detail()
 
     def y_of(self, moment):
         return TOP + (moment.hour + moment.minute / 60 - self._first) * HOUR_PX
@@ -41,19 +109,20 @@ class DayTimeline(QWidget):
         out, cluster, ends, until = [], [], [], None
         for b in self._blocks:
             top = self.y_of(b["start"])
+            end = max(self.y_of(b["end"]), top + 1)       # overlap is about time, not the drawn height
             height = max(MIN_CARD, self.y_of(b["end"]) - top)
             if until is not None and top >= until:
                 out += [(blk, lane, len(ends), t, h) for blk, lane, t, h in cluster]
                 cluster, ends, until = [], [], None
             lane = next((i for i, end in enumerate(ends) if top >= end), len(ends))
-            ends[lane:lane + 1] = [top + height]
+            ends[lane:lane + 1] = [end]
             cluster.append((b, lane, top, height))
-            until = max(until or 0, top + height)
+            until = max(until or 0, end)
         return out + [(blk, lane, len(ends), t, h) for blk, lane, t, h in cluster]
 
     def cards(self):
-        width = max(80, self.width() - GUTTER - 10)
-        return [(b, QRectF(GUTTER + lane * width / count, top + 2, width / count - 6, height - 4))
+        width = max(80, min(MAX_WIDTH, self.width() - GUTTER - 10))
+        return [(b, QRectF(GUTTER + lane * width / count, top + 1, width / count - 6, height - 2))
                 for b, lane, count, top, height in self._lanes()]
 
     def paintEvent(self, _event):
@@ -76,37 +145,49 @@ class DayTimeline(QWidget):
             label = f"{(hour - 1) % 12 + 1} {'AM' if hour % 24 < 12 else 'PM'}"
             p.drawText(QRectF(0, y - 10, GUTTER - 14, 20), Qt.AlignRight | Qt.AlignVCenter, label)
         title_font = QFont(base)
-        title_font.setPixelSize(16)
+        title_font.setPixelSize(17)
         title_font.setWeight(QFont.DemiBold)
+        p.setFont(title_font)
+        time_font = QFont(base)
         self._cards = self.cards()
-        for index, (block, rect) in enumerate(self._cards):
-            colour = QColor(block.get("color") or PALETTE[index % len(PALETTE)])
+        index = 0
+        for block, rect in self._cards:
+            if str(block["id"]).startswith("free-"):      # a gap is just words, shown only where they fit whole
+                if rect.height() >= 30:
+                    p.setFont(time_font)
+                    p.setPen(muted)
+                    p.drawText(rect.adjusted(26, 0, 0, 0), Qt.AlignLeft | Qt.AlignVCenter,
+                               f"Free, {block.get('note', '')}")
+                continue
+            colour = QColor(PALETTE[index % len(PALETTE)])
+            index += 1
             over = block.get("done") or block["end"] <= now
+            current = not over and block["start"] <= now
             fill = QColor("#F1F2F6") if over else QColor(colour)
             if not over:
-                fill.setAlpha(34)
-            p.setPen(Qt.NoPen)
+                fill.setAlpha(70 if current else 34)
             p.setBrush(fill)
+            p.setPen(QPen(colour, 2) if current else Qt.NoPen)
             p.drawRoundedRect(rect, 10, 10)
+            p.setPen(Qt.NoPen)
             p.setBrush(muted if over else colour)
-            p.drawRoundedRect(QRectF(rect.x() + 8, rect.y() + 9, 10, 10), 5, 5)
-            x, w = rect.x() + 26, int(rect.width() - 34)
+            tall = rect.height() >= 56
+            middle = rect.y() + (19 if tall else rect.height() / 2)
+            p.drawEllipse(QRectF(rect.x() + 10, middle - 5, 10, 10))
+            left, width = rect.x() + 28, rect.width() - 38
+            when = f"{_clock(block['start'])} to {_clock(block['end'])}"
+            beside = 0 if tall else QFontMetrics(time_font).horizontalAdvance(when) + 16
             p.setFont(title_font)
             p.setPen(muted if over else ink)
-            when = f"{block['start']:%I:%M}".lstrip("0") + " to " + f"{block['end']:%I:%M}".lstrip("0")
-            lines = [(title_font, muted if over else ink, block["title"])]
-            lines.append((base, muted, when))
-            if block.get("note"):
-                lines.append((base, muted if over else ink, block["note"]))
-            y = rect.y() + 4
-            for font, pen, text in lines:
-                if y + 20 > rect.bottom() + 1:
-                    break
-                p.setFont(font)
-                p.setPen(pen)
-                p.drawText(QRectF(x, y, w, 20), Qt.AlignLeft | Qt.AlignVCenter,
-                           QFontMetrics(font).elidedText(" ".join(text.split()), Qt.ElideRight, w))
-                y += 20
+            p.drawText(QRectF(left, middle - 12, width - beside, 24), Qt.AlignLeft | Qt.AlignVCenter,
+                       QFontMetrics(title_font).elidedText(" ".join(block["title"].split()), Qt.ElideRight,
+                                                           int(width - beside)))
+            p.setFont(time_font)
+            p.setPen(muted)
+            if tall:
+                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, when)
+            else:
+                p.drawText(QRectF(left, middle - 12, width, 24), Qt.AlignRight | Qt.AlignVCenter, when)
         if self._first <= now.hour < self._last:
             y = self.y_of(now)
             p.setPen(QPen(QColor("#E5484D"), 2))
@@ -119,11 +200,19 @@ class DayTimeline(QWidget):
         return next((b for b, rect in reversed(self.cards()) if rect.contains(pos)), None)
 
     def mouseMoveEvent(self, event):
-        block = self._at(event.position())
-        self.setCursor(Qt.PointingHandCursor if block else Qt.ArrowCursor)
-        self.setToolTip("\n".join(x for x in (block["title"], block.get("note")) if x) if block else "")
+        self.setCursor(Qt.PointingHandCursor if self._at(event.position()) else Qt.ArrowCursor)
 
     def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            return
         block = self._at(event.position())
-        if block and event.button() == Qt.LeftButton:
-            self.clicked.emit(str(block["id"]))
+        if block and str(block["id"]) != self._open:
+            self.open_detail(block["id"])
+        else:
+            self.close_detail()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.close_detail()
+        else:
+            super().keyPressEvent(event)

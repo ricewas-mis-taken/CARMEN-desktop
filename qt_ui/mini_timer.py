@@ -583,7 +583,7 @@ class MiniTimer(QWidget):
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(255, 255, 255, 20))
             painter.drawRoundedRect(card, 10, 10)
-            font.setPixelSize(13)
+            font.setPixelSize(14)
             font.setWeight(QFont.Normal)
             painter.setFont(font)
             painter.setPen(TEXT)
