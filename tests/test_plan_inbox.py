@@ -26,7 +26,7 @@ def folder(tmp_path, monkeypatch):
     pointer.write_text(str(tmp_path), encoding="utf-8")
     monkeypatch.setattr(plan_inbox, "FOLDER_FILE", str(pointer))
     monkeypatch.setattr(plan_inbox, "STATE_PATH", str(tmp_path / "state.json"))
-    monkeypatch.setattr(plan_inbox, "_pending", {})
+    monkeypatch.setattr(plan_inbox, "_warned", {})
     return tmp_path
 
 
@@ -43,13 +43,24 @@ def run(sessions, now=NOW):
     return plan_inbox.tick(now=now, sessions=sessions, settings=settings)
 
 
-def test_starts_the_current_block_for_the_time_left(folder):
-    write(folder, "plan-2027-01-04-0750.json", block(processBlocklist=[], lock="none"))
-    sessions = FakeSessions()
-    assert run(sessions) == "Calc"
+def test_hard_lock_with_saved_lists_plus_the_block_s_allowances(folder):
+    write(folder, "plan-2027-01-04-0750.json", block(sites=["b.com"], apps=["Game.exe"], todo="Bonus 11"))
+    sessions, popups = FakeSessions(), []
+    settings = {"processBlocklist": ["game.exe", "chat.exe"], "domainWhitelist": ["a.com"]}
+    assert plan_inbox.tick(now=NOW, sessions=sessions, settings=settings,
+                           popup=lambda *a: popups.append(a)) == "Calc"
     minutes, lock, apps, domains, extra = sessions.started[0]
-    assert (minutes, lock, apps, domains) == (40, "soft", ["game.exe"], ["a.com"])
-    assert extra == {"source": "plan", "event_title": "Calc"}
+    assert (minutes, lock, apps, domains) == (40, "hard", ["chat.exe"], ["a.com", "b.com"])
+    assert "Bonus 11" in popups[0][1]
+
+
+def test_four_warnings_once_each(folder):
+    write(folder, "plan-2027-01-04-0750.json", block("16:45", "17:20"))
+    seen = []
+    for before in (400, 299, 298, 60, 30, 15, 14):
+        plan_inbox.tick(now=NOW.replace(minute=45) - timedelta(seconds=before), sessions=FakeSessions(),
+                        notify=lambda title, body: seen.append(title.split(" in ")[1]))
+    assert seen == ["5 minutes", "1 minute", "30 seconds", "15 seconds"]
 
 
 def test_ending_early_stays_ended(folder):
@@ -99,50 +110,3 @@ def test_summary_lists_today_without_sites(folder):
     assert "16:30-17:20 Calc: ended natural, 2 slips" in text
     assert "secret" not in text and "01-03" not in text
     assert not plan_inbox.write_summary(now=NOW, history=history)
-
-
-def prompted(sessions, seconds=0, idle=0, asked=None):
-    asked = [] if asked is None else asked
-    result = plan_inbox.tick(now=NOW + timedelta(seconds=seconds), sessions=sessions, settings={},
-                             ask=lambda *a: asked.append(a), idle_seconds=idle)
-    return result, asked
-
-
-def test_warns_five_minutes_before(folder):
-    write(folder, "plan-2027-01-04-0750.json", block("16:44", "17:20"))
-    seen = []
-    for _ in range(2):
-        plan_inbox.tick(now=NOW, sessions=FakeSessions(), notify=lambda t, b: seen.append(t))
-    assert seen == ["Coming up"]
-
-
-def test_asks_first_then_starts_if_ignored(folder):
-    write(folder, "plan-2027-01-04-0750.json", block())
-    sessions = FakeSessions()
-    result, asked = prompted(sessions)
-    assert result is None and len(asked) == 1 and not sessions.started
-    assert prompted(sessions, 60)[0] is None
-    assert prompted(sessions, 121)[0] == "Calc"
-
-
-def test_away_never_starts(folder):
-    write(folder, "plan-2027-01-04-0750.json", block())
-    sessions = FakeSessions()
-    prompted(sessions)
-    prompted(sessions, 200, idle=700)
-    assert not sessions.started
-    assert len(prompted(sessions, 220)[1]) == 1     # asks again on return
-
-
-def test_snooze_and_skip(folder):
-    write(folder, "plan-2027-01-04-0750.json", block())
-    sessions = FakeSessions()
-    plan_inbox.answer("calc@16:30", "snooze")
-    prompted(sessions)
-    assert prompted(sessions, 300) == (None, [])
-    assert len(prompted(sessions, 601)[1]) == 1
-    plan_inbox.answer("calc@16:30", "skip")
-    prompted(sessions, 610)
-    assert prompted(sessions, 900) == (None, []) and not sessions.started
-    plan_inbox.write_summary(now=NOW, history=[])
-    assert "Calc: skipped" in (folder / "CARMEN 2027-01-04.md").read_text(encoding="utf-8")

@@ -38,6 +38,7 @@ from qt_ui.board_tab import BoardTab
 from qt_ui.focus_tab import FocusTab
 from qt_ui.history_viewer import HistoryTab
 from qt_ui.openings_tab import OpeningsTab
+from qt_ui.plan_tab import PlanTab
 from qt_ui.review_tab import ReviewTab
 from qt_ui.scribe_tab import ScribeTab
 from qt_ui.screentime_tab import ScreenTimeTab
@@ -193,7 +194,7 @@ _NORMAL_SIZE = (800, 800)
 # squeezed until buttons and titles lost their text. Content widths, beside the sidebar.
 _PAGE_MIN_WIDTH = {
     "home": 480, "today": 560, "focus": 630, "tasks": 520, "board": 600,
-    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640,
+    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640, "plan": 560,
 }
 _MIN_HEIGHT = 560
 _SIDEBAR_FULL = 180
@@ -333,6 +334,7 @@ class _MainWindow(QWidget):
         self._add_page("screentime", ScreenTimeTab())
         self._add_page("history", HistoryTab())
         self._add_page("openings", OpeningsTab())
+        self._add_page("plan", PlanTab())
 
         motion.install()
         self._add_keys()
@@ -399,7 +401,7 @@ class _MainWindow(QWidget):
         self._nav_group.setExclusive(True)
         # (page key, label) in groups; a group's heading is the line above it.
         nav_groups = [
-            ("Today", [("home", "Home"), ("today", "Today")]),
+            ("Today", [("home", "Home"), ("today", "Today"), ("plan", "Plan")]),
             ("Work", [("focus", "Focus"), ("tasks", "Tasks"), ("board", "The Board")]),
             ("Study", [("review", "Review"), ("scribe", "Scribe")]),
             ("Look back", [("screentime", "Screen Time"), ("history", "Session History")]),
