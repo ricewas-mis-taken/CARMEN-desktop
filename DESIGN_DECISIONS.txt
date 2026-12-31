@@ -1513,3 +1513,10 @@ labels inside clickable cards stay unselectable; clicks never break.
 2026-12-30 -- A paused session no longer holds back a planned block
 - A review paused for days silently stopped every block. start_session already sets a paused session aside
   and brings it back afterwards, so a block now only waits for a session that is actually running.
+
+2026-12-31 -- Planned blocks ask "ready?" first; the mini timer shows the task
+- He said blocks rush into the task and life comes up. Start now / 5 more minutes (twice) / Something came up
+  (30 minutes, once, reason required and sent back to the planner). No answer in 3 minutes: it starts, so
+  being away never cancels a block. The block's end does not move, so later blocks keep their times.
+- Reused the mini timer (opens by itself, grows to show the to-do) rather than adding a second floating window.
+- Desktop only: the extension has no plan screen and /status is unchanged.

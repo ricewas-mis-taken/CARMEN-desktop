@@ -45,13 +45,12 @@ def run(sessions, now=NOW):
 
 def test_hard_lock_with_saved_lists_plus_the_block_s_allowances(folder):
     write(folder, "plan-2027-01-04-0750.json", block(sites=["b.com"], apps=["Game.exe"], todo="Bonus 11"))
-    sessions, popups = FakeSessions(), []
+    sessions = FakeSessions()
     settings = {"processBlocklist": ["game.exe", "chat.exe"], "domainWhitelist": ["a.com"]}
-    assert plan_inbox.tick(now=NOW, sessions=sessions, settings=settings,
-                           popup=lambda *a: popups.append(a)) == "Calc"
+    assert plan_inbox.tick(now=NOW, sessions=sessions, settings=settings) == "Calc"
     minutes, lock, apps, domains, extra = sessions.started[0]
     assert (minutes, lock, apps, domains) == (40, "hard", ["chat.exe"], ["a.com", "b.com"])
-    assert "Bonus 11" in popups[0][1]
+    assert plan_inbox.current_task("Calc", NOW) == "Bonus 11"
 
 
 def test_four_warnings_once_each(folder):
@@ -86,6 +85,53 @@ def test_paused_session_does_not_hold_back_a_block(folder, monkeypatch):
 
     write(folder, "plan-2027-01-04-0750.json", block())
     assert run(Paused()) == "Calc"
+
+
+def asked_tick(sessions, asks, now):
+    return plan_inbox.tick(now=now, sessions=sessions, settings={}, ask=lambda *a: asks.append(a))
+
+
+@pytest.fixture(autouse=True)
+def fresh_answers(monkeypatch):
+    monkeypatch.setattr(plan_inbox, "_asked", {})
+    monkeypatch.setattr(plan_inbox, "_go", set())
+
+
+def test_asks_first_starts_on_yes_or_after_no_answer(folder):
+    write(folder, "plan-2027-01-04-0750.json", block())
+    sessions, asks = FakeSessions(), []
+    assert asked_tick(sessions, asks, NOW) is None and len(asks) == 1
+    assert asked_tick(sessions, asks, NOW + timedelta(seconds=179)) is None and len(asks) == 1
+    assert asked_tick(sessions, asks, NOW + timedelta(seconds=181)) == "Calc"
+
+
+def test_start_now(folder):
+    write(folder, "plan-2027-01-04-0750.json", block())
+    sessions, asks = FakeSessions(), []
+    asked_tick(sessions, asks, NOW)
+    plan_inbox.answer(asks[0][0], "start", now=NOW)
+    assert asked_tick(sessions, asks, NOW) == "Calc"
+
+
+def test_snoozes_twice_then_puts_off_once_with_a_reason(folder):
+    write(folder, "plan-2027-01-04-0750.json", block("16:40", "18:00"))
+    sessions, asks, now = FakeSessions(), [], NOW
+    for left in (2, 1):
+        asked_tick(sessions, asks, now)
+        assert asks[-1][2] == left
+        plan_inbox.answer(asks[-1][0], "snooze", now=now)
+        assert asked_tick(sessions, asks, now + timedelta(minutes=4)) is None
+        now += timedelta(minutes=5, seconds=1)
+    asked_tick(sessions, asks, now)
+    assert asks[-1][2:] == (0, True)
+    plan_inbox.answer(asks[-1][0], "later", "  ", now=now)        # no reason, no delay
+    plan_inbox.answer(asks[-1][0], "later", "dinner", now=now)
+    now += timedelta(minutes=30, seconds=1)
+    count = len(asks)
+    asked_tick(sessions, asks, now)
+    assert len(asks) == count + 1 and asks[-1][2:] == (0, False) and not sessions.started
+    plan_inbox.write_summary(now=now, history=[])
+    assert "dinner" in (folder / "CARMEN 2027-01-04.md").read_text(encoding="utf-8")
 
 
 def test_newest_plan_for_today_wins(folder):
