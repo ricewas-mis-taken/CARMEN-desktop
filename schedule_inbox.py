@@ -162,7 +162,8 @@ def apply(blocks, day):
                 kept.append(dict(block, end=start))
             if block["end"] - end >= timedelta(minutes=10):
                 kept.append(dict(block, id=f"{block['id']}-after"[:120], start=end))
-        blocks = sorted(kept + [{"id": ident, "title": name, "todo": "", "sites": [], "apps": [],
+        blocks = sorted(kept + [{"id": ident, "title": name, "sites": [], "apps": [],
+                                 "todo": f"Email: {entry['email']}" if entry.get("email") else "",
                                  "start": start, "end": end}], key=lambda b: b["start"])
     return blocks
 

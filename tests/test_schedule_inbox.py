@@ -56,13 +56,14 @@ def test_an_accepted_time_splits_the_work_around_it(monkeypatch, tmp_path):
 
 def test_the_card_shows_a_request_and_sends_the_answer(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr(schedule_inbox, "CACHE_PATH", str(tmp_path / "e.json"))
-    call, store = site(entry("b", "vc"))
+    call, store = site(entry("b", "vc", email="sam@example.com"))
     schedule_inbox.check(call=call)
     monkeypatch.setattr(schedule_inbox, "answer", lambda i, a: call("answer", {"id": i, "accept": a}))
     card = ScheduleRequests()
     qtbot.addWidget(card)
     card.refresh()
-    assert not card.isHidden()
     from PySide6.QtWidgets import QPushButton
+    assert not card.isHidden()
+    assert "sam@example.com" in [b.toolTip() for b in card.findChildren(QPushButton)]
     next(b for b in card.findChildren(QPushButton) if b.text() == "Accept").click()
     qtbot.waitUntil(lambda: store["b"]["status"] == "accepted")
