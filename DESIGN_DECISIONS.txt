@@ -1457,3 +1457,9 @@ labels inside clickable cards stay unselectable; clicks never break.
   ignoring the window would then dodge every block.
 - Reviews are not started by a plan, and a running one is never interrupted.
 - No extension change: it sees an ordinary session.
+
+2026-12-30 -- Plan tab, hard lock, per-block allowances (replaces the ask-first and soft-lock entries)
+- He asked for blocks that simply start, hard locked, after warnings at 5 min, 1 min, 30 s and 15 s.
+- A block may now allow extra sites and apps; this replaces 'a synced file cannot unblock'.
+- The in-app chat runs Claude Code in the brain folder with file tools only, on the existing subscription.
+  An API key was rejected: separate billing. No extension change.

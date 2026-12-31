@@ -523,6 +523,10 @@ def _nav_pixmap(key, color):
         p.drawLine(QPointF(18.9, 8.8), QPointF(14.9, 9.4))
         p.drawLine(QPointF(6.3, 19.2), QPointF(5.1, 15.2))
         p.drawLine(QPointF(5.1, 15.2), QPointF(9.1, 14.6))
+    elif key == "plan":      # a clock
+        p.drawEllipse(QPointF(12, 12), 7.5, 7.5)
+        p.drawLine(QPointF(12, 12), QPointF(12, 7.5))
+        p.drawLine(QPointF(12, 12), QPointF(15.5, 13.5))
     elif key == "today":     # a rail with two stops and a block beside each
         p.drawLine(QPointF(7, 5), QPointF(7, 19))
         p.setBrush(QColor(color))
