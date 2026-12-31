@@ -1527,3 +1527,11 @@ labels inside clickable cards stay unselectable; clicks never break.
   folder could then make it do anything.
 - Deleting always asks first. Ending a session is allowed, as asked for.
 - No extension change.
+
+2026-12-31 -- Teaching opens its own chat; pauses are judged after the block; free time shows
+- He wants CARMEN as the one place, but not to be taught inside its planner chat. "Teach me" (button or planner
+  action) opens a new claude.ai chat with the topic and pointers to the brain. Planned blocks allow claude.ai.
+- Pausing a planned block needs a typed reason. After the block, Claude (no tools) decides how many paused
+  minutes come out of free time, added as a make-up block. If Claude cannot be reached nothing is taken;
+  a fixed rule was rejected because he asked for judgement.
+- Desktop only: the extension has no plan screen. A pause made from the extension counts as "no reason given".
