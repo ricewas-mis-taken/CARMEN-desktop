@@ -130,6 +130,41 @@ def tick(now=None, sessions=None, settings=None, notify=None):
     return None
 
 
+def write_summary(now=None, history=None):
+    """Puts today's focus sessions in the plan folder as "CARMEN YYYY-MM-DD.md", so
+    whoever writes the plan can see what happened. Titles, times and violation counts
+    only: never the sites or apps. Returns True if the file changed."""
+    now = now or datetime.now()
+    folder = plan_folder()
+    if not folder:
+        return False
+    if history is None:
+        import session_history
+        history = session_history.load_all()
+    day = now.strftime("%Y-%m-%d")
+    lines = []
+    for entry in history:
+        start, end = str(entry.get("startTime", "")), str(entry.get("endTime", ""))
+        if not start.startswith(day):
+            continue
+        title = entry.get("eventTitle") or "Focus session"
+        lines.append(f"- {start[11:16]}-{end[11:16]} {title}: ended {entry.get('endType') or '?'}, "
+                     f"{int(entry.get('violationCount') or 0)} slips")
+    if not lines:
+        return False
+    text = f"# CARMEN {day}\n\n" + "\n".join(sorted(lines)) + "\n"
+    path = os.path.join(folder, f"CARMEN {day}.md")
+    try:
+        with open(path, encoding="utf-8") as f:
+            if f.read() == text:
+                return False
+    except (OSError, UnicodeError):
+        pass
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return True
+
+
 def _toast(title, body):
     import calendar_toast
     calendar_toast.show_toast(title, body)
@@ -142,6 +177,7 @@ def start(stop_event):
         while not stop_event.is_set():
             try:
                 tick(notify=_toast)
+                write_summary()
             except Exception:
                 logger.exception("plan inbox failed")
             stop_event.wait(POLL_SECONDS)

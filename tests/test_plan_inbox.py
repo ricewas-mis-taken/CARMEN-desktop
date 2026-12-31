@@ -85,3 +85,16 @@ def test_broken_file_and_missing_setup_do_nothing(folder, monkeypatch):
     assert run(FakeSessions()) is None
     monkeypatch.setattr(plan_inbox, "FOLDER_FILE", str(folder / "nope.txt"))
     assert run(FakeSessions()) is None
+
+
+def test_summary_lists_today_without_sites(folder):
+    history = [
+        {"startTime": "2027-01-04T16:30:00", "endTime": "2027-01-04T17:20:00", "eventTitle": "Calc",
+         "endType": "natural", "violationCount": 2, "violationLog": [{"domain": "secret.com"}]},
+        {"startTime": "2027-01-03T16:30:00", "endTime": "2027-01-03T17:20:00"},
+    ]
+    assert plan_inbox.write_summary(now=NOW, history=history)
+    text = (folder / "CARMEN 2027-01-04.md").read_text(encoding="utf-8")
+    assert "16:30-17:20 Calc: ended natural, 2 slips" in text
+    assert "secret" not in text and "01-03" not in text
+    assert not plan_inbox.write_summary(now=NOW, history=history)
