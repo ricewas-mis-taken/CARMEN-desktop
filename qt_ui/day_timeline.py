@@ -27,6 +27,7 @@ class DayTimeline(QWidget):
         super().__init__(parent)
         self._blocks, self._first, self._last, self._cards = [], 8, 18, []
         self.now = None          # tests set this
+        self.today = True        # False when another day is shown: no line at the time now
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.ClickFocus)
         self._open = None
@@ -62,8 +63,10 @@ class DayTimeline(QWidget):
         self._blocks = sorted(blocks, key=lambda b: (b["start"], b["end"]))
         now = self.now or datetime.now()
         # start where the day's content starts, not at the top of the hour: that left a blank band
-        first = min([b["start"].hour + b["start"].minute / 60 for b in self._blocks] + [now.hour + now.minute / 60])
-        last = max([b["end"].hour + (1 if b["end"].minute else 0) for b in self._blocks] + [now.hour + 4])
+        clock = [now.hour + now.minute / 60] if self.today or not self._blocks else []
+        first = min([b["start"].hour + b["start"].minute / 60 for b in self._blocks] + clock)
+        last = max([b["end"].hour + (1 if b["end"].minute else 0) for b in self._blocks]
+                   + ([now.hour + 4] if clock else []))
         self._first, self._last = first, min(24, max(last, first + 6))
         self.setMinimumHeight(int(TOP * 2 + (self._last - self._first) * HOUR_PX))
         self._place_detail()
@@ -199,7 +202,7 @@ class DayTimeline(QWidget):
                 p.setPen(muted)
                 minutes = int((block["end"] - block["start"]).total_seconds() // 60)
                 p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{minutes} min")
-        if self._first <= now.hour + now.minute / 60 < self._last:
+        if self.today and self._first <= now.hour + now.minute / 60 < self._last:
             y = self.y_of(now)
             p.setPen(QPen(QColor("#E5484D"), 2))
             p.drawLine(GUTTER - 6, int(y), self.width() - 6, int(y))

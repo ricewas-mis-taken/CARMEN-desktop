@@ -165,3 +165,25 @@ def test_summary_lists_today_without_sites(folder):
     assert "16:30-17:20 Calc: ended natural, 2 slips" in text
     assert "secret" not in text and "01-03" not in text
     assert not plan_inbox.write_summary(now=NOW, history=history)
+
+
+def test_meals_and_breaks_never_lock(folder):
+    write(folder, "plan-2027-01-04-0750.json", block(title="Food: lunch"))
+    assert run(FakeSessions()) is None
+    write(folder, "plan-2027-01-04-0751.json", block(title="BREAK"), block(title="Breakdown of energy"))
+    assert run(FakeSessions()) == "Breakdown of energy"
+
+
+def test_a_day_with_sixteen_blocks_keeps_the_last_ones(folder):
+    write(folder, "plan-2027-01-04-0750.json",
+          *[block(f"{6 + i:02d}:00", f"{6 + i:02d}:30", id=str(i), title=f"b{i}") for i in range(16)])
+    assert plan_inbox.load_blocks(str(folder), NOW)[-1]["title"] == "b15"
+
+
+def test_a_plan_made_ahead_loads_that_day_and_loses_to_one_made_that_morning(folder):
+    write(folder, "plan-2027-01-05-0000.json", block(title="Ahead"))
+    tomorrow = NOW + timedelta(days=1)
+    assert [b["title"] for b in plan_inbox.load_blocks(str(folder), NOW)] == []
+    assert plan_inbox.load_blocks(str(folder), tomorrow)[0]["title"] == "Ahead"
+    write(folder, "plan-2027-01-05-0750.json", block(title="That morning"))
+    assert plan_inbox.load_blocks(str(folder), tomorrow)[0]["title"] == "That morning"
