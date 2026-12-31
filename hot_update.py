@@ -14,7 +14,7 @@ import sys
 
 from calendar_log import logger
 
-PURE = ["vacation", "pause_budget", "unblock_gate", "week_plan", "goal_raise", "report_card"]
+PURE = ["vacation", "pause_budget", "week_plan", "goal_raise", "report_card"]
 # Modules that hold live data (the running session, the stores, the tracker's counters). They are swapped too, with
 # their data carried over: the new code is loaded into the same module, then every piece of live data (dicts, locks,
 # loaded flags) is put back, new keys of a dict filled in. The module's own lock is held meanwhile, so no thread sees
