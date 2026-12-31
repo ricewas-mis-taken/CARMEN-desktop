@@ -79,6 +79,15 @@ def test_running_session_wins_and_block_starts_once_free(folder):
     assert run(sessions) == "Calc"
 
 
+def test_paused_session_does_not_hold_back_a_block(folder, monkeypatch):
+    class Paused(FakeSessions):
+        def get_status(self):
+            return {"isActive": True, "isPaused": True}
+
+    write(folder, "plan-2027-01-04-0750.json", block())
+    assert run(Paused()) == "Calc"
+
+
 def test_newest_plan_for_today_wins(folder):
     write(folder, "plan-2027-01-04-0750.json", block())
     write(folder, "plan-2027-01-04-1600.json", block("18:00", "18:50"))
