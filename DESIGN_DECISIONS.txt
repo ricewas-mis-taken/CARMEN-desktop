@@ -1615,3 +1615,10 @@ listed until its note has its last line: after a restart it reopens during its b
 finishes the note in the background, retried every 5 minutes. A quiet lesson is asked about after 10 minutes and saved
 after 20. During other blocks 10 minutes without input asks once, only on the computer used in that block, because the
 other one is always idle. The block is not paused for him: he may be on paper. No extension counterpart.
+
+2026-12-31 -- Schedule pages: Claude screens, he decides, the desktop does both
+- lucastang.dev/schedule and /personalparentcarmen keep requests as pending in Cloudflare KV (never in the
+  public repo). The desktop, not the worker, asks Claude: it already has his login, so no API key on the server.
+  Calls and VC skip the screen. Nothing reaches the plan until he accepts; accepted times are applied when a
+  plan is read, so a re-plan cannot drop them, and they are rest blocks that never lock. Only the computer with
+  private/schedule_link.json checks. Nothing is screened while Claude or this computer is off. No extension change.
