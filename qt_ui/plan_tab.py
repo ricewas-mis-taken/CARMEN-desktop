@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QI
                                QMessageBox, QPushButton, QScrollArea, QStackedWidget, QTextBrowser,
                                QVBoxLayout, QWidget)
 
+import coach
 import plan_actions
 import plan_brain
 import plan_inbox
@@ -84,6 +85,7 @@ class PlanTab(QWidget):
         self._ink, self._muted = ink, muted
         self._resume = False
         self._shown = None
+        self._coach_shown = f"{date.today()}"      # the last coach message in the chat, by its time
         self._day = None         # the other day being looked at; None is today
         self._note_cache = {}
         self._reading = False
@@ -304,6 +306,7 @@ class PlanTab(QWidget):
 
     def refresh(self):
         now = datetime.now()
+        self._show_coach_messages()
         folder = plan_inbox.plan_folder()
         self._label_days(folder)
         self.timeline.today = self._day is None
@@ -399,6 +402,13 @@ class PlanTab(QWidget):
         fill, ink = ((self._ink, "#FFFFFF") if mine else ("#E5F4EC", "#14603A") if done else ("#FFFFFF", self._ink))
         label.setStyleSheet(f"background:{fill};color:{ink};border-radius:12px;padding:9px 12px;font-size:14px;")
         self.messages.addWidget(label)
+
+    def _show_coach_messages(self):
+        """What the coach card and he said to each other is in this chat too, so there is one place to look."""
+        for message in coach.thread():
+            if message["at"] > self._coach_shown:
+                self._coach_shown = message["at"]
+                self._say(message["text"], mine=message["who"] == "me")
 
     def _animate_typing(self):
         self._dots = self._dots % 3 + 1

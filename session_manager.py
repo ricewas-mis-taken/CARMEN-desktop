@@ -517,6 +517,19 @@ def start_session(
     return get_status()
 
 
+def set_end(end):
+    """Moves the end of the running planned block, when its place in the plan changed."""
+    with _lock:
+        if not _state["isActive"] or _state["source"] != "plan" or _state["pomodoro"] is not None:
+            return False
+        _state["endTime"] = end.isoformat()
+        if _state["isPaused"]:
+            _state["frozenSecondsRemaining"] = max(0, int((end - datetime.now()).total_seconds()))
+        _save()
+        state_events.bump()
+        return True
+
+
 def update_guide(guide):
     """Replaces the who-set-this record of the running session (a study block's set of blocks changed). A no-op when
     nothing is running or the running session was not set by a guide."""
