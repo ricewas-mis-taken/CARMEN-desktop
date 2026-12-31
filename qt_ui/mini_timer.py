@@ -31,7 +31,7 @@ TEXT = QColor("#F7F8FA")
 RESIZE_MARGIN = 6
 MAX_SIZE = (480, 540)     # a runaway drag can never make it huge
 DEFAULT_SIZE = (250, 270)
-END_SIZE = QSize(34, 18)
+END_SIZE = QSize(40, 18)
 MIN_SIZE = (230, 200)
 SAVE_DELAY_MS = 400
 TASK_HEIGHT = 84    # room under the ring for a planned block's to-do
@@ -411,6 +411,10 @@ class MiniTimer(QWidget):
         self.refresh()
 
     def _hint_end(self):
+        item = self._current()
+        if item is not None and item["kind"] == "session" and item["view"].get("source") == "plan":
+            self._end_timer()                   # it asks first, so one press is enough
+            return
         self._hint = True
         self._hint_timer.start()
         self.update()
@@ -426,6 +430,9 @@ class MiniTimer(QWidget):
             return
         kind, view = item["kind"], item["view"]
         if kind == "session":
+            from qt_ui import finish_card
+            if finish_card.end_running():
+                return
             session_manager.end_session(end_type="manual")
         elif kind == "parked":
             session_manager.end_parked_session(park_id=view["parkId"], end_type="manual")
@@ -459,6 +466,8 @@ class MiniTimer(QWidget):
         self._button.setText(action)
         self._button.setEnabled(can_act)
         self._end.setEnabled(self._can_end)
+        planned = item is not None and item["kind"] == "session" and item["view"].get("source") == "plan"
+        self._end.setText("Done" if planned else "End")
         self._end.setToolTip("" if self._can_end or item is None else "Resume this review to end it")
         many = len(self._items) > 1
         self._prev.setVisible(many)

@@ -83,6 +83,19 @@ def heard(session, who, text):
             write_down(entry["folder"], "Transcript", entry["topic"], "Claude" if who == "claude" else "Lucas", text)
 
 
+def take_back(topic):
+    """(session, entry) of a lesson on `topic` he closed, to open again, or None."""
+    with _lock:
+        data = _load()
+        for session, entry in data.items():
+            if entry["topic"] == topic and entry["started"] and session not in _live:
+                entry["closed"] = False
+                _save(data)
+                _live.add(session)
+                return session, entry
+    return None
+
+
 def note_done(folder, began):
     """True once a lesson note written since `began` has its last line."""
     for path in glob.glob(os.path.join(glob.escape(folder), "Lesson *.md")):

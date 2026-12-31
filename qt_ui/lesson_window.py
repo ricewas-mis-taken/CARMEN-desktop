@@ -234,6 +234,19 @@ def reopen(session, entry):
     _show(LessonWindow(entry["folder"], entry["topic"], until, resume=(session, entry["talk"])))
 
 
+def show_for(folder, block):
+    """The lesson for the block that is on: the open window, the one he closed where it stopped, or a new one."""
+    if _OPEN:
+        tool_window.bring_up(_OPEN[-1])
+        return _OPEN[-1]
+    topic = f"{block['title']}. {block.get('todo', '')}"
+    found = lesson_keeper.take_back(topic)
+    if found:
+        reopen(*found)
+        return _OPEN[-1]
+    return open_lesson(folder, topic, block["end"])
+
+
 def open_lesson(folder, topic, until=None):
     return _show(LessonWindow(folder, topic, until))
 

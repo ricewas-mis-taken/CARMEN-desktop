@@ -230,3 +230,17 @@ def test_work_goes_around_a_meal_and_only_the_running_block_can_push_one():
     assert sorted(new.values()) == ["19:00-19:50", "20:45-21:05", "21:05-21:35"]
     new = times(coach.change_plan(day, [{"do": "resize", "id": "packet", "minutes": 75}], NOW, "packet"))
     assert new == {"packet": "19:00-20:15", "Food: dinner": "20:15-21:00", "misses": "21:00-21:30"}
+
+
+def test_silence_from_claude_is_said_once_and_so_is_its_return(monkeypatch):
+    monkeypatch.setattr(coach, "_failures", {"count": 0, "told": False})
+    for ok in (False, True, False, False, False, False, True, True):
+        coach._health(ok, NOW)
+    said = [m["text"] for m in coach.thread()]
+    assert len(said) == 2 and "isn't answering" in said[0] and said[1] == "I'm back."
+
+
+def test_a_normal_day_never_meets_the_runaway_stop():
+    watcher = coach.Watcher(lambda *a, **k: {"verdict": "on"})
+    coach._save({"looks": 900, "looksDay": f"{NOW:%Y-%m-%d}"})
+    assert watcher._spend(NOW)

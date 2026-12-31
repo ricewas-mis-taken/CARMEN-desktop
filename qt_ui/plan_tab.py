@@ -16,6 +16,7 @@ import plan_brain
 import plan_inbox
 import plan_store
 import session_manager
+import teach
 import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
@@ -123,6 +124,11 @@ class PlanTab(QWidget):
         head.addLayout(titles, 1)
         self.ask = QPushButton("Ask Claude", objectName="Segment", checkable=True)
         self.ask.toggled.connect(self._toggle_chat)
+        self.lesson = QPushButton("Open lesson", objectName="Primary")
+        self.lesson.setCursor(Qt.PointingHandCursor)
+        self.lesson.clicked.connect(self._open_lesson)
+        self.lesson.hide()
+        head.addWidget(self.lesson, 0, Qt.AlignVCenter)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
         root.addLayout(head)
         self.requests = ScheduleRequests()
@@ -315,6 +321,7 @@ class PlanTab(QWidget):
         self.requests.refresh()
         folder = plan_inbox.plan_folder()
         self._label_days(folder)
+        self.lesson.setVisible(self._lesson_block(folder, now) is not None)
         self.timeline.today = self._day is None
         if self._day:
             self._refresh_other_day(folder)
@@ -348,6 +355,19 @@ class PlanTab(QWidget):
         self.timeline.set_blocks(blocks)
         if self.views.currentIndex() == 2:
             self._load_notes()
+
+    def _lesson_block(self, folder, now):
+        """The block that is on now, if he is being taught in it."""
+        block = next((b for b in (plan_brain.current_blocks(folder, now) if folder else [])
+                      if b["start"] <= now < b["end"]), None)
+        return block if block and teach.is_lesson(block) else None
+
+    def _open_lesson(self):
+        from qt_ui import lesson_window
+        folder = plan_inbox.plan_folder()
+        block = self._lesson_block(folder, datetime.now())
+        if block:
+            lesson_window.show_for(folder, block)
 
     def _load_notes(self):
         """Read on a thread: the folder is a cloud drive, and a slow file must not freeze the window."""
