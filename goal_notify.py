@@ -38,7 +38,7 @@ def check(status, today=None, sessions=None):
     target for the first time today, else None."""
     if not status or not status.get("isActive") or status.get("isPaused") or status.get("isBreak"):
         return None
-    if status.get("source") != "task" or not status.get("eventId"):
+    if status.get("source") not in ("task", "plan") or not status.get("eventId"):
         return None
     task = tasks_store.get_task(status["eventId"])
     if not task or tasks_store.is_period_task(task):

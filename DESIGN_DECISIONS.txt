@@ -1585,3 +1585,12 @@ once. Sign-in, payment, private-browsing and password-manager windows are never 
 block, at most 80 a day. Submissions are read by the computer that has the plan folder, since sessions are shared; every
 computer with Claude Code watches its own screen. Phones cannot be watched: iOS gives no app that. No extension
 counterpart.
+
+2026-12-31 — Planned blocks count toward daily tasks by their title
+A planned session keeps source "plan" (its end, judging and lessons depend on it) and carries the matching task's id in
+eventId, which is what the goals already read. plan_task.py matches a task named in the title first, then schoolwork to
+the task called School. Rejected: starting blocks as "task" sessions (would lose the plan rules) and asking the planner to
+name a task (three writers would have to agree). Blocks from before this are matched by title when read. A review timed
+during a planned block of the same task is filed "beside" it, so the minutes count once.
+The coach also reads the board, daily tasks and quick notes when they have been still for a minute, and may add or edit
+lines but never delete one. No extension counterpart.

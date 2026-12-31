@@ -2433,7 +2433,7 @@ def _file_untimed_review(problem, seconds, now=None, fated=False):
     if task is None or seconds < 1:
         return None
     status = session_manager.get_status()
-    beside = bool(status.get("isActive") and status.get("source") in ("task", "review")
+    beside = bool(status.get("isActive") and status.get("source") in ("task", "review", "plan")
                   and status.get("eventId") == task["id"])
     now = now or datetime.now()
     first_attempt = problem.get("id") is None

@@ -179,3 +179,45 @@ def test_the_card_shows_the_talk_and_sends_an_answer(qtbot):
     card.entry.setText("oops")
     card._send()
     qtbot.waitUntil(lambda: sent == ["oops"] and card.send.isEnabled())
+
+
+def test_a_new_quick_note_gets_a_block_on_a_later_day_once(private, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, 1, 4, 19, 20)
+    monkeypatch.setattr(coach, "datetime", Clock)
+    (private / "plan-2027-01-06-0000.json").write_text(json.dumps({"blocks": [
+        {"id": "a", "title": "COSMOS", "start": "19:00", "end": "19:20"}]}), encoding="utf-8")
+    edits = []
+    monkeypatch.setattr(coach, "_edit_lists", edits.extend)
+    monkeypatch.setattr(coach, "_lists", lambda: [])
+    reader, old, new = coach.ListReader(), ["quick note: get curtains"], ["quick note: get curtains", "quick note: bio poster"]
+    asked = []
+
+    def ask(message, **_):
+        asked.append(message)
+        return {"say": "Poster is Wednesday 7:30.", "lists": [{"do": "add_board", "name": "bio poster", "importance": 7},
+                                                              {"do": "delete_board", "name": "x"}],
+                "changes": [{"do": "add", "day": "2027-01-06", "title": "Bio poster", "start": "19:30", "minutes": 40}]}
+
+    def tick(seconds, lines):
+        return reader.tick(Sessions(), NOW + timedelta(seconds=seconds), ask, lines)
+    tick(0, old), tick(10, old)                                # first look only remembers
+    assert not tick(20, new) and not tick(60, new) and not asked       # he may still be typing
+    assert tick(90, new) and "bio poster" in asked[0]
+    assert not tick(200, new) and len(asked) == 1
+    assert edits == [{"do": "add_board", "name": "bio poster", "importance": 7}]      # a delete is not on the list
+    wednesday = plan_inbox.load_blocks(str(private), datetime(2027, 1, 6))
+    assert [b["title"] for b in wednesday] == ["COSMOS", "Bio poster"]
+
+
+def test_a_day_without_a_plan_is_not_given_a_plan_of_one_block(private):
+    assert coach._add_later({"do": "add", "day": "2027-01-09", "title": "x", "start": "19:30", "minutes": 40},
+                            str(private), NOW) is False
+    assert not list(private.glob("plan-*"))
+
+
+def test_a_block_whose_task_is_gone_can_be_removed_but_not_the_running_one():
+    assert "lines" not in times(coach.change_plan(DAY, [{"do": "remove", "id": "lines"}], NOW))
+    assert coach.change_plan(DAY, [{"do": "remove", "id": "packet"}], NOW) is None

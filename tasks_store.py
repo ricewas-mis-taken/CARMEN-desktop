@@ -21,6 +21,7 @@ import device_id
 import server_clock
 import sync_trigger
 import paths
+import plan_task
 import breaks
 import vacation
 
@@ -438,9 +439,13 @@ def worked_seconds(start_iso, end_iso, violation_log):
 
 
 def _task_history_entries(task_id, sessions):
+    # Planned blocks from before they carried a task are matched by their title.
+    tasks = load_tasks() if any(s.get("source") == "plan" and not s.get("eventId") for s in sessions) else []
     return [
         s for s in sessions
-        if s.get("source") in ("task", "review") and s.get("eventId") == task_id and s.get("startTime")
+        if s.get("source") in ("task", "review", "plan") and s.get("startTime")
+        and (s.get("eventId") or (plan_task.match(s.get("eventTitle"), tasks) if s["source"] == "plan" else None))
+        == task_id
     ]
 
 
@@ -490,7 +495,7 @@ def logged_seconds_for_date(task, day, sessions, live_status=None):
     if (
         live_status
         and live_status.get("isActive")
-        and live_status.get("source") in ("task", "review")
+        and live_status.get("source") in ("task", "review", "plan")
         and live_status.get("eventId") == task["id"]
         and live_status.get("startTime")
     ):
@@ -703,7 +708,7 @@ def vacation_by_day(task, sessions, until, live_status=None):
     vacation.py for the rules: the ladder past the target, how clean and how hard the day was, the streak of
     days that met their target, and the weekly shape)."""
     entries = list(_task_history_entries(task["id"], sessions))
-    if (live_status and live_status.get("isActive") and live_status.get("source") in ("task", "review")
+    if (live_status and live_status.get("isActive") and live_status.get("source") in ("task", "review", "plan")
             and live_status.get("eventId") == task["id"] and live_status.get("startTime")):
         entries.append({"startTime": live_status["startTime"], "endTime": None,
                         "violationLog": live_status.get("violationLog"),

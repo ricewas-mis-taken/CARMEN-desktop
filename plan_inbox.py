@@ -178,6 +178,16 @@ def _drop_moved(sessions, blocks):
         sessions.end_session("manual", MOVED)
 
 
+def _task_of(block):
+    """The daily task this block's time counts toward. Never a reason for a block not to start."""
+    try:
+        import plan_task
+        return plan_task.for_block(block)
+    except Exception:
+        logger.exception("could not match a block to a task")
+        return None
+
+
 def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=None):
     """Warns ahead of a block, asks if he is ready, and starts it. Returns its title if it started one."""
     now = now or datetime.now()
@@ -227,6 +237,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
             [p for p in settings.get("processBlocklist", []) if str(p).lower() not in allowed_apps],
             list(settings.get("domainWhitelist", [])) + block["sites"] + ["claude.ai"],     # so he can be taught
             source="plan",
+            event_id=_task_of(block),
             event_title=block["title"],
         )
         _asked.pop(key, None)
