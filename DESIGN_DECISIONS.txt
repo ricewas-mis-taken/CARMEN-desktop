@@ -1585,3 +1585,9 @@ once. Sign-in, payment, private-browsing and password-manager windows are never 
 block, at most 80 a day. Submissions are read by the computer that has the plan folder, since sessions are shared; every
 computer with Claude Code watches its own screen. Phones cannot be watched: iOS gives no app that. No extension
 counterpart.
+
+2026-12-31 -- Unblocking is never refused; Claude judges it afterwards
+- Removed the 3-a-day limit, 2 minute wait and score points (2026-11-03): the extension never showed them,
+  so it only looked broken. Instead the pause judge also reads what was unblocked and why, after the session,
+  and takes unneeded ones from free time (up to 15 minutes each). Nothing is taken if Claude cannot be reached.
+- No extension change: its wait countdown stays for computers still on an older desktop.
