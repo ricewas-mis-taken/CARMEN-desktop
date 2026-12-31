@@ -1463,3 +1463,7 @@ labels inside clickable cards stay unselectable; clicks never break.
 - A block may now allow extra sites and apps; this replaces 'a synced file cannot unblock'.
 - The in-app chat runs Claude Code in the brain folder with file tools only, on the existing subscription.
   An API key was rejected: separate billing. No extension change.
+
+2026-12-30 -- A paused session no longer holds back a planned block
+- A review paused for days silently stopped every block. start_session already sets a paused session aside
+  and brings it back afterwards, so a block now only waits for a session that is actually running.

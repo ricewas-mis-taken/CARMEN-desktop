@@ -128,8 +128,9 @@ def tick(now=None, sessions=None, settings=None, notify=None, popup=None):
                     warned.update(due)   # opened late: only the nearest warning, not all of them
                     notify(f"{block['title']} in {dict(WARNINGS)[min(due)]}", "Wrap up what you're doing.")
             continue
-        if sessions.get_status()["isActive"]:
-            return None          # whatever is running (or paused) wins
+        status = sessions.get_status()
+        if status["isActive"] and not status.get("isPaused"):
+            return None          # whatever is running wins; a paused one is set aside by start_session
         if settings is None:
             import config
             settings = config.load_config()
