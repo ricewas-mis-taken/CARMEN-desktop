@@ -90,3 +90,9 @@ def test_older_messages_come_back_from_the_brain_and_can_be_scrolled_to(page, qt
     assert texts == [f"line {i}\n\n- more" for i in range(70)] and tab.earlier.isHidden()
     page()
     assert len(planner_chat.messages()) == 71                      # brought back once
+
+
+def test_claudes_bold_marks_are_not_shown_as_stars(page):
+    tab = page()
+    tab._say("**Tonight:** 2 ** 3")
+    assert shown(tab)[-1] == "Tonight: 2 ** 3"

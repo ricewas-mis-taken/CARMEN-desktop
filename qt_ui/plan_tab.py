@@ -471,7 +471,7 @@ class PlanTab(QWidget):
     # --- chat ---
 
     def _say(self, text, mine=False, done=False, at=None):
-        label = QLabel(text)
+        label = QLabel(text if mine else re.sub(r"\*\*(.+?)\*\*", r"\1", text))      # shown as plain text
         label.setWordWrap(True)
         label.setTextFormat(Qt.PlainText)
         label.setTextInteractionFlags(Qt.TextSelectableByMouse)
