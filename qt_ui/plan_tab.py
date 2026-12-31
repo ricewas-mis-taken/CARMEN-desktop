@@ -161,6 +161,7 @@ class PlanTab(QWidget):
         self.timeline = DayTimeline()
         self.timeline.allow.connect(self._edit_allowed)
         self.timeline.remove.connect(self._delete_appointment)
+        self.timeline.opened.connect(lambda: self.scroll.ensureWidgetVisible(self.timeline.detail, 0, 8))
         self.deleted.connect(self._on_deleted)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)

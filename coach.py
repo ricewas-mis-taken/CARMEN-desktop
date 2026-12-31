@@ -258,7 +258,7 @@ def change_plan(blocks, changes, now, running_id=None):
                 elif c["do"] == "remove" and not begun:
                     out.remove(changed)
                     continue
-                elif c["do"] == "move" and not begun:
+                elif c["do"] == "move" and (not begun or str(c["id"]) != str(running_id)):      # due but put off can move
                     length = changed["end"] - changed["start"]
                     changed["start"] = max(clock(c["start"]), (now + timedelta(minutes=2)).replace(second=0, microsecond=0))
                     changed["end"] = changed["start"] + length
@@ -362,7 +362,7 @@ def _consider(what, sessions, now, ask_fn):
     failed = ""
     changes = answer.get("changes")
     if isinstance(changes, list) and changes:
-        failed = "" if _apply(changes, folder, sessions) else " (Not all of that fit, so check Today.)"
+        failed = "" if _apply(changes, folder, sessions) else "Not all of this fit, so check Today. "
     lists = [a for a in answer.get("lists") or [] if isinstance(a, dict) and a.get("do") in LIST_ACTIONS]
     if folder and lists:
         _edit_lists(lists[:10])
@@ -383,7 +383,7 @@ def _consider(what, sessions, now, ask_fn):
             data["quietUntil"] = (now + timedelta(minutes=quiet)).isoformat()
             _save(data)
     if text or failed:
-        say("claude", (text + failed).strip())
+        say("claude", (failed + text).strip())
     return True
 
 

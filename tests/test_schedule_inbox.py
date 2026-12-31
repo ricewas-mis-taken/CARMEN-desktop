@@ -186,3 +186,16 @@ def test_it_can_be_deleted_from_today_and_from_the_chat(qtbot, isolate_review_db
     asked = []
     out = plan_actions.execute([{"do": "delete_appointment", "name": "vc for fun"}], confirm=lambda q: asked.append(q) or True)
     assert out == ["Deleted Appointment: Sam, vc for fun"] and "email" in asked[0]
+
+
+def test_the_details_of_a_long_block_open_where_it_was_pressed(qtbot):
+    from PySide6.QtCore import QPoint, Qt
+    from qt_ui.day_timeline import DayTimeline
+    view = DayTimeline()
+    qtbot.addWidget(view)
+    view.now = DAY.replace(hour=14)
+    view.resize(600, 1600)
+    view.set_blocks([work("fam-v", DAY.replace(hour=14), DAY.replace(hour=20))])
+    with qtbot.waitSignal(view.opened):
+        qtbot.mouseClick(view, Qt.LeftButton, pos=QPoint(200, 60))
+    assert view.detail.y() <= 80 and not view.detail_remove.isHidden()
