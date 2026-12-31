@@ -135,3 +135,9 @@ def test_stopping_and_running_out_of_time_from_the_card(card):
     window.ask_over()
     window.buttons["10 more min"].click()
     assert calls["saved"][0][1]["title"] == "Bill"
+
+
+def test_an_accepted_appointment_is_never_moved_or_jumped():
+    day = DAY[:3] + [block("Appointment: dentist", "16:00", "16:10")] + DAY[3:]
+    new, _first = block_end.start_next(day, NOW)
+    assert times(new)["Appointment: dentist"] == "16:00-16:10" and times(new)["Anki"] == "16:10-16:25"

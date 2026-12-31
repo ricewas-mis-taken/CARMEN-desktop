@@ -1624,3 +1624,9 @@ asks too (more minutes now, or a place later). Blocks that went by unstarted are
 nothing, and a finished "USACO review" block logs that review. The daily cap on looks is gone (one per window per block
 is the real limit); 1500 a day remains only to stop a bug. Three failed calls in a row are said out loud. No extension
 counterpart.
+2026-12-31 -- Schedule pages: Claude screens, he decides, the desktop does both
+- lucastang.dev/schedule and /personalparentcarmen keep requests as pending in Cloudflare KV (never in the
+  public repo). The desktop, not the worker, asks Claude: it already has his login, so no API key on the server.
+  Calls and VC skip the screen. Nothing reaches the plan until he accepts; accepted times are applied when a
+  plan is read, so a re-plan cannot drop them, and they are rest blocks that never lock. Only the computer with
+  private/schedule_link.json checks. Nothing is screened while Claude or this computer is off. No extension change.

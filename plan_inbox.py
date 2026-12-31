@@ -37,7 +37,7 @@ MOVED = "block moved"
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 40
 MAX_FILE_BYTES = 64 * 1024
-_REST = re.compile(r"^\W*(break|food|free time|lunch|dinner|breakfast)\b", re.I)
+_REST = re.compile(r"^\W*(break|food|free time|lunch|dinner|breakfast|appointment)\b", re.I)
 _NAME = re.compile(r"^plan-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
 
 logger = logging.getLogger(__name__)
@@ -120,7 +120,13 @@ def with_meals(blocks):
 
 
 def load_blocks(folder, now):
-    """Today's blocks from the newest plan file for today; [] if there is none."""
+    """That day's blocks: the plan, with what he accepted from the schedule pages in it."""
+    import schedule_inbox
+    return schedule_inbox.apply(_planned_blocks(folder, now), now)
+
+
+def _planned_blocks(folder, now):
+    """The blocks of the newest plan file for that day; [] if there is none."""
     day = now.strftime("%Y-%m-%d")
     try:
         names = sorted((n for n in os.listdir(folder) if (m := _NAME.match(n)) and m[1] == day),
@@ -376,6 +382,9 @@ def _reopen_lesson(session, entry):
 
 
 def start(stop_event):
+    import schedule_inbox
+    schedule_inbox.start(stop_event, notify=_toast)
+
 
     def run():
         ticks = 0
