@@ -19,7 +19,7 @@ import paths
 
 LINK_PATH = paths.private_path("schedule_link.json")
 CACHE_PATH = paths.private_path("schedule_entries.json")
-POLL_SECONDS = 300
+POLL_SECONDS = 120        # the free storage tier allows 1000 listings a day
 _CALL = re.compile(r"\b(vc|voice ?chat|voice ?call|video ?call|discord call|facetime)\b", re.I)
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
