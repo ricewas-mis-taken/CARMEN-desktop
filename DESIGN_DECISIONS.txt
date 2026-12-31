@@ -1535,3 +1535,9 @@ labels inside clickable cards stay unselectable; clicks never break.
   minutes come out of free time, added as a make-up block. If Claude cannot be reached nothing is taken;
   a fixed rule was rejected because he asked for judgement.
 - Desktop only: the extension has no plan screen. A pause made from the extension counts as "no reason given".
+
+2026-12-31 -- A planned block ends on the clock; pausing shortens it
+- He asked for this: pausing must not push the day back. Planned sessions keep their end time through a pause and
+  end there even if still paused. Lost time is judged and placed in free gaps (split if needed).
+- A paused block the plan has moved or removed is ended and not judged: it came back every day otherwise.
+- Other sessions (timer, review) still freeze as before. The extension reads the desktop's secondsRemaining.
