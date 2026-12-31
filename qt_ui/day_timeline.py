@@ -23,6 +23,7 @@ def _clock(moment):
 class DayTimeline(QWidget):
     """Titles only. Pressing a block opens its details in place."""
     allow = Signal(str)
+    remove = Signal(str)       # an appointment
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -54,6 +55,10 @@ class DayTimeline(QWidget):
         close = QPushButton("Close")
         close.clicked.connect(self.close_detail)
         row.addWidget(self.detail_allow)
+        self.detail_remove = QPushButton("Delete")
+        self.detail_remove.setStyleSheet("QPushButton{color:#FFFFFF;background:#B3261E;}")
+        self.detail_remove.clicked.connect(lambda: self.remove.emit(self._open))
+        row.addWidget(self.detail_remove)
         row.addStretch(1)
         row.addWidget(close)
         inside.addLayout(row)
@@ -90,7 +95,9 @@ class DayTimeline(QWidget):
         self.detail_title.setText(block["title"])
         self.detail_when.setText(f"{_clock(block['start'])} to {_clock(block['end'])}")
         self.detail_note.setText(block.get("note") or "No details for this one.")
-        self.detail_allow.setVisible(bool(block.get("planned")))
+        appointment = str(block["id"]).startswith("fam-")
+        self.detail_allow.setVisible(bool(block.get("planned")) and not appointment)
+        self.detail_remove.setVisible(appointment)
         width = int(min(520, max(280, self.width() - GUTTER - 20)))
         self.detail.setFixedWidth(width)
         layout = self.detail.layout()
@@ -183,8 +190,10 @@ class DayTimeline(QWidget):
             p.setFont(title_font)
             p.setPen(muted if over else ink)
             top = rect.y() + (7 if tall else (rect.height() - 24) / 2)
-            p.drawText(QRectF(0, top, GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter, _clock(block["start"]))
-            if tall:
+            beside = block.get("beside")                # its times would print over those of the work next to it
+            if not beside:
+                p.drawText(QRectF(0, top, GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter, _clock(block["start"]))
+            if tall and not beside:
                 p.setFont(time_font)
                 p.setPen(muted)
                 p.drawText(QRectF(0, top + 24, GUTTER - 14, 20), Qt.AlignRight | Qt.AlignVCenter,
@@ -204,7 +213,7 @@ class DayTimeline(QWidget):
                 p.setFont(time_font)
                 p.setPen(muted)
                 minutes = int((block["end"] - block["start"]).total_seconds() // 60)
-                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{minutes} min")
+                p.drawText(QRectF(left, middle + 13, width, 22), Qt.AlignLeft | Qt.AlignVCenter, f"{_clock(block['start'])} to {_clock(block['end'])}" if beside else f"{minutes} min")
         if self.today and self._first <= now.hour + now.minute / 60 < self._last:
             y = self.y_of(now)
             p.setPen(QPen(QColor("#E5484D"), 2))

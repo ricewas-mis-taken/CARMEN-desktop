@@ -95,7 +95,7 @@ class NotificationsTab(QWidget):
 
     def refresh(self):
         entries = listed(self.status())
-        key = (self.status(), [(e["id"], e["date"], e["start"], e["minutes"]) for e in entries])
+        key = (self.status(), [(e["id"], e["date"], e["start"], e["minutes"], schedule_inbox.placement(e)) for e in entries])
         if key == self._shown:        # a card being edited must not be rebuilt under the cursor
             return
         self._shown = key
@@ -130,6 +130,13 @@ class NotificationsTab(QWidget):
             label.setTextFormat(Qt.PlainText)
             label.setWordWrap(True)
             layout.addWidget(label)
+        fits = schedule_inbox.placement(entry)
+        if self.status() != "declined":
+            how = "Runs beside your work." if fits["beside"] else "Gets its own time. Claude moves the work under it."
+            fit = QLabel(f"{how} {fits.get('why', '')}".strip())
+            fit.setTextFormat(Qt.PlainText)
+            fit.setWordWrap(True)
+            layout.addWidget(fit)
 
         editor = QFrame()
         fields = QHBoxLayout(editor)
@@ -151,22 +158,32 @@ class NotificationsTab(QWidget):
         fields.addStretch(1)
         editor.hide()
 
-        row = QHBoxLayout()
+        row, more = QHBoxLayout(), QHBoxLayout()       # the answer, then what can be changed about it
         status = self.status()
         if status == "pending":
             self._button(row, "Accept", lambda: self._answer(card, entry["id"], True), primary=True)
+            if fits.get("start"):
+                better = datetime.strptime(f"{fits['date']} {fits['start']}", "%Y-%m-%d %H:%M")
+                at = f"{better:%a} {better.hour % 12 or 12}:{better:%M %p}"
+                self._button(row, f"Accept, but {at}", lambda: self._answer(card, entry["id"], True, {
+                    "date": fits["date"], "start": fits["start"], "minutes": int(entry["minutes"])}))
             self._button(row, "Decline", lambda: self._answer(card, entry["id"], False))
         if status != "declined":
-            self._button(row, "Change time", lambda: editor.setVisible(editor.isHidden()))
+            self._button(more, "Change time", lambda: editor.setVisible(editor.isHidden()))
+        if status != "declined" and entry.get("type", "appointment") == "appointment":
+            self._button(more, "Give it its own time" if fits["beside"] else "Run beside my work",
+                         lambda: (schedule_inbox.set_beside(entry, not fits["beside"]), self.refresh()))
         if status == "accepted":
-            self._button(row, "Cancel", lambda: self._answer(card, entry["id"], False))
+            self._button(row, "Delete", lambda: self._answer(card, entry["id"], False))
         if entry.get("email"):
-            mail = self._button(row, "Email", lambda: QDesktopServices.openUrl(QUrl(f"mailto:{entry['email']}")))
+            mail = self._button(more, "Email", lambda: QDesktopServices.openUrl(QUrl(f"mailto:{entry['email']}")))
             mail.setToolTip(entry["email"])
         if status == "declined":
             self._button(row, "Clear", lambda: (schedule_inbox.clear(entry["id"]), self.refresh()))
-        row.addStretch(1)
-        layout.addLayout(row)
+        for line in (row, more):
+            if line.count():
+                line.addStretch(1)
+                layout.addLayout(line)
         layout.addWidget(editor)
         return card
 
