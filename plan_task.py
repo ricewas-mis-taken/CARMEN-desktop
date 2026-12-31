@@ -14,7 +14,8 @@ _NOT_SCHOOL = re.compile(r"\b(typesense|exploravision|cosmos|carmen|gsdsef)\b", 
 
 def match(title, tasks, sites=()):
     """The id of the task `title` counts toward, or None."""
-    title = re.sub(r"^\W*make-?up:\s*", "", str(title or ""), flags=re.I)
+    import plan_inbox
+    title = plan_inbox.plain_title(title)
     live = [t for t in tasks if t.get("name") and not t.get("archived") and not t.get("isDeleted")]
     named = [t for t in live if re.search(rf"\b{re.escape(t['name'].strip())}\b", title, re.I)]
     if named:
