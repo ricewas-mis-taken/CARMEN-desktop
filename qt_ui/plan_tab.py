@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QI
                                QVBoxLayout, QWidget)
 
 import coach
+import lesson_keeper
 import plan_actions
 import plan_brain
 import plan_inbox
@@ -430,6 +431,7 @@ class PlanTab(QWidget):
             self._say("The planner folder is not set up on this computer.")
             return
         self._say(shown or message, mine=True)
+        lesson_keeper.write_down(folder, "Chat", "Today chat", "Lucas", shown or message)
         self.ask.setChecked(True)
         self._busy(True)
         resume = self._resume
@@ -461,6 +463,9 @@ class PlanTab(QWidget):
         text, actions = plan_actions.split(reply) if ok else (reply, [])
         if text:
             self._say(text)
+            folder = plan_inbox.plan_folder()
+            if folder:
+                lesson_keeper.write_down(folder, "Chat", "Today chat", "Claude", text)
         results = plan_actions.execute(actions, confirm=self._confirm, open_page=self._open_page)
         if results:
             self._say("\n".join(results), done=True)

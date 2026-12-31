@@ -29,6 +29,8 @@ CALL_GAP_SECONDS = 45            # between two judgements of windows
 MAX_LOOKS = 80                   # judgements a day: they come out of his Claude plan
 REPEAT_SECONDS = 180             # still off track: say it again
 MAX_REPEATS = 3
+QUIET_SECONDS = 600              # nobody at the computer during a block: ask once
+GONE_SECONDS = 1200              # and when he is back after this long, sort out what was missed
 SETTLE_SECONDS = 60              # the board and notes have to stop changing before they are read
 DAYS_AHEAD = 6
 LIST_ACTIONS = {"add_board", "rename_board", "set_importance", "finish_board", "add_note", "edit_note", "add_task",
@@ -595,18 +597,57 @@ class Watcher:
         return answer["verdict"] != "off", words or "That is not this block. Get back to it."
 
 
+class Presence:
+    """Notices when he walks away in the middle of a block, and when he comes back. Only on the computer he was
+    using in that block, and not while a lesson is open (it does its own checking)."""
+
+    def __init__(self):
+        self._block, self._here, self._gone, self._asked = None, False, None, False
+
+    def tick(self, now, status, idle, sessions=None, ask_fn=ask, lesson_open=False):
+        running = status.get("isActive") and not status.get("isPaused") and not status.get("isBreak")
+        block = (status.get("sessionId"), status.get("eventTitle")) if running else None
+        if self._gone and idle < QUIET_SECONDS:          # he is back
+            since, title = self._gone, self._block[1] or "the block"
+            self._gone = None
+            answered = any(m["who"] == "me" and m["at"] > since.isoformat() for m in thread())
+            if (now - since).total_seconds() >= GONE_SECONDS and not answered:
+                what = (f"He was away from the computer from {since:%H:%M} to {now:%H:%M} during {title} and did not answer "
+                        "when you asked. He is back now. Ask what happened in one line: paper work counts, real life is fine. "
+                        "Don't change anything until he says.")
+                if not _consider(what, sessions, now, ask_fn):
+                    say("claude", f"You were gone {since:%H:%M} to {now:%H:%M}. What happened?", now)
+                return "back"
+        if block != self._block and not self._gone:
+            self._block, self._here, self._asked = block, False, False
+        if block is None or block != self._block or lesson_open:
+            return None
+        if idle < 60:
+            self._here, self._asked = True, False
+        elif idle >= QUIET_SECONDS and self._here and not self._asked:
+            self._asked, self._gone = True, now - timedelta(seconds=idle)
+            say("claude", f"You've gone quiet on {block[1] or 'this block'}. If you're on paper, fine, just say so. "
+                          "If something came up, tell me and I'll move it.", now)
+            return "asked"
+        return None
+
+
 def start(stop_event):
     def watch():
         import activity
         import session_manager
         import window_tracker
-        watcher = Watcher()
+        watcher, presence = Watcher(), Presence()
         while not stop_event.wait(POLL_SECONDS):
             try:
                 window = window_tracker.get_active_window()
                 name = window.get("process_name")
                 there = activity.is_active(name) and not session_manager.is_exempt(name, window.get("pid"))
-                watcher.tick(datetime.now(), session_manager.get_status(), window, there)
+                status = session_manager.get_status()
+                watcher.tick(datetime.now(), status, window, there)
+                idle = activity.idle_seconds()
+                if idle is not None and (idle < 60 or not activity.media_playing()):
+                    presence.tick(datetime.now(), status, idle, session_manager, lesson_open=_lesson_open())
             except Exception:
                 logger.exception("coach watch failed")
 
@@ -625,6 +666,12 @@ def start(stop_event):
 
     threading.Thread(target=watch, daemon=True, name="coach-watch").start()
     threading.Thread(target=read, daemon=True, name="coach-read").start()
+
+
+def _lesson_open():
+    import sys
+    window = sys.modules.get("qt_ui.lesson_window")
+    return bool(window and window._OPEN)
 
 
 def _unread(sessions):

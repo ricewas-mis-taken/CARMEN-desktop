@@ -7,18 +7,24 @@ import subprocess
 import sys
 import threading
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+import lesson_keeper
 import teach
 import theme
 from qt_ui import tool_window
 
 _OPEN = []
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesson_assets", "page.html")
-WRAP_UP = "Time is up. Do not ask me anything else: save the lesson note now with its 'Another session' line."
+CHECK_IN_MINUTES = 10            # no answer for this long: ask if he is there
+AWAY_MINUTES = 20                # and for this long: save the note as it stands
+AWAY = ("I have not answered for a while, so I may be gone. Do not ask me anything new. Update the lesson note now: covered, "
+        "what I got wrong, the exact question we stopped at, what is left. No 'Another session' line yet, I may come back.")
+BACK = ("Carmen restarted in the middle of our lesson. Say in one line where we were, then ask me the question we stopped at "
+        "again.")
 
 
 def ask(folder, message, session, first, run=subprocess.run):
@@ -43,10 +49,14 @@ def ask(folder, message, session, first, run=subprocess.run):
 class LessonWindow(QWidget):
     replied = Signal(bool, str)
 
-    def __init__(self, folder, topic, until=None, ask_fn=ask):
+    def __init__(self, folder, topic, until=None, ask_fn=ask, resume=None):
+        """`resume` is (session, what was said last) for a lesson that was cut off."""
         super().__init__(None, Qt.Window)
         self._folder, self._ask = folder, ask_fn
-        self._session, self._first, self._busy, self._wrap = str(uuid.uuid4()), True, False, False
+        self._session = resume[0] if resume else str(uuid.uuid4())
+        self._first, self._busy, self._wrap = resume is None, False, False
+        self._quiet_since, self._asked_if_there, self._saved_away = None, False, False
+        self._wrapping = self._over = False
         colours = theme.current_colours()
         self._ink = colours["ink"]
         self.setWindowTitle("Lesson")
@@ -86,7 +96,16 @@ class LessonWindow(QWidget):
         self.replied.connect(self._on_reply)
         if until and until > datetime.now():
             QTimer.singleShot(int((until - datetime.now()).total_seconds() * 1000), self.wrap_up)
-        self.send(teach.prompt(topic, until), shown=None)
+        self._presence = QTimer(self)
+        self._presence.timeout.connect(self.check_in)
+        self._presence.start(30_000)
+        if resume:
+            for who, text in resume[1]:
+                self._say(text, mine=who == "me")
+            self.send(BACK, shown=None)
+        else:
+            lesson_keeper.begin(self._session, folder, topic, until)
+            self.send(teach.prompt(topic, until), shown=None)
 
     def _web_view(self):
         """Draws the lesson with real maths. None when there is no web engine (and in tests, where it crashes)."""
@@ -136,13 +155,40 @@ class LessonWindow(QWidget):
         text = self.entry.text().strip()
         if text and not self._busy:
             self.entry.clear()
+            self._asked_if_there = self._saved_away = False
+            lesson_keeper.heard(self._session, "me", text)
             self.send(text, shown=text)
 
+    def check_in(self, now=None):
+        """He has gone quiet. Asks once, then has the note saved, so walking off never costs him the lesson."""
+        if self._busy or self._over or self._quiet_since is None:
+            return
+        quiet = (now or datetime.now()) - self._quiet_since
+        if quiet >= timedelta(minutes=AWAY_MINUTES) and not self._saved_away:
+            self._saved_away = True
+            self.send(AWAY, shown=None)
+        elif quiet >= timedelta(minutes=CHECK_IN_MINUTES) and not self._asked_if_there:
+            self._asked_if_there = True
+            self._say("Still there? If you're working on paper, take your time. If you leave, this gets saved.")
+            tool_window.bring_up(self, activate=False)
+
     def wrap_up(self):
-        if self._busy:
+        if self._over or lesson_keeper.finished(self._session):
+            self._over = True                 # he said stop, and the note is done
+        elif self._busy:
             self._wrap = True
         else:
-            self.send(WRAP_UP, shown="Time is up")
+            self._wrapping = True
+            self.send(lesson_keeper.WRAP_UP, shown="Time is up")
+
+    def closeEvent(self, event):
+        """Closing is leaving: the note gets finished without the window."""
+        self._presence.stop()
+        if self in _OPEN:
+            _OPEN.remove(self)
+        # Closed by him: finish it. Closed because Carmen is restarting: it comes back.
+        lesson_keeper.let_go(self._session, closed=event.spontaneous())
+        super().closeEvent(event)
 
     def send(self, message, shown):
         if shown:
@@ -168,14 +214,31 @@ class LessonWindow(QWidget):
         self.button.setEnabled(True)
         self.typing.hide()
         self._say(reply)
+        if ok:
+            lesson_keeper.heard(self._session, "claude", reply)
+        if not self._saved_away:
+            self._quiet_since = datetime.now()
         self.entry.setFocus()
+        if self._wrapping:
+            self._wrapping, self._over = False, True
+            if not lesson_keeper.finished(self._session):
+                lesson_keeper.let_go(self._session, closed=True)      # Claude could not save it: tried again later
         if self._wrap:
             self._wrap = False
             self.wrap_up()
 
 
+def reopen(session, entry):
+    """A lesson that was cut off by a restart, where it stopped."""
+    until = datetime.fromisoformat(entry["until"]) if entry["until"] else None
+    _show(LessonWindow(entry["folder"], entry["topic"], until, resume=(session, entry["talk"])))
+
+
 def open_lesson(folder, topic, until=None):
-    window = LessonWindow(folder, topic, until)
+    return _show(LessonWindow(folder, topic, until))
+
+
+def _show(window):
     _OPEN.append(window)
     tool_window.bring_up(window)
     return window

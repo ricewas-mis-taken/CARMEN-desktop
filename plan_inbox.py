@@ -359,6 +359,19 @@ def _open_lesson(topic, until):
     _on_gui(show)
 
 
+def _ask_lesson(*args):
+    from qt_ui import lesson_window
+    return lesson_window.ask(*args)
+
+
+def _reopen_lesson(session, entry):
+    def show():
+        from qt_ui import lesson_window
+        lesson_window.reopen(session, entry)
+
+    _on_gui(show)
+
+
 def start(stop_event):
 
     def run():
@@ -374,6 +387,8 @@ def start(stop_event):
                                            _open_lesson)
                 if ticks % SUMMARY_SECONDS == 0:
                     if plan_folder():
+                        import lesson_keeper
+                        lesson_keeper.sweep(_ask_lesson, _reopen_lesson)
                         import teach
                         now = datetime.now()
                         teach.book_follow_ups(plan_folder(), now, load_blocks(plan_folder(), now), notify=_toast)
