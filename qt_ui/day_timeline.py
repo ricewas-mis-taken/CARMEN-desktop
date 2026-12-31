@@ -5,6 +5,7 @@ from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+import plan_inbox
 import theme
 
 HOUR_PX = 150             # a ten minute break still fits a line of text
@@ -165,8 +166,9 @@ class DayTimeline(QWidget):
                     p.drawText(QRectF(0, line.y(), GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter,
                                _clock(block["start"]))
                 continue
-            colour = QColor(PALETTE[index % len(PALETTE)])
-            index += 1
+            rest = plan_inbox.is_rest(block)            # meals and breaks: grey, bold, and not one of the colours
+            colour = QColor("#6B7080") if rest else QColor(PALETTE[index % len(PALETTE)])
+            index += not rest
             over = block.get("done") or block["end"] <= now
             current = not over and block["start"] <= now
             fill = QColor("#F1F2F6") if over else QColor(colour)
@@ -192,6 +194,7 @@ class DayTimeline(QWidget):
             middle = rect.y() + (19 if tall else rect.height() / 2)
             p.drawEllipse(QRectF(rect.x() + 10, middle - 5, 10, 10))
             left, width = rect.x() + 28, rect.width() - 38
+            title_font.setWeight(QFont.Bold if rest else QFont.DemiBold)
             p.setFont(title_font)
             p.setPen(muted if over else ink)
             p.drawText(QRectF(left, middle - 12, width, 24), Qt.AlignLeft | Qt.AlignVCenter,

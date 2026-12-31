@@ -78,3 +78,12 @@ def test_unblocking_is_never_refused(isolate_state, isolate_config):
         response = client.post("/whitelist/domains/add", json={"domain": f"a{i}.com", "reason": "x"},
                                headers=headers)
         assert response.status_code == 200
+
+
+def test_make_up_never_lands_on_a_meal_or_after_the_night_is_free():
+    day = NOW.replace(hour=12, minute=0)
+    rest = [{"id": "l", "title": "Food: lunch", "start": day + timedelta(minutes=30), "end": day + timedelta(minutes=75)},
+            {"id": "f", "title": "Free time: New Year's Eve", "start": day.replace(hour=20), "end": day.replace(hour=22)}]
+    added = pause_judge.add_makeup(rest, "calc", 40, day + timedelta(minutes=20))[-1]
+    assert added["start"] == day + timedelta(minutes=75)
+    assert pause_judge.add_makeup(rest, "calc", 40, day.replace(hour=19, minute=40)) is None

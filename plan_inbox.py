@@ -83,6 +83,42 @@ def is_rest(block):
     return bool(_REST.match(block["title"]))
 
 
+# (name, earliest, latest) in minutes: a day that works right through one of these gets the meal put in
+_MEALS = (("Food: lunch", 12 * 60, 15 * 60), ("Food: dinner", 17 * 60 + 30, 20 * 60))
+MEAL_MINUTES = 45
+
+
+def with_meals(blocks):
+    """`blocks` with lunch and dinner in it, whoever wrote the plan. A meal goes at the first break between
+    blocks once it is time to eat, and what follows moves back until a gap takes it up."""
+    for title, first, latest in _MEALS:
+        blocks = sorted(blocks, key=lambda b: b["start"])
+        work = [b for b in blocks if not is_rest(b)]
+        if not work:
+            return blocks
+        midnight = work[0]["start"].replace(hour=0, minute=0, second=0, microsecond=0)
+        opens, closes = midnight + timedelta(minutes=first), midnight + timedelta(minutes=latest)
+        if work[0]["start"] >= closes or work[-1]["end"] <= opens or work[0]["start"] >= opens:
+            continue                     # the day starts after it or is over before it
+        if any(is_rest(b) and b["start"] < closes and b["end"] > opens for b in blocks):
+            continue
+        at = opens
+        for b in work:
+            if b["start"] < at < b["end"]:
+                at = b["end"]
+        meal = {"id": title.split()[-1], "title": title, "todo": "", "sites": [], "apps": [],
+                "start": at, "end": at + timedelta(minutes=MEAL_MINUTES)}
+        moved, free = [dict(b) for b in blocks], meal["end"]
+        for b in moved:
+            if b["start"] >= at and b["start"] < free:
+                b["start"], b["end"] = free, free + (b["end"] - b["start"])
+            if b["start"] >= at:
+                free = max(free, b["end"])
+        if max(b["end"] for b in moved) < midnight + timedelta(days=1):
+            blocks = moved + [meal]
+    return sorted(blocks, key=lambda b: b["start"])
+
+
 def load_blocks(folder, now):
     """Today's blocks from the newest plan file for today; [] if there is none."""
     day = now.strftime("%Y-%m-%d")
@@ -104,7 +140,7 @@ def load_blocks(folder, now):
         # A half-synced file reads properly on a later tick.
         logger.warning("could not read plan %s", names[0])
         return []
-    return [b for b in (_parse_block(raw, day) for raw in blocks) if b]
+    return with_meals([b for b in (_parse_block(raw, day) for raw in blocks) if b])
 
 
 def _load_state():

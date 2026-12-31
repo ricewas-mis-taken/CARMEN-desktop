@@ -118,17 +118,9 @@ class PlanTab(QWidget):
         titles.addWidget(self.title)
         titles.addWidget(self.sub)
         head.addLayout(titles, 1)
-        self.plan_day = QPushButton("Plan my day", objectName="Primary")
-        self.plan_day.setCursor(Qt.PointingHandCursor)
-        self.plan_day.clicked.connect(lambda: self._send(plan_brain.PLAN_PROMPT, shown="Plan my day"))
         self.ask = QPushButton("Ask Claude", objectName="Segment", checkable=True)
         self.ask.toggled.connect(self._toggle_chat)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
-        self.plan_week = QPushButton("Plan my week", objectName="Segment")
-        self.plan_week.setCursor(Qt.PointingHandCursor)
-        self.plan_week.clicked.connect(lambda: self._send(plan_brain.WEEK_PROMPT, shown="Plan my week"))
-        head.addWidget(self.plan_week, 0, Qt.AlignVCenter)
-        head.addWidget(self.plan_day, 0, Qt.AlignVCenter)
         root.addLayout(head)
 
         bar = QHBoxLayout()
@@ -224,7 +216,7 @@ class PlanTab(QWidget):
         row.addWidget(self.send)
         chat_layout.addLayout(row)
         self.body.addWidget(self.chat)
-        self._say("Ask me to plan your day, add things, start or end a session, or change anything on the board.")
+        self._say("Tell me what changed, ask me to add things, start or end a session, or change anything on the board.")
 
         self.segments.idClicked.connect(self._show_view)
         self.segments.button(0).setChecked(True)
@@ -325,7 +317,7 @@ class PlanTab(QWidget):
             self.sub.setText(f"Starts at {later['start']:%I:%M %p}".replace(" 0", " "))
         else:
             self.title.setText("Nothing planned")
-            self.sub.setText("Press Plan my day." if folder else
+            self.sub.setText("Claude fills this in every morning. Tell it under Ask Claude if you need it sooner." if folder else
                              "The planner folder is not set up on this computer.")
         self.title.setToolTip(self.title.text())
         self.timeline.set_blocks(blocks)
@@ -416,8 +408,6 @@ class PlanTab(QWidget):
 
     def _busy(self, on):
         self.send.setEnabled(not on)
-        self.plan_day.setEnabled(not on)
-        self.plan_week.setEnabled(not on)
         self.typing.setVisible(on)
         if on:
             self._dots = 0

@@ -94,6 +94,9 @@ def add_makeup(blocks, title, minutes, now):
     end_of_day = now.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0)
     source = next((b for b in blocks if b["title"] == title), {})
     added, left = [], minutes
+    # Once his free time for the night has started, nothing is put after it.
+    done = min((b["start"] for b in blocks if b["title"].lower().startswith("free time")), default=end_of_day)
+    end_of_day = min(end_of_day, done)
     for block in sorted(blocks, key=lambda b: b["start"]) + [{"start": end_of_day, "end": end_of_day}]:
         gap = int((min(block["start"], end_of_day) - at).total_seconds() // 60)
         if left and gap >= min(10, left):
