@@ -1660,3 +1660,11 @@ shortened. If a change still can't be made Claude is asked once more with that f
 did not happen. What he types into pause, unblock, put off and finish boxes is shown in the talk as his message. The chat
 keeps everything (older messages behind a button) and once takes in the Chat notes from before it was kept. No extension
 counterpart.
+
+2026-12-31 — A "USACO review: X" block is the review of X
+The block and the Review page had two clocks and only the block's started. Now the planned session carries the problem's
+id, and the review banner rides on it the way it rides on a task's review session: same clock, pause asks why in both,
+Finish logs the review, ends the block and offers the time left, End opens the block's own card. A review that was still
+in the banner is set aside once per block, never thrown away. Set on every tick, so a block already running gets it too.
+Rejected: starting a second, independent review beside the block (two clocks to pause and finish). The extension already
+shows reviewProblemName from /status; no change there.

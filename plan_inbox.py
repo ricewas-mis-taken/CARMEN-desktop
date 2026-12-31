@@ -390,7 +390,9 @@ def start(stop_event):
         while not stop_event.is_set():
             try:
                 tick(notify=_toast, ask=_ask, started=_started)
+                import block_end
                 import session_manager
+                block_end.start_review(session_manager)
                 schedule_inbox.allow_calls(session_manager, datetime.now())
                 if plan_folder():
                     import session_manager
