@@ -192,6 +192,7 @@ def test_a_new_quick_note_gets_a_block_on_a_later_day_once(private, monkeypatch)
     edits = []
     monkeypatch.setattr(coach, "_edit_lists", edits.extend)
     monkeypatch.setattr(coach, "_lists", lambda: [])
+    coach._save({"lists": ["quick note: get curtains"], "listsReviewed": "2027-01-04"})
     reader, old, new = coach.ListReader(), ["quick note: get curtains"], ["quick note: get curtains", "quick note: bio poster"]
     asked = []
 
@@ -203,7 +204,7 @@ def test_a_new_quick_note_gets_a_block_on_a_later_day_once(private, monkeypatch)
 
     def tick(seconds, lines):
         return reader.tick(Sessions(), NOW + timedelta(seconds=seconds), ask, lines)
-    tick(0, old), tick(10, old)                                # first look only remembers
+    tick(0, old), tick(10, old)                                # nothing new
     assert not tick(20, new) and not tick(60, new) and not asked       # he may still be typing
     assert tick(90, new) and "bio poster" in asked[0]
     assert not tick(200, new) and len(asked) == 1
@@ -244,3 +245,49 @@ def test_a_normal_day_never_meets_the_runaway_stop():
     watcher = coach.Watcher(lambda *a, **k: {"verdict": "on"})
     coach._save({"looks": 900, "looksDay": f"{NOW:%Y-%m-%d}"})
     assert watcher._spend(NOW)
+
+
+def test_lines_from_before_get_time_too_once_a_day(monkeypatch):
+    coach._save({"lists": ["quick note: get curtains"]})        # read, but nobody ever planned it
+    monkeypatch.setattr(coach, "_progress", lambda now: ["usaco: 40 of 600 min this week"])
+    monkeypatch.setattr(coach, "_lists", lambda: ["quick note: get curtains"])
+    reader, asked = coach.ListReader(), []
+
+    def ask(message, **_):
+        asked.append(message)
+        return None if len(asked) == 1 else {"say": ""}
+
+    def tick(seconds):
+        return reader.tick(Sessions(), NOW + timedelta(seconds=seconds), ask, ["quick note: get curtains"])
+    tick(0)
+    assert not tick(70) and not tick(80) and len(asked) == 1     # Claude was away: tried again later
+    assert tick(70 + coach.RETRY_SECONDS) and "get curtains" in asked[1] and "40 of 600" in asked[1]
+    assert not tick(1000) and len(asked) == 2
+    tick(86400), tick(86400 + 70)
+    assert len(asked) == 3
+
+
+def test_progress_reads_the_real_tasks(isolate_state, isolate_config, tmp_path, monkeypatch):
+    import tasks_store
+    monkeypatch.setattr(tasks_store, "TASKS_PATH", str(tmp_path / "tasks.json"), raising=False)
+    monkeypatch.setattr(tasks_store, "load_tasks", lambda: [{"id": "1", "name": "usaco", "targetMinutes": 600,
+                                                             "recurrence": "weekly_total"}])
+    assert coach._progress(NOW)[0].startswith("usaco: 0 of ")
+
+
+def test_the_card_grows_upwards_and_keeps_every_message(qtbot):
+    from PySide6.QtGui import QGuiApplication
+    from qt_ui.coach_card import CoachCard, MARGIN
+    card = CoachCard(reply=lambda text: None)
+    qtbot.addWidget(card)
+    coach.say("claude", "Why Reddit?", NOW)
+    card.refresh()
+    card.put_in_corner()
+    card.show()
+    bottom = QGuiApplication.primaryScreen().availableGeometry().bottom() - MARGIN
+    for i in range(12):
+        coach.say("me", f"answer number {i} " * (1 + i % 3 * 12), NOW)
+        card.refresh()
+        qtbot.wait(5)
+        assert card.y() + card.height() == bottom
+    assert card.talk.count() == 13 and card.scroll.verticalScrollBar().maximum() > 0

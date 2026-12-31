@@ -1631,6 +1631,14 @@ counterpart.
   plan is read, so a re-plan cannot drop them, and they are rest blocks that never lock. Only the computer with
   private/schedule_link.json checks. Nothing is screened while Claude or this computer is off. No extension change.
 
+2026-12-31 — The Ask Claude talk lives outside the page, and old lines on the lists are planned too
+The chat was only labels on the Today page, so every update or restart wiped it and dropped the answer on its way.
+planner_chat.py keeps it on disk from the moment he sends, asks a cut-off question once more, and uses its own Claude
+session each day: --continue took the newest talk in the folder, which could be a lesson. His lists go into every
+message instead of relying on Claude opening the file. ListReader only looked at changes, so whatever was there first
+was marked read and never planned; now the whole list is checked against the plan once a day after 8:00. Rejected:
+checking it at every change (slow, and it would nag about the same someday ideas). No extension counterpart.
+
 2026-12-31 -- Requests live under Notifications; the site sends the emails
 - The card on the Plan page became a sidebar page (waiting, accepted, declined). Bookings need an email; the
   worker mails the person on receipt and on each answer with only the time, never text a stranger typed,

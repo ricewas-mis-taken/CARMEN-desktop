@@ -52,6 +52,7 @@ class LessonWindow(QWidget):
     def __init__(self, folder, topic, until=None, ask_fn=ask, resume=None):
         """`resume` is (session, what was said last) for a lesson that was cut off."""
         super().__init__(None, Qt.Window)
+        self.topic = topic
         self._folder, self._ask = folder, ask_fn
         self._session = resume[0] if resume else str(uuid.uuid4())
         self._first, self._busy, self._wrap = resume is None, False, False
@@ -248,6 +249,10 @@ def show_for(folder, block):
 
 
 def open_lesson(folder, topic, until=None):
+    same = next((w for w in _OPEN if w.topic == topic), None)      # he opened it before its block started
+    if same:
+        tool_window.bring_up(same)
+        return same
     return _show(LessonWindow(folder, topic, until))
 
 

@@ -31,6 +31,14 @@ import sync_trigger
 
 
 @pytest.fixture(autouse=True)
+def isolate_planner_chat(tmp_path, monkeypatch):
+    """Every Today page reads and writes the chat file."""
+    import planner_chat
+    monkeypatch.setattr(planner_chat, "STATE_PATH", str(tmp_path / "planner_chat" / "chat.json"))
+    monkeypatch.setattr(planner_chat, "listener", None)
+
+
+@pytest.fixture(autouse=True)
 def disable_sync_trigger(monkeypatch):
     """sync_trigger.note_change() (Phase 4 Part 1, push-on-change) is now
     called from many tasks_store/board_store/calendar_store/review_store
