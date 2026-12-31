@@ -22,6 +22,7 @@ def test_board_text():
 def test_chat_has_only_file_tools(tmp_path, monkeypatch):
     seen = {}
     monkeypatch.setattr(plan_brain.shutil, "which", lambda name: "claude")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
 
     def run(command, **kw):
         seen.update(command=command, **kw)
@@ -31,3 +32,4 @@ def test_chat_has_only_file_tools(tmp_path, monkeypatch):
     assert seen["cwd"] == str(tmp_path) and seen["input"].endswith("hi") and "planner" in seen["input"]
     assert seen["command"][seen["command"].index("--tools") + 1] == "Read,Glob,Grep,Write"
     assert "--continue" not in seen["command"]
+    assert "ANTHROPIC_API_KEY" not in seen["env"]

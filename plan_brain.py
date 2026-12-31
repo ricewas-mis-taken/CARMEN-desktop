@@ -84,8 +84,10 @@ def ask_claude(folder, message, resume, run=subprocess.run):
         command.append("--continue")
     else:
         message = f"{_RULES}\n\n{message}"
+    # An API key in the environment would bill that account; the chat is meant to use the subscription.
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     try:
-        done = run(command, input=message, cwd=folder, capture_output=True, text=True,
+        done = run(command, env=env, input=message, cwd=folder, capture_output=True, text=True,
                    encoding="utf-8", errors="replace", timeout=CHAT_TIMEOUT,
                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as e:
