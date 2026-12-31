@@ -355,6 +355,8 @@ def main():
     score_store.start(stop_event)
     import plan_prompt
     plan_prompt.start(stop_event)       # learns the usual stop time and nudges before it (plan_prompt.py)
+    import plan_inbox
+    plan_inbox.start(stop_event)        # starts study blocks from a synced plan folder; off until set up
 
     # Instant re-minimize on click (hard lock only) -- a WinEvent hook, not
     # part of window_tracker's poll loop, so it needs a real Windows message

@@ -1439,3 +1439,11 @@ labels inside clickable cards stay unselectable; clicks never break.
 - The ring is an overlay shown only for Tab/Shift+Tab/shortcut focus. A qss :focus rule was rejected:
   widget stylesheets override it, and it also shows after mouse clicks.
 - muted and faint were darkened in every theme so both pass 4.5:1 on white; accent is unchanged.
+
+2026-12-30 -- Study plans come in as files, not calendar events
+- Calendar auto-start is parked, so plan_inbox.py reads plan-YYYY-MM-DD-HHMM.json from a synced folder named in
+  private/plan_folder.txt (off until that file exists).
+- A plan carries times and titles only; block lists stay local, so a synced file cannot unblock anything.
+- A running or paused session is never replaced, and a block starts once.
+- New file names per revision, because the Drive connector that writes them cannot be relied on to edit.
+- No extension change: it sees an ordinary session.
