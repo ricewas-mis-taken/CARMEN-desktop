@@ -15,19 +15,25 @@ import json
 import logging
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import paths
 
 FOLDER_FILE = paths.private_path("plan_folder.txt")
 STATE_PATH = paths.private_path("plan_inbox_state.json")
-POLL_SECONDS = 20
+POLL_SECONDS = 5
+WARN_SECONDS = 5 * 60
+ANSWER_SECONDS = 2 * 60
+SNOOZE_SECONDS = 10 * 60
+MAX_SNOOZES = 2
+AWAY_SECONDS = 10 * 60
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 12
 MAX_FILE_BYTES = 64 * 1024
 _NAME = re.compile(r"^plan-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
 
 logger = logging.getLogger(__name__)
+_pending = {}   # per block: warned, asked, answer, snoozes. A restart just asks again.
 
 
 def plan_folder():
@@ -95,8 +101,15 @@ def _save_started(started):
     os.replace(tmp, STATE_PATH)
 
 
-def tick(now=None, sessions=None, settings=None, notify=None):
-    """Starts the block that covers `now`, if any. Returns its title, else None."""
+def answer(key, choice):
+    """"start", "snooze" or "skip", from the prompt window."""
+    _pending.setdefault(key, {})["answer"] = choice
+
+
+def tick(now=None, sessions=None, settings=None, notify=None, ask=None, dismiss=None,
+         idle_seconds=0):
+    """Warns, asks, then starts the block that covers `now`. Returns its title if it
+    started one, else None. Nothing starts while he is away from the computer."""
     now = now or datetime.now()
     folder = plan_folder()
     if not folder:
@@ -107,10 +120,44 @@ def tick(now=None, sessions=None, settings=None, notify=None):
     done = _load_started().get(day, [])
     for block in load_blocks(folder, now):
         key = f"{block['id']}@{block['start']:%H:%M}"
-        if key in done or not block["start"] <= now < block["end"]:
+        if key in done or now >= block["end"]:
             continue
-        if sessions.get_status()["isActive"]:
-            return None          # whatever is running (or paused) wins
+        state = _pending.setdefault(key, {})
+        if now < block["start"]:
+            if (block["start"] - now).total_seconds() <= WARN_SECONDS and not state.get("warned"):
+                state["warned"] = True
+                if notify:
+                    notify("Coming up", f"{block['title']} at {block['start']:%H:%M}. Wrap up what you're doing.")
+            continue
+        choice = state.pop("answer", None)
+        if choice == "skip":
+            _mark_done(day, key, f"- {block['start']:%H:%M} {block['title']}: skipped")
+            return None
+        if choice == "snooze":
+            state["snoozes"] = state.get("snoozes", 0) + 1
+            state["until"] = now + timedelta(seconds=SNOOZE_SECONDS)
+            state.pop("asked", None)
+            return None
+        busy = sessions.get_status()["isActive"]   # whatever is running (or paused) wins
+        away = idle_seconds >= AWAY_SECONDS
+        if choice != "start" and (busy or away):
+            if state.pop("asked", None) and dismiss:
+                dismiss()
+            return None
+        if busy:
+            return None
+        if choice != "start":
+            if now < state.get("until", now):
+                return None
+            if ask:
+                if "asked" not in state:
+                    state["asked"] = now
+                    ask(key, block["title"], state.get("snoozes", 0) < MAX_SNOOZES)
+                    return None
+                if (now - state["asked"]).total_seconds() < ANSWER_SECONDS:
+                    return None
+        if dismiss:
+            dismiss()
         if settings is None:
             import config
             settings = config.load_config()
@@ -122,12 +169,21 @@ def tick(now=None, sessions=None, settings=None, notify=None):
             source="plan",
             event_title=block["title"],
         )
-        # Only today's entry is kept: older ones can never be due again.
-        _save_started({day: done + [key]})
+        _mark_done(day, key)
         if notify:
             notify("Study block", f"{block['title']} until {block['end']:%H:%M}.")
         return block["title"]
     return None
+
+
+def _mark_done(day, key, note=None):
+    # Only today's entries are kept: older ones can never be due again.
+    old = _load_started()
+    data = {day: old.get(day, []) + [key]}
+    notes = old.get("notes", {}).get(day, []) + ([note] if note else [])
+    if notes:
+        data["notes"] = {day: notes}
+    _save_started(data)
 
 
 def write_summary(now=None, history=None):
@@ -150,6 +206,7 @@ def write_summary(now=None, history=None):
         title = entry.get("eventTitle") or "Focus session"
         lines.append(f"- {start[11:16]}-{end[11:16]} {title}: ended {entry.get('endType') or '?'}, "
                      f"{int(entry.get('violationCount') or 0)} slips")
+    lines += _load_started().get("notes", {}).get(day, [])
     if not lines:
         return False
     text = f"# CARMEN {day}\n\n" + "\n".join(sorted(lines)) + "\n"
@@ -170,13 +227,36 @@ def _toast(title, body):
     calendar_toast.show_toast(title, body)
 
 
+def _ask(key, title, can_snooze):
+    import qt_gui_thread
+
+    def show():
+        from qt_ui import plan_start_dialog
+        plan_start_dialog.open_prompt(title, ANSWER_SECONDS, can_snooze,
+                                      lambda choice: answer(key, choice))
+
+    qt_gui_thread.run_on_gui_thread(show)
+
+
+def _dismiss():
+    import qt_gui_thread
+
+    def close():
+        from qt_ui import plan_start_dialog
+        plan_start_dialog.close_prompt()
+
+    qt_gui_thread.run_on_gui_thread(close)
+
+
 def start(stop_event):
     import threading
+
+    import activity
 
     def run():
         while not stop_event.is_set():
             try:
-                tick(notify=_toast)
+                tick(notify=_toast, ask=_ask, dismiss=_dismiss, idle_seconds=activity.idle_seconds())
                 write_summary()
             except Exception:
                 logger.exception("plan inbox failed")

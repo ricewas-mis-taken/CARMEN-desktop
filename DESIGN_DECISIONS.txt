@@ -1450,3 +1450,10 @@ labels inside clickable cards stay unselectable; clicks never break.
 
 2026-12-30 -- Plan sessions are always soft lock
 - They start unattended, so they do not inherit a last-used hard lock.
+
+2026-12-30 -- Plan blocks ask before they start
+- Warning 5 minutes early, then a window: start, 10 more minutes (twice at most) or skip. Ignored for 2 minutes, it starts.
+- Idle 10 minutes means away: nothing starts and it asks again on return. Requiring a click was rejected, since
+  ignoring the window would then dodge every block.
+- Reviews are not started by a plan, and a running one is never interrupted.
+- No extension change: it sees an ordinary session.
