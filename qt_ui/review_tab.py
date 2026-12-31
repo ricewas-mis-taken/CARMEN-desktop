@@ -682,7 +682,8 @@ class ReviewTab(QWidget):
                 "kind": "session", "key": session.get("parkId") or "active", "session": session,
                 "name": "First attempt" if first else (session.get("reviewProblemName") or "Review"),
                 "problemId": session.get("reviewProblemId"),
-                "seconds": tasks_store.worked_seconds(session["startTime"], None, session.get("violationLog"))
+                "seconds": session.get("carriedSeconds", 0)
+                + tasks_store.worked_seconds(session["startTime"], None, session.get("violationLog"))
                 if session.get("startTime") else 0,
             })
         # The review being timed beside the session is not "set aside", but when the banner is showing
@@ -1967,7 +1968,7 @@ class _ReviewBanner(QWidget):
             status, _ = self._linked_view()
             if not status.get("startTime"):
                 return 0
-            return self._carried_seconds + tasks_store.worked_seconds(
+            return self._carried_seconds + status.get("carriedSeconds", 0) + tasks_store.worked_seconds(
                 status["startTime"], None, status.get("violationLog"))
         if self._is_independent_review():
             # review_store is the source of truth once a pomodoro's break

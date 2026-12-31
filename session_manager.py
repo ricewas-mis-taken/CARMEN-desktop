@@ -138,6 +138,8 @@ _state = {
     # "Set by <name>" on the lock popups and in the session lists, and sent along with the
     # finished session so it is filed under who set it.
     "guide": None,
+    # Seconds already spent on this review in a waiting session that was folded into this one.
+    "carriedSeconds": 0,
 }
 
 _DEFAULT_STATE = copy.deepcopy(_state)
@@ -510,8 +512,10 @@ def start_session(
         _state["pomodoro"] = None
         _state["isBreak"] = False
         _state["guide"] = _clean_guide(guide)
+        _state["carriedSeconds"] = 0
         _open_violation_index["process"] = None
         _open_violation_index["domain"] = None
+        _join_waiting_review_locked(now)
         _save()
         state_events.bump()
     return get_status()
@@ -538,6 +542,7 @@ def set_review(problem):
         _state["reviewProblemId"] = problem["id"]
         _state["reviewProblemName"] = problem["name"]
         _state["reviewSubjectName"] = problem.get("subjectName")
+        _join_waiting_review_locked(datetime.now())
         _save()
         state_events.bump()
         return True
@@ -832,6 +837,8 @@ def _finalize_to_history_locked(now, end_type="natural", reason=None, restore_pa
                 "isBurnout": bool(_state.get("isBurnout")),
             }
         )
+        if _state.get("carriedSeconds"):
+            entry["carriedSeconds"] = _state["carriedSeconds"]
         if guide is not None:
             entry["guide"] = guide          # filed under who set it; absent for every ordinary session
         session_history.append_entry(entry)
@@ -870,6 +877,7 @@ def _finalize_to_history_locked(now, end_type="natural", reason=None, restore_pa
     _state["pomodoro"] = None
     _state["isBreak"] = False
     _state["guide"] = None
+    _state["carriedSeconds"] = 0
     _open_violation_index["process"] = None
     _open_violation_index["domain"] = None
     if restore_parked and _state.get("parkedSessions"):
@@ -987,6 +995,7 @@ def _get_status_locked():
         "stopTaskbarFlashing": bool(_state.get("stopTaskbarFlashing")),
         "isBreak": _state["isBreak"],
         "guide": copy.deepcopy(_state.get("guide")),
+        "carriedSeconds": _state.get("carriedSeconds", 0),
         "pomodoro": dict(_state["pomodoro"]) if _state["pomodoro"] is not None else None,
         "parkedSessions": _parked_summaries_locked(),
         # The one that comes back next (kept for older readers of /status).
@@ -1218,10 +1227,41 @@ def _parked_summaries_locked():
             "reviewProblemId": parked["reviewProblemId"],
             "isFirstAttempt": is_first_attempt(parked),
             "isBurnout": parked["isBurnout"],
+            "carriedSeconds": parked.get("carriedSeconds", 0),
             "isBreak": parked["isBreak"],
             "pomodoro": dict(parked["pomodoro"]) if parked["pomodoro"] is not None else None,
         })
     return summaries
+
+
+def _end_parked_locked(park_id, end_type, reason):
+    """end_parked_session() for a caller that already holds _lock."""
+    entry = _take_parked_locked(park_id)
+    if entry is None:
+        return None
+    now = datetime.now()
+    current = _snapshot_current_locked()
+    open_indexes = dict(_open_violation_index)
+    _install_session_locked(entry)
+    result = _finalize_to_history_locked(now, end_type=end_type, reason=reason, restore_parked=False)
+    _state.update(current)
+    _open_violation_index.update(open_indexes)
+    _save()
+    return result
+
+
+def _join_waiting_review_locked(now):
+    """The same review started again while it was waiting is one review: the waiting one is filed into
+    history, so its time stays on the day it was spent, and that time goes on this session's clock."""
+    problem_id = _state.get("reviewProblemId")
+    if problem_id is None:
+        return
+    import tasks_store
+    for parked in [p for p in _state.get("parkedSessions") or [] if p.get("reviewProblemId") == problem_id]:
+        worked = tasks_store.worked_seconds(parked["startTime"], now.isoformat(), parked.get("violationLog"))
+        worked += parked.get("carriedSeconds", 0)
+        _end_parked_locked(parked.get("parkId"), "manual", "carried into the same review")
+        _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
 
 
 def end_parked_session(park_id=None, end_type="manual", reason=None):
@@ -1229,17 +1269,9 @@ def end_parked_session(park_id=None, end_type="manual", reason=None):
     carries on untouched. park_id picks which; without it, the one that would
     come back next. Returns its final summary, or None if there's no such one."""
     with _lock:
-        entry = _take_parked_locked(park_id)
-        if entry is None:
+        result = _end_parked_locked(park_id, end_type, reason)
+        if result is None:
             return None
-        now = datetime.now()
-        current = _snapshot_current_locked()
-        open_indexes = dict(_open_violation_index)
-        _install_session_locked(entry)
-        result = _finalize_to_history_locked(now, end_type=end_type, reason=reason, restore_parked=False)
-        _state.update(current)
-        _open_violation_index.update(open_indexes)
-        _save()
     state_events.bump()
     return result
 

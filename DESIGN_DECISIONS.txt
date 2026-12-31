@@ -1685,3 +1685,9 @@ and the work he keeps dodging, then fits the coming days to it. The coach, the c
 one with every message: they can say what a block is for and what skipping it costs, and let go of what isn't on it. The
 first message each day names the one block that counts most. Rejected: a score or streak (he would work for the number),
 and thinking it through at every event (slow, and it eats his Claude plan). No extension counterpart.
+
+2026-12-31 — A review started again takes its waiting time with it
+A paused review hidden behind the planned block for the same problem looked lost. The waiting session is now filed into
+history, so its minutes stay on the day they were spent, and the running one carries them as carriedSeconds for its clock
+and its review log. Rejected: taking over the old start time (it would move days of work onto today and break the
+block's own end). Extension counterpart: same date, popup elapsed time adds carriedSeconds.

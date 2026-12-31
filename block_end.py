@@ -132,7 +132,7 @@ def seconds_before(title, start, day=None):
     import session_history
     import tasks_store
     day = day or start[:10]
-    return sum(tasks_store.worked_seconds(e["startTime"], e["endTime"], e.get("violationLog"))
+    return sum(tasks_store.worked_seconds(e["startTime"], e["endTime"], e.get("violationLog")) + e.get("carriedSeconds", 0)
                for e in session_history.load_all()
                if e.get("source") == "plan" and e.get("eventTitle") == title and e.get("endTime")
                and str(e.get("startTime", "")).startswith(day) and e["startTime"] < start)
@@ -154,7 +154,7 @@ def log_review(problem, entry, alone):
     import review_store
     import tasks_store
     seconds = tasks_store.worked_seconds(entry["startTime"], entry["endTime"], entry.get("violationLog"))
-    seconds += seconds_before(entry.get("eventTitle"), entry["startTime"])
+    seconds += entry.get("carriedSeconds", 0) + seconds_before(entry.get("eventTitle"), entry["startTime"])
     return review_store.finish_review_for_problem(problem["id"], seconds, self_solved=alone,
                                                   started_at=datetime.fromisoformat(entry["startTime"]))
 
