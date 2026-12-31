@@ -327,6 +327,11 @@ def main():
         # why natural session ends were going unnoticed.
         calendar_toast.show_toast("Focus session complete", tray.format_end_summary(summary))
 
+        def ask():
+            from qt_ui import finish_card
+            finish_card.after_natural_end()
+        qt_gui_thread.run_on_gui_thread(ask)
+
     def on_phase_change(info):
         # Fired for every pomodoro focus<->break flip that isn't the final
         # one (that goes through on_session_end instead, same toast as any

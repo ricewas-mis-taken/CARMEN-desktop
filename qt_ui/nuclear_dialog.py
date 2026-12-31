@@ -16,6 +16,9 @@ def open_nuclear_reason_dialog(icon, format_end_summary):
     format_end_summary: tray.format_end_summary, passed in rather than
     imported to avoid a qt_ui -> tray import cycle (tray.py is what opens
     this dialog in the first place)."""
+    from qt_ui import finish_card
+    if finish_card.end_running():
+        return                           # a planned block has its own way to end
     win = _NuclearReasonDialog(icon, format_end_summary)
     _open_windows.add(win)
     win.destroyed.connect(lambda: _open_windows.discard(win))

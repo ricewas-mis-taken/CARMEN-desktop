@@ -1615,3 +1615,12 @@ listed until its note has its last line: after a restart it reopens during its b
 finishes the note in the background, retried every 5 minutes. A quiet lesson is asked about after 10 minutes and saved
 after 20. During other blocks 10 minutes without input asks once, only on the computer used in that block, because the
 other one is always idle. The block is not paused for him: he may be on paper. No extension counterpart.
+
+2026-12-31 — The end of a planned block is a question, not an event
+Ending a planned block (mini timer, Focus tab, tray) opens one card: done, or not done. Done early gives the time back:
+a break nothing can be booked on, or the next work starts now and the saving lands before the next meal. The choice is
+offered at once and Claude checks the claim afterwards, so an honest finish never waits on Claude. Running out of time
+asks too (more minutes now, or a place later). Blocks that went by unstarted are reported to the coach, days off start
+nothing, and a finished "USACO review" block logs that review. The daily cap on looks is gone (one per window per block
+is the real limit); 1500 a day remains only to stop a bug. Three failed calls in a row are said out loud. No extension
+counterpart.

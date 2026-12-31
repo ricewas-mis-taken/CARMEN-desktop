@@ -232,6 +232,9 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
         return None
     if sessions is None:
         import session_manager as sessions
+    import breaks
+    if breaks.on_break(now.date()):
+        return None                      # a day off is off
     day = now.strftime("%Y-%m-%d")
     done, holds = _day_state(day)
     with CHANGING:
