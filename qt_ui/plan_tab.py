@@ -2,7 +2,7 @@
 import os
 import re
 import threading
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
@@ -61,6 +61,18 @@ def timeline_blocks(folder, now):
     return out
 
 
+def day_blocks(folder, day):
+    """Another day's plan, with the gaps between its first and last block shown as free time."""
+    start = datetime.combine(day, datetime.min.time())
+    blocks = [{"id": b["id"], "title": b["title"], "start": b["start"], "end": b["end"], "note": b.get("todo", ""),
+               "planned": True} for b in (plan_brain.current_blocks(folder, start) if folder else [])]
+    if not blocks:
+        return []
+    last = max(b["end"] for b in blocks)
+    return sorted(blocks + [f for f in free_time(blocks, blocks[0]["start"]) if f["start"] < last],
+                  key=lambda b: b["start"])
+
+
 class PlanTab(QWidget):
     replied = Signal(bool, str)
     notes_read = Signal(dict)
@@ -72,6 +84,7 @@ class PlanTab(QWidget):
         self._ink, self._muted = ink, muted
         self._resume = False
         self._shown = None
+        self._day = None         # the other day being looked at; None is today
         self._note_cache = {}
         self._reading = False
         self._chat_open = False
@@ -109,6 +122,10 @@ class PlanTab(QWidget):
         self.ask = QPushButton("Ask Claude", objectName="Segment", checkable=True)
         self.ask.toggled.connect(self._toggle_chat)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
+        self.plan_week = QPushButton("Plan my week", objectName="Segment")
+        self.plan_week.setCursor(Qt.PointingHandCursor)
+        self.plan_week.clicked.connect(lambda: self._send(plan_brain.WEEK_PROMPT, shown="Plan my week"))
+        head.addWidget(self.plan_week, 0, Qt.AlignVCenter)
         head.addWidget(self.plan_day, 0, Qt.AlignVCenter)
         root.addLayout(head)
 
@@ -139,7 +156,24 @@ class PlanTab(QWidget):
         self.scroll.setWidget(self.timeline)
         self.timeline.setAutoFillBackground(False)      # setWidget turns it on: dark corners
         self.scroll.viewport().setAutoFillBackground(False)
-        self.views.addWidget(self.scroll)
+        schedule = QWidget()
+        schedule_layout = QVBoxLayout(schedule)
+        schedule_layout.setContentsMargins(0, 0, 0, 0)
+        schedule_layout.setSpacing(10)
+        strip = QHBoxLayout()
+        strip.setSpacing(4)
+        self.days = QButtonGroup(self)
+        for index in range(7):
+            button = QPushButton(objectName="Segment", checkable=True)
+            button.setCursor(Qt.PointingHandCursor)
+            button.setMinimumWidth(0)
+            self.days.addButton(button, index)
+            strip.addWidget(button, 1)
+        self.days.button(0).setChecked(True)
+        self.days.idClicked.connect(self._show_day)
+        schedule_layout.addLayout(strip)
+        schedule_layout.addWidget(self.scroll, 1)
+        self.views.addWidget(schedule)
         self.checklist = TodayTab(embedded=True)
         self.views.addWidget(self.checklist)
         brain = QWidget()
@@ -240,13 +274,42 @@ class PlanTab(QWidget):
         QTimer.singleShot(0, self._scroll_to_now)
 
     def _scroll_to_now(self):
-        self.scroll.verticalScrollBar().setValue(max(0, int(self.timeline.y_of(datetime.now())) - 90))
+        if self._day is None:
+            self.scroll.verticalScrollBar().setValue(max(0, int(self.timeline.y_of(datetime.now())) - 90))
+
+    # --- the week ---
+
+    def _show_day(self, index):
+        self._day = None if index == 0 else date.today() + timedelta(days=index)
+        self.timeline.close_detail()
+        self.refresh()
+        if self._day:
+            self.scroll.verticalScrollBar().setValue(0)
+        else:
+            QTimer.singleShot(0, self._scroll_to_now)
+
+    def _label_days(self, folder):
+        today = date.today()
+        if self._day and not today < self._day <= today + timedelta(days=6):      # midnight passed
+            self._day = None
+        for index in range(7):
+            day = today + timedelta(days=index)
+            button = self.days.button(index)
+            button.setText("Today" if index == 0 else f"{day:%a} {day.day}")
+            planned = bool(folder and plan_brain.current_blocks(folder, datetime.combine(day, datetime.min.time())))
+            button.setToolTip(f"{day:%A, %B} {day.day}" + ("" if planned else ": nothing planned yet"))
+            button.setChecked(day == (self._day or today))
 
     # --- data ---
 
     def refresh(self):
         now = datetime.now()
         folder = plan_inbox.plan_folder()
+        self._label_days(folder)
+        self.timeline.today = self._day is None
+        if self._day:
+            self._refresh_other_day(folder)
+            return
         blocks = timeline_blocks(folder, now)
         current = next((x for x in blocks if x["start"] <= now < x["end"]), None)
         later = next((x for x in blocks if x["start"] > now), None)
@@ -261,6 +324,17 @@ class PlanTab(QWidget):
             self.title.setText("Nothing planned")
             self.sub.setText("Press Plan my day." if folder else
                              "The planner folder is not set up on this computer.")
+        self.title.setToolTip(self.title.text())
+        self.timeline.set_blocks(blocks)
+        if self.views.currentIndex() == 2:
+            self._load_notes()
+
+    def _refresh_other_day(self, folder):
+        blocks = day_blocks(folder, self._day)
+        work = [b for b in blocks if b["planned"] and not plan_inbox.is_rest(b)]
+        minutes = sum(int((b["end"] - b["start"]).total_seconds() // 60) for b in work)
+        self.title.setText(f"{self._day:%A, %B} {self._day.day}")
+        self.sub.setText(f"{len(work)} things, {minutes / 60:.1f} hours of work" if work else "Nothing planned yet")
         self.title.setToolTip(self.title.text())
         self.timeline.set_blocks(blocks)
         if self.views.currentIndex() == 2:
@@ -301,7 +375,8 @@ class PlanTab(QWidget):
 
     def _edit_allowed(self, block_id):
         folder = plan_inbox.plan_folder()
-        blocks = plan_brain.current_blocks(folder)
+        when = datetime.combine(self._day, datetime.min.time()) if self._day else datetime.now()
+        blocks = plan_brain.current_blocks(folder, when)
         block = next((b for b in blocks if str(b["id"]) == block_id), None)
         if not block:
             return
@@ -311,7 +386,7 @@ class PlanTab(QWidget):
             if not ok:
                 return
             block[key] = _split(text)
-        plan_brain.save_plan(folder, blocks)
+        plan_brain.save_plan(folder, blocks, when)
         self.refresh()
 
     # --- chat ---
@@ -332,6 +407,7 @@ class PlanTab(QWidget):
     def _busy(self, on):
         self.send.setEnabled(not on)
         self.plan_day.setEnabled(not on)
+        self.plan_week.setEnabled(not on)
         self.typing.setVisible(on)
         if on:
             self._dots = 0

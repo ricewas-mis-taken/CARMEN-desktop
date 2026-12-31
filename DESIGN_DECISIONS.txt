@@ -1567,3 +1567,10 @@ Qt's markdown labels cannot lay out fractions or roots, so the lesson log is a Q
 marked vendored in qt_ui/lesson_assets (works offline; no CDN to be blocked by a lock). Rejected: plain-text
 symbols (unreadable), rendering each formula to an image (needs matplotlib, poor inline baseline). Without a
 web engine (and in tests) the old labels are used. No extension counterpart.
+
+2026-12-31 — A week is one plan file per day, not a new week format
+Days ahead are ordinary plan files dated for that day with 0000 as the time, so anything written on the day itself
+wins without a rule of its own, and the loop that starts blocks needed no change. Rejected: one weekly file (every
+small change to a day would rewrite the week, and two writers would fight over it). The Today tab shows the next 7
+days as a strip. The 12 block limit dropped the end of a full day silently and is now 40; meals and breaks are
+shown but never lock. No extension counterpart.

@@ -34,8 +34,9 @@ MAX_SNOOZES = 2
 LATER_MINUTES = 30
 MOVED = "block moved"
 MAX_BLOCK_MINUTES = 180
-MAX_BLOCKS = 12
+MAX_BLOCKS = 40
 MAX_FILE_BYTES = 64 * 1024
+_REST = re.compile(r"^\W*(break|food|free time|lunch|dinner|breakfast)\b", re.I)
 _NAME = re.compile(r"^plan-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,11 @@ def _parse_block(raw, day):
     return {"id": str(raw.get("id") or f"{raw['start']}-{title}")[:120],
             "title": title, "start": start, "end": end, "todo": str(raw.get("todo") or "")[:500],
             "sites": _names(raw.get("sites")), "apps": _names(raw.get("apps"))}
+
+
+def is_rest(block):
+    """Meals and breaks are on the plan to be seen, never to lock the computer."""
+    return bool(_REST.match(block["title"]))
 
 
 def load_blocks(folder, now):
@@ -184,7 +190,7 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
     _drop_moved(sessions, blocks)
     for block in blocks:
         key = f"{block['id']}@{block['start']:%H:%M}"
-        if key in done or now >= block["end"]:
+        if key in done or now >= block["end"] or is_rest(block):
             continue
         ahead = (block["start"] - now).total_seconds()
         if ahead > 0:
