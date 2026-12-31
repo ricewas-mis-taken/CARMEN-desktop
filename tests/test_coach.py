@@ -221,3 +221,12 @@ def test_a_day_without_a_plan_is_not_given_a_plan_of_one_block(private):
 def test_a_block_whose_task_is_gone_can_be_removed_but_not_the_running_one():
     assert "lines" not in times(coach.change_plan(DAY, [{"do": "remove", "id": "lines"}], NOW))
     assert coach.change_plan(DAY, [{"do": "remove", "id": "packet"}], NOW) is None
+
+
+def test_work_goes_around_a_meal_and_only_the_running_block_can_push_one():
+    day = DAY[:1] + [block("Food: dinner", "20:00", "20:45"), block("misses", "20:45", "21:15")]
+    new = times(coach.change_plan(day, [{"do": "add", "title": "x", "start": "20:10", "minutes": 20}], NOW, "packet"))
+    assert new.pop("Food: dinner") == "20:00-20:45"
+    assert sorted(new.values()) == ["19:00-19:50", "20:45-21:05", "21:05-21:35"]
+    new = times(coach.change_plan(day, [{"do": "resize", "id": "packet", "minutes": 75}], NOW, "packet"))
+    assert new == {"packet": "19:00-20:15", "Food: dinner": "20:15-21:00", "misses": "21:00-21:30"}

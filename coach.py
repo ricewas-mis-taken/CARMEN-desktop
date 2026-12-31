@@ -231,9 +231,21 @@ def change_plan(blocks, changes, now, running_id=None):
     limit = now.replace(hour=DAY_END[0], minute=DAY_END[1], second=0, microsecond=0)
     before = {str(b["id"]): b["end"] for b in blocks}
     at = None
+    rests = [b for b in out if plan_inbox.is_rest(b) and b["start"] > now]
+    busy = max([b["end"] for b in out if b["start"] <= now < b["end"]], default=now)
+    for r in rests:                              # only the block being worked on can push a meal or break
+        if r["start"] < busy:
+            r["start"], r["end"] = busy, busy + (r["end"] - r["start"])
+            busy = r["end"]
     for b in out:
+        if b in rests:
+            continue
+        length = b["end"] - b["start"]
         if at and now < b["start"] < at:
-            b["start"], b["end"] = at, at + (b["end"] - b["start"])
+            b["start"], b["end"] = at, at + length
+        for r in sorted(rests, key=lambda r: r["start"]) if b["start"] > now else ():
+            if b["start"] < r["end"] and b["end"] > r["start"]:
+                b["start"], b["end"] = r["end"], r["end"] + length
         if b["end"] > max(limit, before.get(str(b["id"]), limit)):
             return None
         at = max(at or b["end"], b["end"])
@@ -262,7 +274,8 @@ _ACT = (
     "- changes: only when what he said calls for it. {\"do\":\"resize\",\"id\":\"..\",\"minutes\":40} sets a block's full length, "
     "{\"do\":\"move\",\"id\":\"..\",\"start\":\"16:30\"}, {\"do\":\"add\",\"title\":\"..\",\"todo\":\"..\",\"start\":\"20:00\",\"minutes\":25}. "
     "{\"do\":\"remove\",\"id\":\"..\"} only for a block whose task is gone or done. Later blocks shift by themselves. Lengthen when the work is really bigger. Shorten when he is done or something real came "
-    "up, and then add the unfinished part to a gap later today. Never shorten just because he is bored. Leave meals alone.\n"
+    "up, and then add the unfinished part to a gap later today or another day. Never shorten just because he is bored. Meals "
+    "and breaks are his: never put work on them.\n"
     "To add a block on a later day give it \"day\":\"YYYY-MM-DD\", only a day listed under Next days, in a gap.\n"
     "- lists: his board, daily tasks and quick notes. {\"do\":\"add_board\",\"name\":\"..\",\"importance\":7}, "
     "{\"do\":\"rename_board\",\"name\":\"..\",\"to\":\"..\"}, {\"do\":\"set_importance\",\"name\":\"..\",\"importance\":3}, "

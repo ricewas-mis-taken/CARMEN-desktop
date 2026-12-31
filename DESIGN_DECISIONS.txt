@@ -1600,3 +1600,10 @@ lines but never delete one. No extension counterpart.
   so it only looked broken. Instead the pause judge also reads what was unblocked and why, after the session,
   and takes unneeded ones from free time (up to 15 minutes each). Nothing is taken if Claude cannot be reached.
 - No extension change: its wait countdown stays for computers still on an older desktop.
+
+2026-12-31 — Meals and breaks are blocks, and a plan without a meal gets one
+Meals were gaps, and everything that books time (make-up, more lesson, the coach, the planner) takes gaps, so a lesson
+landed on lunch. They are now blocks that show and never lock, so nothing sees them as free. load_blocks puts in a
+forgotten lunch or dinner itself, because four different writers make plans and one forgetting must not cost a meal.
+Nothing is booked after a "Free time" block. The Plan my day and Plan my week buttons are gone: planning happens by
+itself every morning and evening, and by asking in the chat. No extension counterpart.

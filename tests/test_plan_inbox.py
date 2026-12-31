@@ -187,3 +187,24 @@ def test_a_plan_made_ahead_loads_that_day_and_loses_to_one_made_that_morning(fol
     assert plan_inbox.load_blocks(str(folder), tomorrow)[0]["title"] == "Ahead"
     write(folder, "plan-2027-01-05-0750.json", block(title="That morning"))
     assert plan_inbox.load_blocks(str(folder), tomorrow)[0]["title"] == "That morning"
+
+
+def _times(blocks):
+    return [(b["title"], f"{b['start']:%H:%M}-{b['end']:%H:%M}") for b in blocks]
+
+
+def test_a_plan_that_forgot_lunch_gets_one_and_the_gap_absorbs_the_move(folder):
+    write(folder, "plan-2027-01-04-0750.json", block("11:30", "12:25", title="a", id="a"),
+          block("12:40", "13:20", title="b", id="b"), block("13:25", "14:15", title="c", id="c"),
+          block("16:00", "16:30", title="d", id="d"))
+    assert _times(plan_inbox.load_blocks(str(folder), NOW)) == [
+        ("a", "11:30-12:25"), ("Food: lunch", "12:25-13:10"), ("b", "13:10-13:50"), ("c", "13:50-14:40"),
+        ("d", "16:00-16:30")]
+
+
+def test_a_day_with_its_own_meals_or_after_school_is_left_alone(folder):
+    write(folder, "plan-2027-01-04-0750.json", block("10:00", "14:30", title="x"), block("10:30", "13:30", title="mock", id="1"),
+          block("13:30", "14:30", title="last hour", id="2"), block("14:30", "15:15", title="Food: lunch", id="3"))
+    assert _times(plan_inbox.load_blocks(str(folder), NOW))[-1] == ("Food: lunch", "14:30-15:15")
+    write(folder, "plan-2027-01-04-0751.json", block("19:00", "19:50", title="evening"))
+    assert _times(plan_inbox.load_blocks(str(folder), NOW)) == [("evening", "19:00-19:50")]
