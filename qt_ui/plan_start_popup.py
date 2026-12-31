@@ -25,7 +25,7 @@ class ReadyCard(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 20, 22, 18)
         layout.setSpacing(10)
-        small = "color:%s;font-size:13px;" % colours["faint"]
+        small = "color:%s;font-size:14px;" % colours["faint"]
         layout.addWidget(self._label("Ready?", small))
         layout.addWidget(self._label(block["title"], "color:#F7F8FA;font-size:20px;font-weight:600;"))
         if block["todo"]:

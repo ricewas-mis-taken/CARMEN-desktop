@@ -197,7 +197,7 @@ class _SmallRow(QFrame):
 
 
 class TodayTab(QWidget):
-    def __init__(self):
+    def __init__(self, embedded=False):
         super().__init__()
         self._view = date.today()
         self._signature = None
@@ -235,6 +235,9 @@ class TodayTab(QWidget):
         self._plan_button.clicked.connect(self._open_plan)
         head.addWidget(self._plan_button, 0, Qt.AlignTop)
         outer.addLayout(head)
+        if embedded:                      # inside the Today page, which already has a title
+            outer.setContentsMargins(4, 4, 4, 0)
+            self._title.hide()
 
         self._bar = QFrame()
         self._bar.setFixedHeight(6)

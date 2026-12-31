@@ -1535,3 +1535,8 @@ labels inside clickable cards stay unselectable; clicks never break.
   minutes come out of free time, added as a make-up block. If Claude cannot be reached nothing is taken;
   a fixed rule was rejected because he asked for judgement.
 - Desktop only: the extension has no plan screen. A pause made from the extension counts as "no reason given".
+
+2026-12-31 -- Note graph is painted natively; schedule details are behind a press
+- The graph is a Qt widget, not a web view running a JS graph library: no new dependency, works offline.
+- The day shows titles only. The to-do text opens when a block is pressed, never on hover.
+- No extension change.

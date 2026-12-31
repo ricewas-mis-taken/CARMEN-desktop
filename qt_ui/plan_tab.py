@@ -1,11 +1,13 @@
 """Today: the day as hour blocks, the checklist and notes beside it, and the planner to talk to."""
+import os
+import re
 import threading
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
-                               QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea,
-                               QStackedWidget, QVBoxLayout, QWidget)
+                               QMessageBox, QPushButton, QScrollArea, QStackedWidget, QTextBrowser,
+                               QVBoxLayout, QWidget)
 
 import plan_actions
 import plan_brain
@@ -16,6 +18,7 @@ import teach
 import theme
 import today_flow
 from qt_ui.day_timeline import DayTimeline
+from qt_ui.note_graph import NoteGraph
 from qt_ui.today_tab import TodayTab
 
 NARROW = 900
@@ -61,6 +64,7 @@ def timeline_blocks(folder, now):
 
 class PlanTab(QWidget):
     replied = Signal(bool, str)
+    notes_read = Signal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -69,6 +73,9 @@ class PlanTab(QWidget):
         self._ink, self._muted = ink, muted
         self._resume = False
         self._shown = None
+        self._note_cache = {}
+        self._reading = False
+        self._chat_open = False
         self._narrow = False
         self.setStyleSheet(
             f"QPushButton#Segment{{background:transparent;color:{muted};border:none;border-radius:8px;"
@@ -89,34 +96,36 @@ class PlanTab(QWidget):
         titles = QVBoxLayout()
         titles.setSpacing(2)
         self.title = QLabel()
-        self.title.setStyleSheet(f"font-size:26px;font-weight:700;color:{ink};")
+        self.title.setStyleSheet(f"font-size:28px;font-weight:700;color:{ink};")
+        self.title.setWordWrap(True)
         self.sub = QLabel()
-        self.sub.setStyleSheet(f"font-size:14px;color:{muted};")
+        self.sub.setStyleSheet(f"font-size:16px;color:{muted};")
+        self.sub.setWordWrap(True)
         titles.addWidget(self.title)
         titles.addWidget(self.sub)
         head.addLayout(titles, 1)
-        self.teach_me = QPushButton("Teach me", objectName="Primary")
+        self.teach_me = QPushButton("Teach me", objectName="Segment")
         self.teach_me.setCursor(Qt.PointingHandCursor)
         self.teach_me.clicked.connect(self._teach)
         head.addWidget(self.teach_me, 0, Qt.AlignVCenter)
         self.plan_day = QPushButton("Plan my day", objectName="Primary")
         self.plan_day.setCursor(Qt.PointingHandCursor)
         self.plan_day.clicked.connect(lambda: self._send(plan_brain.PLAN_PROMPT, shown="Plan my day"))
+        self.ask = QPushButton("Ask Claude", objectName="Segment", checkable=True)
+        self.ask.toggled.connect(self._toggle_chat)
+        head.addWidget(self.ask, 0, Qt.AlignVCenter)
         head.addWidget(self.plan_day, 0, Qt.AlignVCenter)
         root.addLayout(head)
 
         bar = QHBoxLayout()
         bar.setSpacing(4)
         self.segments = QButtonGroup(self)
-        for index, label in enumerate(("Schedule", "Checklist", "Notes", "Chat")):
+        for index, label in enumerate(("Schedule", "Checklist", "Brain")):
             button = QPushButton(label, objectName="Segment", checkable=True)
             button.setCursor(Qt.PointingHandCursor)
             self.segments.addButton(button, index)
             bar.addWidget(button)
         bar.addStretch(1)
-        self.allow = QPushButton("Allowed sites and apps", objectName="Segment")
-        self.allow.setVisible(False)
-        bar.addWidget(self.allow)
         root.addLayout(bar)
 
         self.body = QBoxLayout(QBoxLayout.LeftToRight)
@@ -126,7 +135,7 @@ class PlanTab(QWidget):
         self.body.addWidget(self.views, 1)
 
         self.timeline = DayTimeline()
-        self.timeline.clicked.connect(self._block_clicked)
+        self.timeline.allow.connect(self._edit_allowed)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.NoFrame)
@@ -136,17 +145,21 @@ class PlanTab(QWidget):
         self.timeline.setAutoFillBackground(False)      # setWidget turns it on: dark corners
         self.scroll.viewport().setAutoFillBackground(False)
         self.views.addWidget(self.scroll)
-        self.checklist = TodayTab()
+        self.checklist = TodayTab(embedded=True)
         self.views.addWidget(self.checklist)
         brain = QWidget()
         brain_layout = QHBoxLayout(brain)
         brain_layout.setContentsMargins(0, 0, 0, 0)
-        self.names = QListWidget()
-        self.names.setMaximumWidth(200)
-        self.names.currentTextChanged.connect(self._show_note)
-        brain_layout.addWidget(self.names)
-        self.note = QPlainTextEdit(readOnly=True)
-        brain_layout.addWidget(self.note)
+        self.graph = NoteGraph()
+        self.graph.opened.connect(self._show_note)
+        brain_layout.addWidget(self.graph, 3)
+        self.note = QTextBrowser()
+        self.note.setOpenLinks(False)
+        self.note.setStyleSheet(f"QTextBrowser{{background:#FFFFFF;border:none;border-radius:14px;padding:12px;"
+                                f"font-size:15px;color:{ink};}}")
+        self.note.hide()
+        brain_layout.addWidget(self.note, 2)
+        self.notes_read.connect(self._on_notes)
         self.views.addWidget(brain)
 
         self.chat = QFrame(objectName="Chat")
@@ -182,7 +195,6 @@ class PlanTab(QWidget):
         self.body.addWidget(self.chat)
         self._say("Ask me to plan your day, add things, start or end a session, or change anything on the board.")
 
-        self.allow.clicked.connect(self._choose_allowed)
         self.segments.idClicked.connect(self._show_view)
         self.segments.button(0).setChecked(True)
         self.replied.connect(self._on_reply)
@@ -198,19 +210,22 @@ class PlanTab(QWidget):
     # --- layout ---
 
     def _show_view(self, index):
-        if index < 3:
-            self.views.setCurrentIndex(index)
+        self.views.setCurrentIndex(index)
+        if self._narrow:
+            self.ask.setChecked(False)
+        self._arrange()
+        if index == 2:
+            self._load_notes()
+
+    def _toggle_chat(self, on):
+        self._chat_open = on
         self._arrange()
 
     def _arrange(self):
-        """The chat sits beside the day; on a narrow window it is its own segment."""
-        chat_button = self.segments.button(3)
-        chat_button.setVisible(self._narrow)
-        if not self._narrow and chat_button.isChecked():
-            self.segments.button(self.views.currentIndex()).setChecked(True)
-        only_chat = self._narrow and chat_button.isChecked()
+        """The chat opens beside the day when asked for; on a narrow window it takes the day's place."""
+        only_chat = self._narrow and self._chat_open
         self.views.setVisible(not only_chat)
-        self.chat.setVisible(not self._narrow or only_chat)
+        self.chat.setVisible(self._chat_open)
         if self._narrow:
             self.chat.setMinimumWidth(0)
             self.chat.setMaximumWidth(16777215)
@@ -238,24 +253,49 @@ class PlanTab(QWidget):
         now = datetime.now()
         folder = plan_inbox.plan_folder()
         blocks = timeline_blocks(folder, now)
-        names = plan_brain.notes(folder) if folder else []
-        self.title.setText(f"Today, {now:%A} {now.day}")
-        ahead = next((b for b in blocks if b["end"] > now), None)
-        if ahead is None:
-            self.sub.setText("Nothing planned. Press Plan my day." if folder else
-                             "The planner folder is not set up on this computer.")
+        current = next((x for x in blocks if x["start"] <= now < x["end"]), None)
+        later = next((x for x in blocks if x["start"] > now), None)
+        if current:
+            left = int((current["end"] - now).total_seconds() // 60) + 1
+            self.title.setText(current["title"])
+            self.sub.setText(f"{left} min left" + (f". Then {later['title']}" if later else ""))
+        elif later:
+            self.title.setText(f"Next: {later['title']}")
+            self.sub.setText(f"Starts at {later['start']:%I:%M %p}".replace(" 0", " "))
         else:
-            verb = "Now" if ahead["start"] <= now else "Next"
-            self.sub.setText(f"{verb}: {ahead['title']}")
+            self.title.setText("Nothing planned")
+            self.sub.setText("Press Plan my day." if folder else
+                             "The planner folder is not set up on this computer.")
+        self.title.setToolTip(self.title.text())
         self.timeline.set_blocks(blocks)
-        self.allow.setVisible(any(b["planned"] for b in blocks) and self.views.currentIndex() == 0)
-        if names != self._shown:
-            self._shown = names
-            current = self.names.currentItem().text() if self.names.currentItem() else None
-            self.names.clear()
-            self.names.addItems(names)
-            if current in names:
-                self.names.setCurrentRow(names.index(current))
+        if self.views.currentIndex() == 2:
+            self._load_notes()
+
+    def _load_notes(self):
+        """Read on a thread: the folder is a cloud drive, and a slow file must not freeze the window."""
+        folder = plan_inbox.plan_folder()
+        if not folder or self._reading:
+            return
+        self._reading = True
+        cache = dict(self._note_cache)
+
+        def work():
+            found = {}
+            for name in plan_brain.notes(folder):
+                try:
+                    stamp = os.path.getmtime(os.path.join(folder, name))
+                except OSError:
+                    continue
+                old = cache.get(name)
+                found[name] = old if old and old[0] == stamp else (stamp, plan_brain.read_note(folder, name))
+            self.notes_read.emit(found)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _on_notes(self, found):
+        self._reading = False
+        self._note_cache = found
+        self.graph.set_graph(*plan_brain.graph({n: text for n, (_, text) in found.items()}))
 
     def _teach(self):
         """The block on now (or next) in a fresh Claude chat; with no plan, asks what."""
@@ -268,27 +308,11 @@ class PlanTab(QWidget):
             teach.open_chat(topic)
 
     def _show_note(self, name):
-        folder = plan_inbox.plan_folder()
-        self.note.setPlainText(plan_brain.read_note(folder, name) if folder and name else "")
-
-    def _block_clicked(self, block_id):
-        if block_id.startswith("free-"):
-            return
-        folder = plan_inbox.plan_folder()
-        if folder and any(str(b["id"]) == block_id for b in plan_brain.current_blocks(folder)):
-            self._edit_allowed(block_id)
-        else:
-            self.segments.button(1).setChecked(True)
-            self._show_view(1)
-
-    def _choose_allowed(self):
-        folder = plan_inbox.plan_folder()
-        blocks = plan_brain.current_blocks(folder) if folder else []
-        labels = [f"{b['start']:%H:%M}  {b['title']}" for b in blocks]
-        if labels:
-            choice, ok = QInputDialog.getItem(self, "Allowed sites and apps", "Block", labels, 0, False)
-            if ok:
-                self._edit_allowed(str(blocks[labels.index(choice)]["id"]))
+        text = self._note_cache.get(name, (0, ""))[1]
+        if not text.lstrip().startswith("#"):
+            text = f"## {os.path.splitext(name)[0]}\n\n{text}"
+        self.note.setMarkdown(re.sub(r"\[\[([^\]]+)\]\]", r"**\1**", text))
+        self.note.show()
 
     def _edit_allowed(self, block_id):
         folder = plan_inbox.plan_folder()
@@ -345,9 +369,7 @@ class PlanTab(QWidget):
             self._say("The planner folder is not set up on this computer.")
             return
         self._say(shown or message, mine=True)
-        if self._narrow:
-            self.segments.button(3).setChecked(True)
-            self._arrange()
+        self.ask.setChecked(True)
         self._busy(True)
         resume = self._resume
         status = session_manager.get_status()
