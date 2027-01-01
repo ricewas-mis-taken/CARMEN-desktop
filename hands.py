@@ -162,12 +162,12 @@ def do(a, confirm, on_gui, send=None):
     if sys.platform == "darwin":
         send = send or _mac_order
     if sys.platform == "darwin" and what == "open_app":
-        if subprocess.run(["open", "-a", app], capture_output=True, timeout=20).returncode:
+        if subprocess.run(["open", *([] if a.get("show") else ["-g"]), "-a", app], capture_output=True, timeout=20).returncode:
             raise ValueError(f"no app called {app}")
         return f"Opened {app}"
     send = send or order
     doing = f"Claude is using {app[:40]}" if app else "Claude is looking at what is open"
-    job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find") if k in a}, "blocked": blocked}
+    job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find", "show") if k in a}, "blocked": blocked}
     if what in ("press", "type"):
         about = send({**job, "do": "about"})
         question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
@@ -243,6 +243,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
         return "That took too many steps, so I stopped. Check where it ended up.", lines
     finally:
         doing = ""
+        _rest()
         if mine:
             work_list.over()
 
@@ -303,6 +304,15 @@ def _round(actions, told, lines, on_gui, confirm, send):
             shutil.rmtree(pictures[0], ignore_errors=True)
         return True, None, told
     return False, pictures, told
+
+
+def _rest():
+    """Windows that were minimized before Claude used them are minimized again."""
+    if _worker is not None and sys.platform == "win32":
+        try:
+            order({"do": "rest"})
+        except ValueError:
+            pass
 
 
 def _strip(on_gui):

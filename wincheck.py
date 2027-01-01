@@ -21,69 +21,47 @@ def reset():
     u.keybd_event(0x12,0,0,0); u.keybd_event(0x12,0,2,0); ui.SetForegroundWindow(N); time.sleep(.6)
 def cls(h):
     b=ctypes.create_unicode_buffer(80); u.GetClassNameW(h,b,80); return b.value
-def watch(label, act, wait=.8):
+import re
+W=hands_worker.Worker(ui, hands_worker._process_name)
+def title(): return page.Name[:70]
+def job(label, **j):
     seen=[]; go=[1]; reset()
     def look():
-        while go: seen.append(u.GetForegroundWindow()); time.sleep(.003)
-    th=threading.Thread(target=look); th.start(); r="ok"
-    try: r=act()
-    except Exception as e: r=repr(e)[:90]
-    time.sleep(wait); go.clear(); th.join()
-    other=[cls(h) for h in dict.fromkeys(seen) if h!=N]
-    print("---", label, "->", r, "| stolen", other, round(sum(h!=N for h in seen)*1.0/len(seen),2), "| title", page.Name[:60], flush=True)
-def find(t,root=None): 
-    return next(c for c,_ in ui.WalkControl(root or page, maxDepth=40) if c.Name==t and c.ControlTypeName!="TextControl")
-find("Box"); L=lambda t: find(t).GetPattern(I.LegacyIAccessiblePattern)
-child=next((c.NativeWindowHandle for c,_ in ui.WalkControl(page,maxDepth=12) if c.ClassName=="Chrome_RenderWidgetHostHWND"),0)
-def post(h,vk):
-    sc=u.MapVirtualKeyW(vk,0); u.PostMessageW(h,0x100,vk,1|sc<<16)
-    if vk==13: pass
-    time.sleep(.05); u.PostMessageW(h,0x101,vk,0xC0000001|sc<<16)
-def chars(h,t):
-    for c in t: u.PostMessageW(h,0x102,ord(c),1); time.sleep(.01)
-watch("legacy focus box", lambda: L("Box").Select(1))
-watch("legacy set box", lambda: L("Box").SetValue("hello"))
-watch("enter to main", lambda: post(H,13)); watch("enter to child", lambda: post(child,13))
-watch("legacy focus msg", lambda: L("Message").Select(1))
-watch("set msg", lambda: L("Message").SetValue("hey you")); print("--- value", repr(find("Message").GetPattern(I.ValuePattern).Value))
-watch("chars msg main", lambda: chars(H,"abc")); print("--- value", repr(find("Message").GetPattern(I.ValuePattern).Value))
-watch("chars msg child", lambda: chars(child,"def")); print("--- value", repr(find("Message").GetPattern(I.ValuePattern).Value))
-watch("enter msg main", lambda: post(H,13)); watch("enter msg child", lambda: post(child,13))
-for t in ("Go","Tick","Alink","Row"): watch("legacy press "+t, lambda: L(t).DoDefaultAction())
-watch("legacy set Pick", lambda: L("Pick").SetValue("two"))
-watch("pgdn child", lambda: post(child,0x22))
-# native
-subprocess.Popen(["charmap.exe"]); time.sleep(2); cm=next((c for c in kids() if c.Name=="Character Map"),None)
-if cm:
-    print("--- charmap", [(c.ControlTypeName,c.Name) for c,_ in ui.WalkControl(cm,maxDepth=4)][:14])
-    G=lambda: next(c for c,_ in ui.WalkControl(cm) if c.ControlTypeName=="CheckBoxControl")
-    watch("charmap toggle", lambda: G().GetPattern(I.TogglePattern).Toggle())
-    watch("charmap legacy", lambda: G().GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction())
-    E=lambda: next(c for c,_ in ui.WalkControl(cm) if c.ControlTypeName=="EditControl")
-    watch("charmap value set", lambda: E().GetPattern(I.ValuePattern).SetValue("xyz"))
-    u.ShowWindow(cm.NativeWindowHandle,7); watch("charmap min toggle", lambda: G().GetPattern(I.TogglePattern).Toggle())
-    print("--- min value", E().GetPattern(I.ValuePattern).Value)
-# giving the front back
-C=cm.NativeWindowHandle if cm else H
-def front(h):
-    u.keybd_event(0x12,0,0,0); u.keybd_event(0x12,0,2,0); ui.SetForegroundWindow(h); time.sleep(.5)
-def back(label, act):
-    u.ShowWindow(C,9); reset(); front(C); a=u.GetForegroundWindow()==C; t=time.time(); act(); time.sleep(.4)
-    print("--- back", label, "was in front", a, "| his again", u.GetForegroundWindow()==N, cls(u.GetForegroundWindow()), flush=True)
-back("SetForegroundWindow", lambda: u.SetForegroundWindow(N))
-back("minimize 6", lambda: u.ShowWindow(C,6))
-back("minimize 7", lambda: u.ShowWindow(C,7))
-back("bottom", lambda: u.SetWindowPos(C,1,0,0,0,0,0x13))
-back("switch", lambda: u.SwitchToThisWindow(N,True))
-def attach():
-    k=ctypes.windll.kernel32; me=k.GetCurrentThreadId(); th=u.GetWindowThreadProcessId(u.GetForegroundWindow(),None); u.AttachThreadInput(me,th,1); u.SetForegroundWindow(N); u.AttachThreadInput(me,th,0)
-back("attach", attach)
-# starting closed
-sh=ctypes.windll.shell32
-apps=subprocess.run(["powershell","-NoProfile","-Command","Get-StartApps | % { $_.Name + ' = ' + $_.AppID }"],capture_output=True,text=True).stdout.splitlines(); print("--- apps", len(apps), apps[:40])
-def start(how, what): return sh.ShellExecuteW(None,"open",what,None,None,how)
-for name in ("Character Map","Paint","Calculator","WordPad","Microsoft Edge","File Explorer","Settings"):
-    a=next((x.split(" = ")[1] for x in apps if x.startswith(name+" = ")),None)
-    if a: watch("start "+name, lambda: start(7,"shell:AppsFolder\\"+a), 5)
-watch("start charmap exe", lambda: start(7,"charmap.exe"),3)
-print("--- now", [(c.Name[:30],c.ClassName,bool(u.IsIconic(c.NativeWindowHandle))) for c in kids()])
+        while go: seen.append((time.time(),u.GetForegroundWindow())); time.sleep(.003)
+    th=threading.Thread(target=look); th.start(); t=time.time()
+    try: r=W.do(j)["said"]
+    except Exception as e: r="ERROR "+repr(e)[:120]
+    took=time.time()-t; time.sleep(.8); go.clear(); th.join()
+    gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
+    print("---", label, "->", r.replace("\n"," / ")[:110], "|", round(took,1), "s | keyboard gone", round(gone,2), "s", sorted({cls(h) for _,h in seen if h!=N}), "| his again", u.GetForegroundWindow()==N, "| title", title(), flush=True)
+    return r
+def n(listing, name): return int(re.search(r"\[(\d+)\] [a-z]+: "+name, listing)[1])
+for state in ("plain","covered","minimized"):
+    print("--- ===", state, flush=True)
+    if state=="covered": u.ShowWindow(N,3); time.sleep(1)
+    if state=="minimized": u.ShowWindow(N,9); u.ShowWindow(H,7); time.sleep(1)
+    l=job("look",do="look",app="msedge")
+    try:
+        job("type box",do="type",app="msedge",n=n(l,"Box"),text="hello "+state,enter=True)
+        job("type message",do="type",app="msedge",n=n(l,"Message"),text="yo "+state+" \U0001f600",enter=True)
+        for t in ("Go","Tick","Alink"): job("press "+t,do="press",app="msedge",n=n(l,t))
+        job("pagedown",do="key",app="msedge",keys="pagedown"); job("ctrl+k",do="key",app="msedge",keys="ctrl+k")
+    except Exception as e: print("--- ERROR", repr(e)[:200], l[:600].replace("\n"," / "))
+    print("--- minimized before rest", bool(u.IsIconic(H))); job("rest",do="rest"); print("--- after", bool(u.IsIconic(H)), flush=True)
+job("open charmap",do="open_app",app="Character Map")
+job("open charmap again",do="open_app",app="charmap")
+l=job("look charmap",do="look",app="charmap"); print("--- ", l[:300].replace("\n"," / "))
+try:
+    job("charmap type",do="type",app="charmap",n=n(l,"Characters"),text="xyz"); job("charmap tick",do="press",app="charmap",n=n(l,"Advanced"))
+    print("--- ", W.do(dict(do="look",app="charmap"))["said"][-300:].replace("\n"," / "))
+except Exception as e: print("--- ERROR", repr(e)[:200])
+job("rest",do="rest"); job("close charmap",do="close_app",app="charmap")
+for a in ("Paint","Calculator","Settings","File Explorer"): job("open "+a,do="open_app",app=a)
+l=job("look calc",do="look",app="calc")
+try:
+    for k in ("7","Add","5","Equals"): job("calc "+k,do="press",app="calc",n=n(l,k))
+    print("--- ", W.do(dict(do="look",app="calc"))["said"][:200].replace("\n"," / "))
+except Exception as e: print("--- ERROR", repr(e)[:200], l[:400].replace("\n"," / "))
+job("rest",do="rest")
+job("show calc",do="open_app",app="Calculator",show=True)
+print("--- windows", [(c.Name[:30],c.ClassName,bool(u.IsIconic(c.NativeWindowHandle))) for c in kids()])
