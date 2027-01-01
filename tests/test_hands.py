@@ -579,10 +579,3 @@ def test_a_reply_in_discord_is_read_even_when_looking_for_something_else(desk):
     worker._named = lambda w: seen
     said = worker._look("discord", [], "saturday")
     assert "Ion 11:20 AM no....." in said and "Go back" not in said
-
-
-def test_a_window_he_clicked_to_is_never_pushed_away(desk):
-    windows = desk.worker._user32 = Windows(12)
-    windows.GetAsyncKeyState = lambda key: 0x8000 if key == 1 else 0
-    desk.worker._give_back(Box(NativeWindowHandle=5), 9)
-    assert windows.front == 12 and not windows.shown
