@@ -536,10 +536,20 @@ def set_end(end):
         return True
 
 
+# who can have started a session that is a review: the plan, him or the bot on a task, or by name
+BLOCK_SOURCES = ("plan", "task", "manual")
+
+
+def is_review_block(session):
+    """True for a session that is itself the review of a problem (the Review page times and finishes it), however it
+    was started. Not the review page's own "review" sessions, which have their own path."""
+    return session.get("reviewProblemId") is not None and session.get("source") in BLOCK_SOURCES
+
+
 def set_review(problem):
     """Marks the running planned block as the review of this problem, so the Review page times and finishes it."""
     with _lock:
-        if not _state["isActive"] or _state["source"] not in ("plan", "task", "manual") or _state["reviewProblemId"] is not None:
+        if not _state["isActive"] or _state["source"] not in BLOCK_SOURCES or _state["reviewProblemId"] is not None:
             return False
         _state["reviewProblemId"] = problem["id"]
         _state["reviewProblemName"] = problem["name"]

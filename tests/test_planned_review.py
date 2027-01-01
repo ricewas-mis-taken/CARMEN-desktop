@@ -110,3 +110,13 @@ def test_time_from_a_block_that_was_cut_in_two_adds_up(page):
                                       "endTime": (start + timedelta(minutes=minutes)).isoformat(), "violationLog": []})
     assert block_end.seconds_before(title, now.isoformat()) == 1800
     assert block_end.seconds_before("Other", now.isoformat()) == 0
+
+
+@pytest.mark.parametrize("source", ["task", "manual"])
+def test_a_block_the_bot_or_he_started_is_timed_on_the_review_page_too(page, source):
+    """Jan 1: the bot started "USACO review: Blocked Billboard" itself, and the Review page never began."""
+    sm.start_session(50, "hard", [], [], source=source, event_id="t", event_title="USACO review: Blocked Billboard")
+    assert block_end.start_review(sm)
+    page._follow_active_review()
+    assert page.banner.current_problem_id() == page.problems["Blocked Billboard"]["id"]
+    assert page.banner.is_running()

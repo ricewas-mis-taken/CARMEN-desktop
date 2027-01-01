@@ -121,7 +121,7 @@ def start_review(sessions=None):
     if sessions is None:
         import session_manager as sessions
     status = sessions.get_status()
-    if not status.get("isActive") or status.get("source") != "plan" or status.get("reviewProblemId") is not None:
+    if not status.get("isActive") or status.get("source") not in ("plan", "task", "manual") or status.get("reviewProblemId") is not None:
         return False
     problem = problem_of(status.get("eventTitle"))
     return bool(problem) and sessions.set_review(problem)
