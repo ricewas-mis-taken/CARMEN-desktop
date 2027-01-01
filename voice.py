@@ -122,6 +122,7 @@ def start():
         import quick
         try:
             quick.warm()
+            quick.warm(kind="backup")
             quick.warm(kind="deep")
         except Exception as e:
             logger.info("no quick Claude: %s", e)
