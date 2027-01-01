@@ -233,7 +233,8 @@ class Worker:
                 self._sleep(0.4)
                 window = self._spotify()
         if window is not None:
-            box = next((make for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)), None)
+            boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
+            box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
             pattern = box and box().GetPattern(self._ui.PatternId.ValuePattern)
             if pattern and not pattern.IsReadOnly:
                 pattern.SetValue(f"{title} {artist}".strip())
