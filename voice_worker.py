@@ -304,6 +304,28 @@ class Barge:
         self._loud, self._played = [], []
 
 
+class Meter:
+    """How loud he is while he talks to it, for the bar on his screen. Nothing for other people or for Claude's own voice."""
+    CHECK, EVERY = 0.5, 2                         # seconds of speech before it is sure who it is; pieces of 32 ms per message
+
+    def __init__(self, tell=emit):
+        self._tell, self._pieces, self._shown, self._his = tell, 0, False, None
+
+    def piece(self, talking, level, sure, is_him):
+        """`sure`: whatever he says now is for Claude. `is_him()` is asked once per stretch of speech."""
+        if not talking:
+            if self._shown:
+                self._tell(level=0)
+            self._pieces, self._shown, self._his = 0, False, None
+            return
+        self._pieces += 1
+        if self._his is None and not sure and self._pieces * 0.032 >= self.CHECK:
+            self._his = bool(is_him())
+        if (sure or self._his) and self._pieces % self.EVERY == 0:
+            self._shown = True
+            self._tell(level=round(max(0.01, min(1.0, level * 9)), 2))
+
+
 class Mouth:
     """Says things one after another, a sentence at a time so it starts quickly and can be cut off, or held and gone on with."""
 
@@ -392,6 +414,7 @@ def main(folder):
 
     dimmer = dim.Dimmer(at("dimmed.json"))
 
+    meter = Meter()
     barge, first_sound = Barge(), {"emit": False}
 
     def play(samples, rate, hush):
@@ -480,6 +503,9 @@ def main(folder):
                                 ears.fresh = False
                                 vad, fed, lately = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), 0, lately[:0]
                             level = float(np.sqrt(np.mean(chunk ** 2)))
+                            if teaching["now"] is None:
+                                meter.piece(vad.is_speech_detected() and (not ears.speaking or ears.cut is not None), level,
+                                            bool(ears._awake_until) or ears.cut is not None, lambda: him.known and him(lately[-RATE:]))
                             if not ears.speaking:
                                 barge.silence(level)
                             elif teaching["now"] is None and ears.cut is None and barge.heard(quiet, level):

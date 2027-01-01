@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBo
                                QListWidget, QPlainTextEdit, QScrollBar, QTabBar, QTextEdit, QWidget)
 
 ASKS = "Claude asks first"                       # only he answers these
-_NOT_ITS_OWN = ("VoicePanel", "CoachCard", "HandsStrip", "WorkPanel")          # its microphone switches, its own chat, its own Stop
+_NOT_ITS_OWN = ("VoicePanel", "CoachCard", "HandsStrip", "WorkPanel", "VoiceDots")          # its microphone switches, its own chat, its own Stop
 MOST = 220
 _seen = []                                       # [(widget, index inside it or None)]
 

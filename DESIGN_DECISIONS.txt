@@ -1797,3 +1797,9 @@ echo cancellation (needs the exact delay of his speakers) and waiting for a paus
 Weather comes from open-meteo in under a second instead of a search (9 to 13 s in his log); where he is comes from ipwho.is
 unless he names a place. Spotify's window is read in one request (0.2 s instead of 0.9 for a small page, and far more for his), and if it
 still finds no play button the names it saw are kept in private/spotify_seen.txt. times.log keeps how long answers took, no words.
+
+2026-12-31 — Dots while it works, a bar while he talks
+qt_ui/voice_dots.py is one small window at the bottom of the screen he is on: always on top, clicks go through it, never the
+keyboard. The dots show from when he is done talking until Claude talks, and through a list. The bar shows only for his own
+voice (checked after half a second, at once when it is waiting for him) and not in a call. On a dark pill, because white dots
+are gone on a white page. No extension counterpart.

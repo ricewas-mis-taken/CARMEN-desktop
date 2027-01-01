@@ -92,7 +92,7 @@ class Worker:
 def worker(monkeypatch, tmp_path):
     w = Worker()
     monkeypatch.setattr(voice, "_worker", w)
-    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": ""})
+    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0})
     monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
     monkeypatch.setattr(coach, "_listeners", [voice.speaks])
     monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
