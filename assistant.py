@@ -2,6 +2,7 @@
 use any part of Carmen. It is the Ask Claude conversation, reached from the card or by voice."""
 import logging
 import re
+import shutil
 import threading
 
 import plan_inbox
@@ -17,7 +18,8 @@ logger = logging.getLogger(__name__)
 
 
 def wants_more(text):
-    return bool(_MORE.search(str(text or "")))
+    import screens
+    return bool(_MORE.search(str(text or ""))) or screens.wanted(text)
 
 
 def _on_gui(work):
@@ -70,7 +72,20 @@ def handle(text, on_gui=_on_gui, put=None, step=None):
     folder = plan_inbox.plan_folder()
     if not folder:
         return "This computer has no brain folder set up, so I can't do that here.", True
-    ok, reply = (put or planner_chat.ask)(folder, text)
+    import screens
+    put = put or planner_chat.ask
+    if screens.wanted(text):                 # he means what he sees: look right away
+        try:
+            pictures = screens.take()
+        except Exception as e:
+            logger.warning("no look at the screens", exc_info=True)
+            return f"I can't see your screens: {e}.", True
+        try:
+            ok, reply = put(folder, f"{text}\n({screens.words(*pictures)})", look=pictures[0])
+        finally:
+            shutil.rmtree(pictures[0], ignore_errors=True)
+    else:
+        ok, reply = put(folder, text)
     if not ok:
         logger.warning("assistant: %s", reply[:200])
         return None

@@ -9,6 +9,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -17,7 +18,7 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("look", "press", "type", "key", "open_app", "close_app")
+DO = ("see_screens", "look", "press", "type", "key", "open_app", "close_app")
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 45
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
@@ -182,12 +183,17 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
             if not wanted(actions):
                 return reply, lines
             _strip(on_gui)
-            told, touched = [], None
+            told, touched, pictures = [], None, None
             for a in actions:
                 if _stop.is_set():
                     return "Stopped.", lines
                 try:
-                    if a.get("do") in DO:
+                    if a.get("do") == "see_screens":
+                        if pictures is None:
+                            import screens
+                            pictures = screens.take()
+                            told.append(screens.words(*pictures))
+                    elif a.get("do") in DO:
                         told.append(do(a, confirm, on_gui, send))
                         touched = a if a["do"] in ("press", "type", "key") else None
                         if a["do"] != "look":
@@ -209,8 +215,14 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
                 except Exception as e:
                     told.append(f"I can't see it any more: {e}")
             if _stop.is_set():
+                if pictures:
+                    shutil.rmtree(pictures[0], ignore_errors=True)
                 return "Stopped.", lines
-            ok, reply = step(folder, "\n\n".join(told))
+            try:
+                ok, reply = step(folder, "\n\n".join(told), **({"look": pictures[0]} if pictures else {}))
+            finally:
+                if pictures:
+                    shutil.rmtree(pictures[0], ignore_errors=True)
             if not ok:
                 return "I lost the connection to Claude halfway, so check what got done.", lines
         return "That took too many steps, so I stopped. Check where it ended up.", lines

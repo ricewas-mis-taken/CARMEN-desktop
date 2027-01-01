@@ -110,8 +110,9 @@ def save_plan(folder, blocks, now=None):
         json.dump({"date": f"{now:%Y-%m-%d}", "blocks": out}, f)
 
 
-def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=False):
-    """Returns (ok, reply). Claude Code can only read, search and write files here, and with `web` look things up."""
+def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=False, look=None):
+    """Returns (ok, reply). Claude Code can only read, search and write files here, with `web` look things up, and with `look`
+    read the pictures in that folder."""
     exe = shutil.which("claude")
     if not exe:
         return False, "Claude Code is not installed or not on PATH on this computer."
@@ -119,6 +120,8 @@ def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=Fa
                "--permission-mode", "acceptEdits", "--strict-mcp-config"]
     if web:
         command += ["--allowedTools", "WebSearch,WebFetch"]
+    if look:
+        command += ["--add-dir", look]
     if session:
         command += ["--resume" if resume else "--session-id", session]
     if not resume:

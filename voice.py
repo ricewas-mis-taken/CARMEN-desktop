@@ -1,11 +1,13 @@
 """Carmen's side of talking out loud: switches, setup, and the worker process that holds the microphone and the voice.
 
 Both switches are off until he turns them on, on this computer only. The speech models are downloaded once
-(about 550 MB) and checked against known fingerprints before they are used."""
+(about 600 MB) and checked against known fingerprints before they are used."""
 import hashlib
 import json
 import logging
 import os
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -21,15 +23,18 @@ PACKAGES = ["sherpa-onnx==1.13.8", "sounddevice==0.5.6", "numpy"]        # 2.x o
 _FROM = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 FILES = (          # (address, bytes, sha256, what is there afterwards)
     ("asr-models/silero_vad.onnx", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", "silero_vad.onnx"),
-    ("tts-models/vits-piper-en_GB-alan-medium.tar.bz2", 67220121,
-     "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012", "vits-piper-en_GB-alan-medium"),
+    ("tts-models/vits-piper-en_GB-jenny_dioco-medium.tar.bz2", 67225842,
+     "a0888024569bafbefc05a4b48ddf8419d8dbbf3205f4af37cf7c6f1a87cc20c5", "vits-piper-en_GB-jenny_dioco-medium"),
     ("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", 482423982,
-     "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"))
+     "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"),
+    ("speaker-recongition-models/nemo_en_titanet_small.onnx", 40257283,      # (spelled like that there)
+     "ad4a1802485d8b34c722d2a9d04249662f2ece5d28a7a039063ca22f515a789e", "nemo_en_titanet_small.onnx"))
+SPEED = 1.3
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 _worker = None
-_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False}
+_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": ""}
 
 
 def settings():
@@ -38,7 +43,8 @@ def settings():
             data = json.load(f)
     except (OSError, ValueError):
         data = {}
-    return {"speak": bool(data.get("speak")), "listen": bool(data.get("listen"))}
+    return {"speak": bool(data.get("speak")), "listen": bool(data.get("listen")),
+            "speed": float(data.get("speed") or SPEED)}
 
 
 def status():
@@ -52,13 +58,37 @@ def installed():
             and all(importlib.util.find_spec(m) for m in ("sherpa_onnx", "sounddevice", "numpy")))
 
 
+def knows_him():
+    return os.path.exists(os.path.join(FOLDER, "me.json"))
+
+
+def teach(on=True):
+    """He says the name a few ways, so it knows how he sounds and stops answering to anyone and anything else."""
+    with _lock:
+        if not installed():
+            return
+        _start()
+        _state.update(teach="Starting the microphone..." if on else "", note="")
+        _send(teach=bool(on))
+
+
+def set_speed(speed):
+    with _lock:
+        _keep({**settings(), "speed": round(max(0.8, min(1.8, speed)), 2)})
+        _send(speed=settings()["speed"])
+
+
+def _keep(now):
+    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+    with open(SETTINGS, "w", encoding="utf-8") as f:
+        json.dump(now, f)
+
+
 def change(**switches):
     """Turns speaking or listening on or off. The first time, it sets itself up in the background."""
     with _lock:
         now = {**settings(), **{k: bool(v) for k, v in switches.items() if k in ("speak", "listen")}}
-        os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
-        with open(SETTINGS, "w", encoding="utf-8") as f:
-            json.dump(now, f)
+        _keep(now)
         if not (now["speak"] or now["listen"]):
             stop()
             return
@@ -71,8 +101,8 @@ def change(**switches):
 
 
 def start():
-    """With Carmen: as he left it."""
-    if (settings()["speak"] or settings()["listen"]) and installed():
+    """With Carmen: as he left it. An update that needs another file fetches it here."""
+    if settings()["speak"] or settings()["listen"]:
         change()
 
 
@@ -139,13 +169,14 @@ def _start():
                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                creationflags=_NO_WINDOW, cwd=here)
     threading.Thread(target=_read, args=(_worker,), daemon=True, name="voice").start()
+    _send(speed=settings()["speed"])
 
 
 def stop():
     global _worker
     with _lock:
         worker, _worker = _worker, None
-        _state.update(listening=False, speaking=0)
+        _state.update(listening=False, speaking=0, teach="")
     if worker:
         try:
             worker.stdin.close()
@@ -175,12 +206,17 @@ def _read(worker):
         except Exception:
             logger.exception("voice event failed")
     if worker is _worker:                    # it died by itself
-        _state.update(listening=False, speaking=0, note="The voice stopped. Flip the switch to start it again.")
+        _state.update(listening=False, speaking=0, teach="", note="The voice stopped. Flip the switch to start it again.")
 
 
 def _event(what):
     if "listening" in what:
         _state.update(listening=what["listening"], note="")
+    elif what.get("teach"):
+        _state.update(teach=f"{what['at']} of {what['of']}: {what['teach']}", note="")
+    elif what.get("taught"):
+        _state.update(teach="", note=what["taught"])
+        _say("Got it. I know your voice now." if what.get("ok") else "That was too noisy. Let's try that again.")
     elif what.get("error"):
         _state.update(listening=False, note=what["error"])
     elif what.get("spoke"):
@@ -190,22 +226,58 @@ def _event(what):
         hands.stop()                        # "Claude, stop" also means: hands off
         hush()
     elif what.get("woke"):
-        _say("Yeah?")
+        _say(_one_of(("Yeah, boss?", "Go ahead.", "I'm here.", "What do you need?")))
     elif what.get("heard"):
         heard(what["heard"])
+
+
+# Said only when the answer takes a moment, and about what he asked
+_MEANWHILE = (
+    (r"\b(screens?|monitors?|see (?:this|what)|look at (?:this|that|my))\b", ("Looking at your screens.", "Reading what you've got up.", "Let me see it.")),
+    (r"\b(move|push|shift|reschedule|swap|later|earlier|shorten|extend|longer)\b", ("Shuffling your day around.", "Finding it a new slot.", "Checking what that bumps.")),
+    (r"\b(youtube|video|google|search|look up|find)\b", ("Digging that up.", "Pulling it up now.", "Running the search.")),
+    (r"\b(play|music|song|spotify|volume|skip)\b", ("Cueing it up.", "Let me get to the music.")),
+    (r"\b(remember|note|write (?:that )?down|don't forget)\b", ("Writing that down.", "Filing that away.")),
+    (r"\b(unblock|allow|let me|blocked)\b", ("Let me see if that holds up.", "Weighing that one.")),
+    (r"\b(open|close|press|click|type|send|tell|switch|turn)\b", ("Getting into it now.", "Hands on it.", "Setting that up.")),
+    (r"\b(add|task|board|event|appointment|remind)\b", ("Putting that in.", "Making room for it.")),
+    (r"\b(schedule|plan|today|tomorrow|next|week|free|time)\b", ("Checking your day.", "Looking over your schedule.")),
+    (r"^(?:why|how|explain|what does|what is|what's|who|when|where)\b", ("Good question. One second.", "Let me make sure I get that right.", "Thinking it through.")),
+    (r"", ("Give me a second, boss.", "Working through it.", "Bear with me.")))
+_CHAT = re.compile(r"^(?:can you )?(?:open|show|bring up)(?: me)?(?: up)? (?:the |your |our |my )?chat\W*$", re.I)
+WAIT_BEFORE_A_WORD = 1.5
+_last = {"said": ""}
+
+
+def _one_of(lines):
+    line = random.choice([x for x in lines if x != _last["said"]] or lines)
+    _last["said"] = line
+    return line
+
+
+def meanwhile(text):
+    return next(_one_of(lines) for what, lines in _MEANWHILE if re.search(what, text, re.I))
 
 
 def heard(text, reply=None):
     """He said something to Claude: it goes the same way as if he had typed it on the card."""
     import coach
     hush()
-    _say("On it.")
+    if _CHAT.search(text):
+        import qt_gui_thread
+        from qt_ui import coach_card
+        qt_gui_thread.run_on_gui_thread(coach_card.open_chat)
+        return
+    waiting = threading.Timer(WAIT_BEFORE_A_WORD, lambda: _say(meanwhile(text)))
 
     def work():
         _state["asked"] = True              # asked out loud: answered out loud, even with the coach's voice off
+        waiting.daemon = True
+        waiting.start()
         try:
             (reply or coach.reply)(text)
         finally:
+            waiting.cancel()
             _state["asked"] = False
     threading.Thread(target=work, daemon=True, name="voice-reply").start()
 
@@ -214,6 +286,8 @@ def heard(text, reply=None):
 
 def _say(text, expect=False):
     """`expect`: he is in a talk with it, so what he says next counts as the answer."""
+    if _state["teach"]:
+        return False
     if not _send(say=text, **({"expect": True} if expect else {})):
         return False
     _state["speaking"] += 1

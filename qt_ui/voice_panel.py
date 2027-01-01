@@ -1,6 +1,6 @@
 """The switches for talking to Claude: its voice, and the microphone. Both off until he turns them on here."""
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
 import hands
 import theme
@@ -40,9 +40,22 @@ class VoicePanel(QWidget):
         self.note.setWordWrap(True)
         self.note.setStyleSheet("font-size:14px;font-weight:600;")
         self.test = QPushButton("Hear it")
-        self.test.clicked.connect(lambda: voice._say("Hey Lucas. Go lock in."))
-        for widget in (self.speak, self.listen, self.apps, about, self.note, self.test):
+        self.test.clicked.connect(lambda: voice._say("Evening, boss. Everything is running. What do you need?"))
+        self.teach = QPushButton("Teach it my voice")
+        self.teach.clicked.connect(self._teach)
+        self.speed = QSlider(Qt.Horizontal)
+        self.speed.setRange(80, 180)
+        self.speed.setValue(int(voice.settings()["speed"] * 100))
+        self.speed.setAccessibleName("How fast it talks")
+        self.speed.valueChanged.connect(lambda v: voice.set_speed(v / 100))
+        for widget in (self.speak, self.listen, self.apps, about, self.note, self.teach):
             layout.addWidget(widget)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Slower"))
+        row.addWidget(self.speed, 1)
+        row.addWidget(QLabel("Faster"))
+        layout.addLayout(row)
+        layout.addWidget(self.test)
         self.setFixedWidth(460)
         about.ensurePolished()
         about.setFixedHeight(about.heightForWidth(460 - 48))      # a window doesn't ask wrapped text how tall it is
@@ -52,6 +65,10 @@ class VoicePanel(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self._timer.start(500)
+        self.refresh()
+
+    def _teach(self):
+        voice.teach(not voice.status()["teach"])
         self.refresh()
 
     def _change(self, **switch):
@@ -65,8 +82,12 @@ class VoicePanel(QWidget):
         on = now["speak"] or now["listen"]
         self.note.setText(now["note"] or ("Listening." if now["listening"] else "Starting the microphone..." if now["listen"]
                                           and now["ready"] else "On." if on and now["ready"] else
-                                          "The first time, it downloads the voice (about 550 MB)." if not now["ready"] else "Off."))
-        self.test.setEnabled(bool(on and now["ready"]))
+                                          "The first time, it downloads the voice (about 600 MB)." if not now["ready"] else "Off."))
+        self.test.setEnabled(bool(on and now["ready"] and not now["teach"]))
+        self.teach.setEnabled(bool(now["ready"]))
+        self.teach.setText("Cancel" if now["teach"] else "Teach it my voice again" if voice.knows_him() else "Teach it my voice")
+        if now["teach"]:
+            self.note.setText(now["teach"] if now["listening"] else "Starting the microphone...")
 
 
 def open_panel(_parent=None):

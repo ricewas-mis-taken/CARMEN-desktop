@@ -111,9 +111,9 @@ def _check_accessibility_trust():
             pass
 
 
-def _show_coach(message):
+def _show_coach(message, spoken=False):
     from qt_ui import coach_card
-    coach_card.show_message(message)
+    coach_card.show_message(message, spoken)
 
 
 def main():
@@ -372,9 +372,12 @@ def main():
     import plan_inbox
     plan_inbox.start(stop_event)        # starts study blocks from a synced plan folder; off until set up
     import coach
-    coach.on_message(lambda message: qt_gui_thread.run_on_gui_thread(lambda: _show_coach(message)))
     import voice
-    coach.on_message(voice.speaks)      # out loud, if he switched that on
+
+    def told(message):                  # out loud if he switched that on, else on the open chat or a small line in the corner
+        spoken = voice.speaks(message)
+        qt_gui_thread.run_on_gui_thread(lambda: _show_coach(message, spoken))
+    coach.on_message(told)
     voice.start()
     coach.start(stop_event)             # reads what he submits and what is on the screen during a block
 
