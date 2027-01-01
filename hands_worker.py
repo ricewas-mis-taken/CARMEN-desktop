@@ -249,7 +249,8 @@ class Worker:
 
     def _look(self, app, blocked, find):
         window = self._window(app, blocked)
-        self._wake(window)
+        with self._unseen(window) if self._minimized(window) else contextlib.nullcontext():
+            self._wake(window)
         for again in (True, False):
             lines, controls = self._list(window, find)
             if len(controls) > 4 or find or not again:       # apps built on Chrome only list themselves once asked

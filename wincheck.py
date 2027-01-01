@@ -1,61 +1,59 @@
 import sys; sys.stdout.reconfigure(encoding="ascii", errors="backslashreplace")
-import subprocess, time, os, glob, threading, ctypes
-import hands_worker, hands, uiautomation as ui
-open("d.html","w",encoding="utf-8").write("""<meta charset=utf-8><title>Discord</title><nav>
-<div role=treeitem tabindex=0 aria-label="Direct Messages" id=home>DM</div><div role=treeitem tabindex=0 aria-label="School server">S</div>
-<div id=side><button id=findb>Find or start a conversation</button><ul id=dms></ul></div></nav>
-<button>Mute</button><button>Deafen</button><button>User Settings</button><button>Inbox</button><button>Help</button><button>Start Voice Call</button><button>Pinned Messages</button>
-<div id=chat></div><div id=modal></div><script>
-const P=['aiden','Ion','Mia Chen','ethan_2009','lon wolf'],H=['Marcus','Zoe L'];let to='aiden',sent=[];
-function dms(){document.getElementById('dms').innerHTML='';for(const p of P){const l=document.createElement('li');const a=document.createElement('a');a.href='#';a.setAttribute('aria-label',p+' (direct message)');a.textContent=p;a.onclick=()=>open_(p);l.append(a);document.getElementById('dms').append(l)}}
-function open_(p){to=p;document.getElementById('modal').innerHTML='';chat.innerHTML='';const e=document.createElement('div');e.contentEditable=true;e.setAttribute('role','textbox');e.setAttribute('aria-label','Message @'+p);e.style='border:1px solid;min-height:30px';
- let model='';const draw=()=>{e.textContent=model||'\\ufeff';const r=document.createRange();r.selectNodeContents(e);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)};
- e.addEventListener('beforeinput',ev=>{ev.preventDefault();if(ev.inputType=='insertText'){model+=ev.data;draw()}});
- e.addEventListener('keydown',ev=>{if(ev.key=='Enter'){ev.preventDefault();if(model){sent.push(to+': '+model);document.title='@'+to+' - Discord | n'+sent.length+' | '+sent.slice(-3).join(' | ');model='';draw()}}});
- draw();chat.append(e);document.title='@'+p+' - Discord'+(sent.length?' | n'+sent.length+' | '+sent.slice(-3).join(' | '):'')}
-function sw(){const m=document.getElementById('modal');m.innerHTML='<div role=dialog aria-label="Quick Switcher"><input id=q role=combobox aria-label="Quick switcher" placeholder="Where would you like to go?"><div role=listbox id=o></div></div>';
- const q=document.getElementById('q'),o=document.getElementById('o');const show=()=>setTimeout(()=>{o.innerHTML='';for(const p of P.concat(H).filter(x=>x.toLowerCase().includes(q.value.toLowerCase().replace('@',''))).slice(0,5)){const d=document.createElement('div');d.setAttribute('role','option');d.setAttribute('aria-label',p+', Direct Message');d.textContent=p;d.onclick=()=>open_(p);o.append(d)}},250);
- q.oninput=show;q.onkeydown=e=>{if(e.key=='Enter'&&o.firstChild)o.firstChild.click();if(e.key=='Escape')m.innerHTML=''};q.focus();show()}
-document.getElementById('findb').onclick=sw;document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key=='k'){e.preventDefault();sw()}});
-home.onclick=()=>{side.style.display=''};if(location.hash=='#nofind')document.getElementById('findb').remove();dms();open_('aiden')</script>""")
+import subprocess, time, os, glob, traceback, threading, ctypes
+import hands_worker, uiautomation as ui
+open("p.html","w").write("""<title>T</title><input id=q aria-label='Box'><div id=d contenteditable role=textbox aria-label='Message' style='min-height:30px;border:1px solid'></div>
+<button onclick="say('pressed')">Go</button><input type=checkbox aria-label=Tick onchange="say('tick '+this.checked)"><a href='#x' onclick="say('link')">Alink</a><select aria-label=Pick onchange="say('pick '+this.value)"><option>one<option>two</select>
+<input id=s aria-label="What do you want to play?"><div id=r></div><div role=listitem tabindex=0 aria-label=Row onclick="say('row')">row</div><script>
+s.addEventListener('input',()=>setTimeout(()=>{r.innerHTML='';for(const a of ['Myles Smith','The Neighbourhood']){const b=document.createElement('button');b.setAttribute('aria-label','Play Sweater Weather by '+a);b.onclick=()=>say(a+' plays');r.append(b)}},300));
+function say(t){document.title='T '+t}
+q.onfocus=()=>say('focus box');d.onfocus=()=>say('focus msg');
+q.onkeydown=e=>{if(e.key=='Enter')say('enter box '+q.value)};
+d.onkeydown=e=>{if(e.key=='Enter'){e.preventDefault();say('sent '+d.innerText);d.innerText=''}};
+document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key=='k')say('ctrl k');if(e.key=='PageDown')say('pgdn')})</script>""")
 edge=glob.glob(r"C:\Program Files*\Microsoft\Edge\Application\msedge.exe")[0]
-subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+(sys.argv[1] if len(sys.argv)>1 else "")]); time.sleep(8)
+subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof"),"--app=file:///"+os.path.abspath("p.html").replace("\\","/")]); time.sleep(8)
 subprocess.Popen(["notepad.exe"]); time.sleep(3)
-ui.Logger.SetLogFile(""); u=ctypes.windll.user32
-W=hands_worker.Worker(ui, lambda pid: "Discord.exe" if hands_worker._process_name(pid)=="msedge.exe" else hands_worker._process_name(pid))
-note=next(w for w in W._open_windows() if "Notepad" in w.Name); N=note.NativeWindowHandle
-D=lambda: next(w for w in W._open_windows() if "Discord" in w.Name and "Notepad" not in w.Name)
+ui.Logger.SetLogFile("")
+u=ctypes.windll.user32; I=ui.PatternId
+kids=lambda: ui.GetRootControl().GetChildren()
+note=next(c for c in kids() if "Notepad" in c.Name); N=note.NativeWindowHandle
+page=next(c for c in kids() if c.Name.startswith("T") and c.ClassName=="Chrome_WidgetWin_1"); H=page.NativeWindowHandle
+print("--- classes", note.ClassName, page.ClassName, flush=True)
 def reset():
-    u.keybd_event(0x12,0,0,0); u.keybd_event(0x12,0,2,0); u.SetForegroundWindow(N); time.sleep(.6)
-step=[]
-for nm in ("_press","_type_unseen","_post","_key","_search_chat"):
-    def wrap(f=getattr(W,nm),nm=nm):
-        def g(*a,**k):
-            r=f(*a,**k)
-            if u.GetForegroundWindow()!=N and len(step)<6: step.append(nm)
-            return r
-        return g
-    setattr(W,nm,wrap())
-def send(to, text, state):
-    u.ShowWindow(N,3); H=D().NativeWindowHandle
-    u.ShowWindow(H, 7 if state=="minimized" else 4); time.sleep(1); reset(); seen=[]; go=[1]
+    u.keybd_event(0x12,0,0,0); u.keybd_event(0x12,0,2,0); ui.SetForegroundWindow(N); time.sleep(.6)
+def cls(h):
+    b=ctypes.create_unicode_buffer(80); u.GetClassNameW(h,b,80); return b.value
+import re
+W=hands_worker.Worker(ui, hands_worker._process_name)
+def title(): return page.Name[:70]
+def job(label, **j):
+    seen=[]; go=[1]; reset()
     def look():
         while go: seen.append((time.time(),u.GetForegroundWindow())); time.sleep(.003)
-    th=threading.Thread(target=look); th.start(); t=time.time(); asked=[]; step.clear()
-    try: r=hands._message({"to":to,"text":text}, [], lambda q: asked.append(q) or True, W.do)
-    except Exception as e: r="ERROR "+repr(e)[:260]
-    took=time.time()-t
-    try: W._rest()
-    except Exception as e: print("--- rest", e)
-    time.sleep(.5); go.clear(); th.join()
+    th=threading.Thread(target=look); th.start(); t=time.time()
+    try: r=W.do(j)["said"]
+    except Exception as e: r="ERROR "+repr(e)[:120]
+    took=time.time()-t; time.sleep(.8); go.clear(); th.join()
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
-    b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
-    print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
-for st in ("minimized","minimized","covered","minimized","noButton","noButton again"):
-    if st=="noButton":
-        subprocess.run(["taskkill","/f","/im","msedge.exe"],capture_output=True); time.sleep(2)
-        subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+"#nofind"]); time.sleep(7)
-    send("Ion","yo im running 20 min late", st); send("Aidan","its me lol", st); send("ethan","ok \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
-# a draft of his own
-b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), 2); print("--- box", b and b[1])
-for l in open("private/discord_seen.txt",encoding="utf-8").read().splitlines()[:25] if os.path.exists("private/discord_seen.txt") else []: print("--- seen", l)
+    print("---", label, "->", r.replace("\n"," / ")[:110], "|", round(took,1), "s | keyboard gone", round(gone,2), "s", sorted({cls(h) for _,h in seen if h!=N}), "| his again", u.GetForegroundWindow()==N, "| title", title(), flush=True)
+    return r
+def n(listing, name): return int(re.search(r"\[(\d+)\] [a-z]+: "+name, listing)[1])
+open("hung.py","w").write("import ctypes,time\nctypes.windll.user32.CreateWindowExW.restype=ctypes.c_void_p\nh=ctypes.windll.user32.CreateWindowExW(0,'STATIC','Hung Thing',0x10CF0000,50,50,300,200,None,None,None,None)\ntime.sleep(900)")
+subprocess.Popen([sys.executable,"hung.py"]); time.sleep(8)
+def old():
+    t=time.time(); names=[(c.Name,c.ControlTypeName) for c in ui.GetRootControl().GetChildren()]; return round(time.time()-t,2), len(names)
+if "nothing"=="": pass
+t=time.time(); got=W.do({"do":"look"})["said"]; print("--- list with a frozen program open", round(time.time()-t,3), "s", got.replace("\n"," / ")[:400], flush=True)
+r=[]; th=threading.Thread(target=lambda: r.append(old()), daemon=True); th.start(); th.join(60); print("--- the old way", r or "more than 60 s", flush=True)
+for state in ("plain","covered","minimized and covered"):
+    print("--- ===", state, flush=True)
+    if state=="covered": u.ShowWindow(N,3); time.sleep(1)
+    if state.startswith("min"): u.ShowWindow(H,7); time.sleep(1)
+    l=job("look",do="look",app="msedge")
+    try:
+        job("type box",do="type",app="msedge",n=n(l,"Box"),text="hello "+state,enter=True)
+        job("type message",do="type",app="msedge",n=n(l,"Message"),text="yo "+state+" \U0001f600",enter=True)
+        for t in ("Go","Tick","Alink"): job("press "+t,do="press",app="msedge",n=n(l,t))
+        job("ctrl+k first",do="key",app="msedge",keys="ctrl+k"); job("pagedown",do="key",app="msedge",keys="pagedown"); job("ctrl+k",do="key",app="msedge",keys="ctrl+k")
+    except Exception as e: print("--- ERROR", repr(e)[:200], l[:600].replace("\n"," / "))
+    print("--- minimized before rest", bool(u.IsIconic(H))); job("rest",do="rest"); print("--- after", bool(u.IsIconic(H)), flush=True)
