@@ -51,8 +51,15 @@ def send(to, text, state):
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
     b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
     print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
-for st in ("covered","minimized"):
-    send("Ion","yo im running 20 min late", st); send("Aidan","its me lol", st); send("ethan","ok \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
-# a draft of his own
-b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), 2); print("--- box", b and b[1])
-for l in open("private/discord_seen.txt",encoding="utf-8").read().splitlines()[:25] if os.path.exists("private/discord_seen.txt") else []: print("--- seen", l)
+u.ShowWindow(N,3); reset(); win=W._whole(D()); W._wake(win)
+f=W._field(hands_worker._SWITCHER)
+def snap(l): print("---", l, round(time.time()-T,2), [(k,n) for m,k,n in W._named(win) if k in ("ComboBox","Edit","ListItem","Document") and n][:9], "| last err", flush=True)
+T=time.time(); btn=next(m for m,k,n in W._named(win) if n.startswith("Find or")); b=btn(); old=b.GetPattern(ui.PatternId.LegacyIAccessiblePattern)
+print("--- btn", b.ControlTypeName, old and old.DefaultAction); print("--- pressed", old.DoDefaultAction(waitTime=0.05))
+for _ in range(6): snap("after find"); time.sleep(.4)
+box=f(W._named(win)); print("--- box", box and box[1])
+if not box: W._key("ctrl+k","discord",[]); time.sleep(.5); snap("after ctrl k"); box=f(W._named(win))
+c=box[0](); V=lambda: repr(c.GetPattern(ui.PatternId.ValuePattern).Value)
+print("--- value", V(), "focus"); W._cursor_in(c); W._letters_to(win,"@Mar")
+for _ in range(5): print("--- typed", V()); time.sleep(.3)
+snap("typed"); c=f(W._named(win))[0](); print("--- fresh control", V())
