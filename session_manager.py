@@ -539,7 +539,7 @@ def set_end(end):
 def set_review(problem):
     """Marks the running planned block as the review of this problem, so the Review page times and finishes it."""
     with _lock:
-        if not _state["isActive"] or _state["source"] != "plan" or _state["reviewProblemId"] is not None:
+        if not _state["isActive"] or _state["source"] not in ("plan", "task", "manual") or _state["reviewProblemId"] is not None:
             return False
         _state["reviewProblemId"] = problem["id"]
         _state["reviewProblemName"] = problem["name"]
