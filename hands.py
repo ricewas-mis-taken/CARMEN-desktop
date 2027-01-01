@@ -365,6 +365,8 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
             plain = [a for a in actions if a.get("do") not in ("list", "tick")]
             if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO + carmen_access.READS for a in plain) and not any(t.startswith("Could not") for t in told):
                 if said and not (mine and listed):
+                    if tell and any(a.get("do") == "spotify" for a in plain):
+                        tell(" ".join(told))                 # what Spotify answered: what was said before it was only a guess
                     return said, lines
                 if not mine:
                     return " ".join(told), lines
