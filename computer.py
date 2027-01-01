@@ -232,10 +232,10 @@ def set_typing(name):
             time.sleep(0.25)
     if not there:
         raise ValueError(f"Windows added {name} but hasn't loaded its keyboard yet. Ask again in a minute")
-    front = u.GetForegroundWindow()
-    if front:
-        u.PostMessageW(front, 0x50, 0, there[0])             # WM_INPUTLANGCHANGEREQUEST
-    for _ in range(10):
+    for attempt in range(60):                                # right after one was added, programs hear of it late
+        front = u.GetForegroundWindow()
+        if front and attempt % 12 == 0:
+            u.PostMessageW(front, 0x50, 0, there[0])         # WM_INPUTLANGCHANGEREQUEST
         time.sleep(0.05)
         if typing_language(u) == number:
             break
