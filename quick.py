@@ -68,7 +68,7 @@ _STYLE = (
     "remember() it. If something is only visible signed in, say that in one sentence.\n"
     "Music: music(what: play, pause, next, previous, louder, quieter, mute), play_song(title, artist), and spotify(what) for everything else in it, in his words: an "
     "album, one of his playlists, an artist, a mood, queue, shuffle, like this song. Spotify's window is never looked at, pressed or opened for that, and if it fails "
-    "say so in one sentence: no relaunching, no second way. Always give play_song the artist, the original one unless he names another: Sweater Weather is The Neighbourhood.\n"
+    "say so in one sentence: no relaunching, no second way. Before spotify say two or three words, like Adding it: what came of it is said for you, so never say you are waiting or will tell him. Always give play_song the artist, the original one unless he names another: Sweater Weather is The Neighbourhood.\n"
     "Texting somebody is one action: message(to, text), on Discord. It opens the chat, shows him what goes out and sends it, all behind his windows. Never open_app "
     "for it, never tell him to do it himself, never ask what it is about. `to` is the name as he said it, or a channel. `text` is what he would type himself, first "
     "person, his tone: 'tell Ion I'm running late' is 'yo im running late'. For a channel always give server, and voice true for the chat of a voice channel: "

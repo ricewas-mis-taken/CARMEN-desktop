@@ -23,7 +23,7 @@ DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "pre
 ENOUGH = {"music", "play_song", "spotify", "close_app", "message", "arrange", "point", "point_at"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 20
-KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
+KEYS = {"plus", "minus", "enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
         "volume_up", "volume_down", "volume_mute", "media_play_pause", "media_next_track", "media_prev_track", "media_stop"}
 _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
 
@@ -371,6 +371,8 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
             plain = [a for a in actions if a.get("do") not in ("list", "tick")]
             if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO + carmen_access.READS for a in plain) and not any(t.startswith("Could not") for t in told):
                 if said and not (mine and listed):
+                    if tell and any(a.get("do") == "spotify" for a in plain):
+                        tell(" ".join(told))                 # what Spotify answered: what was said before it was only a guess
                     return said, lines
                 if not mine:
                     return " ".join(told), lines

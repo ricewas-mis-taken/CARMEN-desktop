@@ -53,7 +53,7 @@ def _cache():
     data = _read(CACHE_PATH, {})
     return {"entries": data.get("entries", []), "passed": data.get("passed", []), "cleared": data.get("cleared", []),
             "placed": data.get("placed", {}), "lost": data.get("lost", {}), "todo": data.get("todo", []),
-            "opened": data.get("opened", {})}
+            "opened": data.get("opened", {}), "meals": data.get("meals", {})}
 
 
 def _call(path, body=None):
@@ -175,12 +175,16 @@ def _put(entry, fresh, notify):
 
 def check(call=_call, judge=ask_claude, notify=None):
     """Fetches the requests and has Claude read the new ones. Returns the ones newly put to him."""
-    entries = call("inbox")["entries"]
+    got = call("inbox")
+    entries, meals = got["entries"], got.get("meals") or {}
     with _lock:
         cache = _cache()
-        cache["entries"] = entries
+        picked = meals != cache["meals"] and bool(meals)
+        cache["entries"], cache["meals"] = entries, meals
         _write(cache)
     fresh, today = [], f"{datetime.now():%Y-%m-%d}"
+    if picked and notify and today in meals:
+        notify("Your parents picked lunch and dinner", f"Today: lunch {meals[today]['lunch']}, dinner {meals[today]['dinner']}.")
     for entry in entries:
         new = entry.get("status") == "pending" and entry["id"] not in cache["passed"]
         unread = entry.get("status") == "accepted" and entry["id"] not in cache["placed"] and entry["date"] >= today
@@ -316,7 +320,9 @@ def beside(day):
 
 def lines(now):
     """What Claude is told about appointments, wherever it plans."""
-    out = []
+    meals = _cache()["meals"]
+    out = [f"{day:%A %Y-%m-%d}: lunch at {meals[key]['lunch']}, dinner at {meals[key]['dinner']} (his parents picked)"
+           for day in (now + timedelta(days=n) for n in range(3)) if (key := f"{day:%Y-%m-%d}") in meals]
     for e in _cache()["entries"]:
         span = _span(e)
         if not span or span[1] <= now or e.get("status") not in ("accepted", "pending"):

@@ -13,13 +13,14 @@ import time
 import hands
 import process_aliases
 
+HIS_SECONDS = 1.5                # this long after he clicked or alt-tabbed, what comes up is his choice
 MOST = 180                       # things listed from one window
 LOOK_SECONDS = 6
 PRESSABLE = {"Button", "CheckBox", "RadioButton", "ComboBox", "Hyperlink", "ListItem", "MenuItem", "TabItem", "TreeItem", "SplitButton",
              "DataItem", "Slider"}
 WRITABLE = {"Edit", "Document"}
 CODES = {"enter": 13, "esc": 27, "tab": 9, "space": 32, "up": 38, "down": 40, "left": 37, "right": 39, "home": 36, "end": 35, "pageup": 33,
-         "pagedown": 34, "back": 8, "delete": 46, "f5": 116}
+         "pagedown": 34, "back": 8, "delete": 46, "f5": 116, "plus": 107, "minus": 109}
 
 
 def tokens(text):
@@ -152,6 +153,7 @@ class Worker:
         self._pretending = set()     # windows that were told they are the active one
         self._wants_front = False    # while held keys are sent: then it really has to be in front for a moment
         self._woken = {}             # handle of a window that was minimized -> how it was
+        self._touched = None         # when he last clicked or alt-tabbed
 
     # --- finding a window ---
 
@@ -418,6 +420,7 @@ class Worker:
 
         def check():
             with held:
+                self._note_touch()
                 now = self._front()
                 if not self._wants_front and now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
                     self._give_back(before, now.NativeWindowHandle)
@@ -452,6 +455,7 @@ class Worker:
             while time.monotonic() < until:
                 time.sleep(0.02)
                 try:
+                    self._note_touch()
                     now = self._front()
                     if not self._wants_front and now is not None and now.ProcessId == pid and now.NativeWindowHandle != before.NativeWindowHandle:
                         self._give_back(before, now.NativeWindowHandle)
@@ -459,8 +463,20 @@ class Worker:
                     continue
         threading.Thread(target=watch, daemon=True, name="behind").start()
 
+    def _note_touch(self):
+        """A click, Alt or the Windows key: that is him moving between windows."""
+        pressed = getattr(self._user32, "GetAsyncKeyState", None)
+        if pressed and any(pressed(key) & 0x8000 for key in (0x01, 0x12, 0x5B)):
+            self._touched = self._clock()
+
+    def _his_doing(self):
+        self._note_touch()
+        return self._touched is not None and self._clock() - self._touched < HIS_SECONDS
+
     def _give_back(self, before, taker):
         user32, his = self._user32, before.NativeWindowHandle
+        if user32 is not None and self._his_doing():         # he brought it up himself: never push it away again
+            return
         if user32 is None:
             before.SetActive()
             return
@@ -648,7 +664,7 @@ class Worker:
             return f"Pressed {combo}"
         if window is None and parts[-1] not in hands._ALONE:
             raise ValueError("say which app the keys are for")
-        last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
+        last = parts[-1] if len(parts[-1]) == 1 else "{" + {"plus": "ADD", "minus": "SUBTRACT"}.get(parts[-1], parts[-1]).upper() + "}"
         with self._unseen(window) if window is not None else contextlib.nullcontext():
             if window is not None:
                 self._in_front(window)
@@ -1276,7 +1292,7 @@ class Worker:
         while self._clock() < until and (came is None or self._clock() < came + 2.5):      # a splash first, then the real one
             self._sleep(0.03)
             now = self._user32.GetForegroundWindow()
-            if now and now not in old:
+            if now and now not in old and not self._his_doing():
                 came = self._clock()
                 if before is not None:
                     self._give_back(before, now)

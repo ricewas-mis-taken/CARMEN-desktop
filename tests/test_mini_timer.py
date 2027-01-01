@@ -231,3 +231,10 @@ def test_the_pause_budget_is_not_on_the_mini_timer(qtbot, isolate_state):
     win.show()
     assert not hasattr(win, "_budget") and win.toolTip() == ""
 
+
+
+def test_the_assistant_can_open_it(qtbot, isolate_state, monkeypatch):
+    import plan_actions
+    opened = []
+    monkeypatch.setattr(mini_timer, "open_mini_timer", lambda: opened.append(1))
+    assert plan_actions.execute([{"do": "mini_timer"}]) == ["Opened the mini timer"] and opened
