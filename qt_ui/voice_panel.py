@@ -108,10 +108,10 @@ class VoicePanel(QWidget):
             label.setFixedHeight(label.heightForWidth(label.width()))
             row.addWidget(label, 1)
             if text:
-                wrong = QPushButton("Not for it" if what == "answered" else "Was for it")
+                wrong = QPushButton("Not for it" if what.startswith("answered") else "Was for it")
                 wrong.setStyleSheet("QPushButton{font-size:14px;padding:5px 6px;}")
                 wrong.setFixedWidth(100)
-                wrong.clicked.connect(lambda _on, t=text, w=what, b=wrong: (voice.learn(t, w != "answered"), b.setText("Got it"), b.setEnabled(False)))
+                wrong.clicked.connect(lambda _on, t=text, w=what, b=wrong: (voice.learn(t, not w.startswith("answered")), b.setText("Got it"), b.setEnabled(False)))
                 row.addWidget(wrong, 0, Qt.AlignTop)
             self.heard.addLayout(row)
         self.layout().activate()

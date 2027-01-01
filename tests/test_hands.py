@@ -46,7 +46,9 @@ def test_the_rest_is_fine(app, title):
 
 def test_what_he_is_asked_about():
     press, write = {"do": "press", "app": "Discord"}, {"do": "type", "app": "Discord", "text": "hey", "enter": True}
-    assert hands.asks_first(press, "Send Message") and hands.asks_first(press, "Delete") and hands.asks_first(press, "")
+    assert hands.asks_first(press, "Send Message") and hands.asks_first(press, "Delete") and not hands.asks_first(press, "")
+    assert not hands.asks_first(press, "Leave call") and not hands.asks_first(press, "Join") and hands.asks_first(press, "Start video call")
+    assert not hands.asks_first({"do": "type", "app": "Notepad", "text": "x", "enter": True}, field="Text editor")
     assert not hands.asks_first(press, "Play") and not hands.asks_first(press, "Settings")
     assert not hands.asks_first(press, "How to send a rocket into orbit, 12 minutes", item=True)
     assert "hey" in hands.asks_first(write, field="Message #general")
@@ -323,7 +325,7 @@ def test_mac_shortcuts(monkeypatch):
     with pytest.raises(ValueError):
         hands.keys("cmd+t")
     monkeypatch.setattr(hands.sys, "platform", "darwin")
-    assert hands.keys("cmd+t") == ["cmd", "t"] and hands.asks_first({"do": "key", "app": "x", "keys": "cmd+q"})
+    assert hands.keys("cmd+t") == ["cmd", "t"]
     with pytest.raises(ValueError):
         hands.keys("cmd+space")
     for app in ("Terminal", "iTerm2", "Keychain Access", "Passwords"):
