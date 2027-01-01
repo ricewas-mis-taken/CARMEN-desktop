@@ -194,6 +194,8 @@ class Ears:
         text = what.get("heard") or what.get("guess")
         end = written.strip()[-1:]
         seconds = wake.waits(text + end if end in (".", "?", "!") and text[-1:] not in ".?!" else text)
+        if seconds < 1 and kind == "guess" and not self._half and not wake.request(text):
+            seconds = 0                          # just talk, not the start of a question
         if seconds and (not self._half or self._half["parts"] < 4):
             self._half = {"text": text, "kind": kind, "until": self._clock() + seconds, "parts": self._half["parts"] + 1 if self._half else 1}
             return
