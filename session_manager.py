@@ -4,6 +4,7 @@ State is kept in memory and persisted to session_state.json after every
 mutation so an in-progress session survives a crash/restart.
 """
 import copy
+import re
 import json
 import math
 import os
@@ -921,6 +922,7 @@ def get_status():
 # first go at a brand-new problem, so there is nothing to "review" yet: every
 # screen and the extension call it just "First attempt".
 FIRST_ATTEMPT_NAME = "First attempt"
+CARRIED = "carried into the same review"
 
 
 def is_first_attempt(session):
@@ -1261,8 +1263,13 @@ def _join_waiting_review_locked(now):
     for parked in [p for p in _state.get("parkedSessions") or [] if p.get("reviewProblemId") == problem_id]:
         worked = tasks_store.worked_seconds(parked["startTime"], now.isoformat(), parked.get("violationLog"))
         worked += parked.get("carriedSeconds", 0)
-        _end_parked_locked(parked.get("parkId"), "manual", "carried into the same review")
+        _end_parked_locked(parked.get("parkId"), "manual", CARRIED)
         _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
+
+
+def _own_time(pieces):
+    """Without the ones whose time already travels on in a later one's carriedSeconds."""
+    return [e for e in pieces if e.get("reason") != CARRIED]
 
 
 def _thing(session):
@@ -1270,7 +1277,7 @@ def _thing(session):
     name = session.get("reviewProblemName")
     if name == FIRST_ATTEMPT_NAME:
         return ""
-    name = name or session.get("eventTitle") or ""
+    name = name or re.sub(r"^.*\breview:\s*", "", session.get("eventTitle") or "", flags=re.I)
     return "" if name.strip().lower() in ("", "focus", "focus session") else name.strip().lower()
 
 
@@ -1302,10 +1309,12 @@ def _join_earlier_locked(now):
         import review_store
         if any(str(s.get("finishedAt", "")).startswith(today) for s in review_store.list_sessions(_state["reviewProblemId"])):
             return
-    _state["violationLog"] = _gaps_left_out(pieces, _state["startTime"]) + _state["violationLog"]
-    _state["startTime"] = pieces[0]["startTime"]
+    timed = _own_time(pieces)
+    if timed:
+        _state["violationLog"] = _gaps_left_out(timed, _state["startTime"]) + _state["violationLog"]
+        _state["startTime"] = timed[0]["startTime"]
     _state["violationCount"] += sum(int(e.get("violationCount") or 0) for e in pieces)
-    _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + sum(e.get("carriedSeconds", 0) for e in pieces)
+    _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + sum(e.get("carriedSeconds", 0) for e in timed)
     for entry in pieces:
         session_history.update_entry(session_history.entry_id(entry), {"merged": True})
 
@@ -1336,8 +1345,9 @@ def reopen_session(name, now=None):
     things = {e.get("reviewProblemName") or e.get("eventTitle") for e in found}
     if len(things) > 1:
         raise ValueError("that matches more than one thing: " + ", ".join(sorted(map(str, things))))
-    log = _gaps_left_out(found, None)
-    last = found[-1]
+    timed = _own_time(found) or found
+    log = _gaps_left_out(timed, None)
+    last = timed[-1]
     problem_name = last.get("reviewProblemName")
     problem_id = None
     if problem_name and problem_name != FIRST_ATTEMPT_NAME:
@@ -1354,7 +1364,7 @@ def reopen_session(name, now=None):
         del state["parkedSessions"]
         _state.update(state)
         _state.update({
-            "isActive": True, "isPaused": True, "startTime": found[0]["startTime"],
+            "isActive": True, "isPaused": True, "startTime": timed[0]["startTime"],
             "endTime": (now + timedelta(hours=8)).isoformat(), "pausedAt": last["endTime"],
             "frozenSecondsRemaining": 8 * 3600, "lockMode": last.get("lockMode") or "hard",
             "processBlocklist": list(last.get("processBlocklist") or []),
@@ -1364,7 +1374,7 @@ def reopen_session(name, now=None):
             "source": "review" if problem_name else last.get("source") or "manual",
             "eventId": last.get("eventId"), "eventTitle": last.get("eventTitle"),
             "reviewProblemName": problem_name, "reviewSubjectName": last.get("reviewSubjectName"),
-            "reviewProblemId": problem_id, "carriedSeconds": sum(e.get("carriedSeconds", 0) for e in found),
+            "reviewProblemId": problem_id, "carriedSeconds": sum(e.get("carriedSeconds", 0) for e in timed),
             "sessionId": uuid.uuid4().hex,
         })
         _save()

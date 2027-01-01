@@ -27,3 +27,13 @@ def test_other_things_stay_apart():
     _go("Physics")
     sm.end_session()
     assert len(session_history.load_all()) == 2
+
+
+def test_time_already_carried_forward_is_counted_once():
+    from datetime import datetime
+    at = lambda h: datetime.now().replace(hour=h, minute=0, second=0, microsecond=0).isoformat()
+    session_history.append_entry({"startTime": at(0), "endTime": at(1), "sessionId": "a", "source": "review",
+                                  "eventTitle": "Hoofball", "reason": sm.CARRIED, "violationLog": []})
+    _go("Hoofball")
+    assert sm.get_status()["carriedSeconds"] == 0 and sm.get_status()["startTime"] > at(1)[:11]
+    assert session_history.load_all() == []
