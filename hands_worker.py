@@ -338,9 +338,7 @@ class Worker:
                     return
             except Exception:                                # that is what asleep looks like
                 pass
-            self._previews.hide()
-            self._sleep(0.15)
-            self._previews.show()
+            self._rouse()
 
     def _from_minimized(self, window):
         user32, handle = self._user32, window.NativeWindowHandle
@@ -437,17 +435,45 @@ class Worker:
         self._sleep(0.03)
         self._user32.PostMessageW(handle, 0x101, code, ctypes.c_long(0xC0000001 | bits))
 
+    @contextlib.contextmanager
+    def _holding(self, window, held):
+        """ctrl or shift down for that program alone: programs ask Windows whether ctrl is down, and Windows keeps that per program.
+        His own keyboard doesn't change."""
+        if not held:
+            yield
+            return
+        user32, kernel32 = self._user32, ctypes.windll.kernel32
+        me, other = kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(window.NativeWindowHandle, None)
+        was, now = (ctypes.c_ubyte * 256)(), (ctypes.c_ubyte * 256)()
+        tied = user32.AttachThreadInput(me, other, 1)
+        try:
+            user32.GetKeyboardState(was)
+            ctypes.memmove(now, was, 256)
+            for name in held:
+                now[{"ctrl": 0x11, "shift": 0x10}[name]] = now[{"ctrl": 0xA2, "shift": 0xA0}[name]] = 0x80
+            user32.SetKeyboardState(now)
+            yield
+            self._sleep(0.12)                                # it has to read the key while it is still down
+        finally:
+            user32.SetKeyboardState(was)
+            if tied:
+                user32.AttachThreadInput(me, other, 0)
+
     def _old_way(self, control):
         return control.GetPattern(self._ui.PatternId.LegacyIAccessiblePattern) if self._user32 is not None else None
 
     def _press(self, window, control):
         kind, old = control.ControlTypeName.removesuffix("Control"), self._old_way(control)
         if old and (self._web(window) or kind in ("Button", "CheckBox", "RadioButton") and control.NativeWindowHandle):
-            try:
-                if old.DefaultAction and old.DoDefaultAction(waitTime=0.05):
-                    return
-            except Exception:
-                pass
+            for again in (False, True, True) if self._web(window) else (False,):
+                try:
+                    if again:
+                        self._rouse()
+                    if old.DefaultAction and old.DoDefaultAction(waitTime=0.05):
+                        return
+                    break
+                except Exception:                            # asleep
+                    continue
         with self._unseen(window):
             self._press_any(control)
 
@@ -537,10 +563,11 @@ class Worker:
     def _key(self, combo, app, blocked):
         parts = hands.keys(combo)
         window = self._window(app, blocked) if app else None
-        if window is not None and len(parts) == 1 and self._user32 is not None and self._web(window) and parts[0] not in hands._ALONE:
+        if window is not None and self._user32 is not None and self._web(window) and parts[-1] not in hands._ALONE and "alt" not in parts:
             self._wake(window)
             self._active(window.NativeWindowHandle)
-            self._post(window.NativeWindowHandle, CODES.get(parts[0]) or ord(parts[0].upper()))
+            with self._holding(window, parts[:-1]):
+                self._post(window.NativeWindowHandle, CODES.get(parts[-1]) or ord(parts[-1].upper()))
             return f"Pressed {combo}"
         if window is None and parts[-1] not in hands._ALONE:
             raise ValueError("say which app the keys are for")
@@ -684,15 +711,25 @@ class Worker:
 
     def _type_in(self, window, control, label, text):
         """Real letters in that box, looked at afterwards, and once more when they didn't land."""
-        for _ in range(3):
+        for again in (False, True, True, True):
+            if again:
+                self._rouse()
             if self._cursor_in(window, control):
                 for _ in range(len(self._written(control, label))):
                     self._post(window.NativeWindowHandle, 8)
                 self._letters_to(window, text)
                 if self._arrived(control, label, text):
                     return True
-            self._sleep(0.3)
         return False
+
+    def _rouse(self):
+        """It can doze off again halfway, for instance when Windows hides previews of its own."""
+        if self._previews is not None:
+            self._previews.hide()
+            self._sleep(0.15)
+            self._previews.show()
+        else:
+            self._sleep(0.3)
 
     def _cursor_in(self, window, control):
         """An app built on Chrome brings itself up when the cursor is put in it, and takes no letters after it was put back. Told

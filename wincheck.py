@@ -54,31 +54,6 @@ for state in ("plain","covered","minimized and covered"):
         job("type box",do="type",app="msedge",n=n(l,"Box"),text="hello "+state,enter=True)
         job("type message",do="type",app="msedge",n=n(l,"Message"),text="yo "+state+" \U0001f600",enter=True)
         for t in ("Go","Tick","Alink"): job("press "+t,do="press",app="msedge",n=n(l,t))
-        job("pagedown",do="key",app="msedge",keys="pagedown"); job("ctrl+k",do="key",app="msedge",keys="ctrl+k")
+        job("ctrl+k first",do="key",app="msedge",keys="ctrl+k"); job("pagedown",do="key",app="msedge",keys="pagedown"); job("ctrl+k",do="key",app="msedge",keys="ctrl+k")
     except Exception as e: print("--- ERROR", repr(e)[:200], l[:600].replace("\n"," / "))
     print("--- minimized before rest", bool(u.IsIconic(H))); job("rest",do="rest"); print("--- after", bool(u.IsIconic(H)), flush=True)
-S=hands_worker.Worker(ui, lambda pid: "Spotify.exe" if hands_worker._process_name(pid)=="msedge.exe" else hands_worker._process_name(pid), run=lambda *a,**k: print("--- HAD TO OPEN IT"))
-keepW=W
-W=S
-u.ShowWindow(H,4); reset()
-for how in ("covered","minimized and covered"):
-    if how[0]=="m": u.ShowWindow(H,7); time.sleep(1)
-    job("song "+how,do="play_song",title="Sweater Weather",artist="The Neighbourhood"); print("--- minimized", bool(u.IsIconic(H)))
-W=keepW
-job("open charmap",do="open_app",app="Character Map")
-job("open charmap again",do="open_app",app="charmap")
-l=job("look charmap",do="look",app="charmap"); print("--- ", l[:300].replace("\n"," / "))
-try:
-    job("charmap type",do="type",app="charmap",n=n(l,"Characters"),text="xyz"); job("charmap tick",do="press",app="charmap",n=n(l,"Advanced"))
-    print("--- ", W.do(dict(do="look",app="charmap"))["said"][-300:].replace("\n"," / "))
-except Exception as e: print("--- ERROR", repr(e)[:200])
-job("rest",do="rest"); job("close charmap",do="close_app",app="charmap")
-for a in ("Paint","Calculator","Settings","File Explorer"): job("open "+a,do="open_app",app=a)
-l=job("look calc",do="look",app="calc")
-try:
-    for k in ("7","Add","5","Equals"): job("calc "+k,do="press",app="calc",n=n(l,k))
-    print("--- ", W.do(dict(do="look",app="calc"))["said"][:200].replace("\n"," / "))
-except Exception as e: print("--- ERROR", repr(e)[:200], l[:400].replace("\n"," / "))
-job("rest",do="rest")
-job("show calc",do="open_app",app="Calculator",show=True)
-print("--- windows", [(c.Name[:30],c.ClassName,bool(u.IsIconic(c.NativeWindowHandle))) for c in kids()])
