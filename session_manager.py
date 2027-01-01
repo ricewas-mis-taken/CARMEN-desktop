@@ -1263,6 +1263,7 @@ def _join_waiting_review_locked(now):
     for parked in [p for p in _state.get("parkedSessions") or [] if p.get("reviewProblemId") == problem_id]:
         worked = tasks_store.worked_seconds(parked["startTime"], now.isoformat(), parked.get("violationLog"))
         worked += parked.get("carriedSeconds", 0)
+        _state["violationCount"] += int(parked.get("violationCount") or 0)      # its own entry is not shown
         _end_parked_locked(parked.get("parkId"), "manual", CARRIED)
         _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
 
