@@ -254,6 +254,11 @@ def is_logged_in():
     return _refresh_session(force=False)
 
 
+def signed_in_now():
+    """Whether this run has signed in already. Never asks the network, so the window thread can ask."""
+    return bool(_access_token and _current_user)
+
+
 def may_be_logged_in():
     """True if signed in, or a saved sign-in could be resumed. Local checks only:
     is_logged_in() may exchange the saved token over the network, which is not

@@ -435,6 +435,50 @@ def test_a_text_to_the_very_name_he_said_goes_straight_out_and_a_guess_asks():
     assert [j["do"] for j in jobs] == ["chat_find"]
 
 
+def test_a_channel_needs_its_server_and_the_answer_is_honest():
+    """"general" was a stranger on Discord, and @everyone went to him."""
+    jobs = []
+
+    def send(job):
+        jobs.append(job)
+        return {"label": "Message #general", "who": "#general in The Normal Bois", "server": "The Normal Bois", "channel": "general"} if job["do"] == "chat_find" else {"said": said}
+    with pytest.raises(ValueError, match="say which with server"):
+        hands._message({"to": "general", "text": "@everyone call?"}, [], lambda q: True, send)
+    assert not jobs
+    said = "Sent"
+    assert hands._message({"to": "general", "text": "@everyone call?", "server": "normal boys"}, [], lambda q: True, send) == "Sent to #general in The Normal Bois: @everyone call?"
+    assert jobs[0]["server"] == "normal boys" and jobs[0]["channel"] and jobs[1]["server"] == "The Normal Bois"
+    asked = []
+    hands._message({"to": "#general", "text": "hi", "server": "The Normal Bois"}, [], lambda q: asked.append(q), send)
+    assert not asked                                         # exactly what he named: straight out
+    with pytest.raises(ValueError, match="he said no"):
+        hands._message({"to": "general", "text": "hi", "server": "normal boys"}, [], lambda q: asked.append(q), send)
+    assert asked == ["Send to #general in The Normal Bois?\n\nhi"]
+    said = "Left the box, but it doesn't show in the chat yet"
+    assert not hands._message({"to": "general", "text": "hi", "server": "normal boys"}, [], lambda q: True, send).startswith("Sent")
+
+
+def test_yes_press_enter_is_a_yes(monkeypatch):
+    import assistant
+    import qt_gui_thread
+    pressed = []
+    box = type("Box", (), {"accept": lambda self: pressed.append("yes"), "reject": lambda self: pressed.append("no")})()
+    monkeypatch.setattr(qt_gui_thread, "run_on_gui_thread", lambda work: work())
+    for said, what in (("Yes, please press enter. What are you doing?", "yes"), ("Yes, press enter. What do you think?", "yes"), ("yes", "yes"),
+                       ("Yes, send it, send it, send it, stop popping that thing up, it's annoying me.", "yes"), ("No, don't send that", "no"),
+                       ("yes but send it to Kyle instead", None), ("yeah I know what you mean", None), ("where did you send it?", None)):
+        pressed.clear()
+        assistant._open.update(box=box, at=assistant.time.monotonic())
+        assert assistant.answered(said) == bool(what) and pressed == ([what] if what else []), said
+    assistant._open["box"] = None
+
+
+def test_discord_is_only_written_to_with_message(monkeypatch):
+    for a in ({"do": "key", "app": "Discord", "keys": "enter"}, {"do": "type", "app": "Discord", "n": 1, "text": "hi", "enter": True}):
+        with pytest.raises(ValueError, match="only message"):
+            hands.do(a, lambda q: True, lambda work: work(), send=lambda job: {"field": "Message #general", "label": "", "process": "Discord.exe"})
+
+
 def test_opening_an_app_is_not_the_end():
     told = []
     reply, lines = go(block({"do": "open_app", "app": "Discord"}) + "\nDiscord's open.",

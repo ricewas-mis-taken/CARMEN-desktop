@@ -150,6 +150,7 @@ def test_the_account_area_keeps_trying_when_signed_in_but_offline(qtbot, auth, m
     monkeypatch.setattr(account_widget.AccountArea, "_background_sync", lambda self: None)
     area = account_widget.AccountArea()
     qtbot.addWidget(area)
+    qtbot.waitUntil(lambda: not area._reconnecting, timeout=3000)
     assert area._reconnect_timer.isActive()
     assert "signing back in" in area._status_label.text().lower()
     monkeypatch.setattr(auth_manager, "_retry_not_before", 0.0)
@@ -167,8 +168,28 @@ def test_a_refused_saved_sign_in_goes_back_to_the_sign_in_button(qtbot, auth, mo
     auth.auth.outcomes = [ConnectionError("no network"), _Rejected("Invalid Refresh Token")]
     area = account_widget.AccountArea()
     qtbot.addWidget(area)
+    qtbot.waitUntil(lambda: not area._reconnecting, timeout=3000)
     assert area._reconnect_timer.isActive()
     monkeypatch.setattr(auth_manager, "_retry_not_before", 0.0)
     area._try_saved_login()
     qtbot.waitUntil(lambda: not area._reconnect_timer.isActive(), timeout=3000)
     assert area._signin_button.isVisibleTo(area)
+
+
+def test_opening_the_window_never_waits_for_the_internet(qtbot, auth, monkeypatch):
+    """Without internet the sign-in takes 20 s, and Carmen hung for all of it at every start."""
+    import threading
+    import time
+    import qt_gui_thread
+    import qt_ui.account_widget as account_widget
+    monkeypatch.setattr(qt_gui_thread, "_dispatcher", None)
+    qt_gui_thread.start()
+    auth.keyring[SAVED] = "refresh-0"
+    let_go = threading.Event()
+    monkeypatch.setattr(auth_manager, "is_logged_in", lambda: let_go.wait(5) and False)
+    began = time.monotonic()
+    area = account_widget.AccountArea()
+    qtbot.addWidget(area)
+    assert time.monotonic() - began < 1 and "signing in" in area._status_label.text().lower()
+    let_go.set()
+    qtbot.waitUntil(lambda: not area._reconnecting, timeout=3000)

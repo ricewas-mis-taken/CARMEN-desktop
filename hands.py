@@ -46,6 +46,8 @@ _stop = threading.Event()
 _lock = threading.Lock()
 _worker = None
 _answers = None
+_USE_MESSAGE = "on Discord only message(to, text, server, voice) writes: it opens the right place, sends it and checks that it went out. Typed and entered by hand it stays in the box"
+_CHANNELISH = re.compile(r"#?(?:general|chat|lounge|announcements?|(?:general )?voice(?: (?:channel|chat))?|off-?topic|memes)", re.I)
 SEND_TO = "Send to "             # how the question before a text starts: he can answer that one out loud
 doing = ""                       # what the little strip says; "" when Claude isn't using anything
 
@@ -210,10 +212,14 @@ def do(a, confirm, on_gui, send=None):
         no = not_in_claude(a, about.get("label", ""), about.get("process", ""))
         if no:
             raise ValueError(no)
+        if what == "type" and process_aliases.same_process(app, "discord") and re.match("message ", about.get("field", ""), re.I):
+            raise ValueError(_USE_MESSAGE)
         question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
     else:
         if not_in_claude(a):
             raise ValueError(not_in_claude(a))
+        if what == "key" and process_aliases.same_process(app, "discord") and keys(a["keys"])[-1] == "enter":
+            raise ValueError(_USE_MESSAGE)
         question = "" if what == "key" and keys(a["keys"])[-1] in _ALONE else asks_first(a)
     if question and not confirm(question):
         raise ValueError("he said no")
@@ -302,14 +308,22 @@ def _message(a, blocked, confirm, send):
     if str(a.get("app") or "discord").strip().lower() != "discord":
         raise ValueError(f"message only knows Discord. For {a['app']} use look, press and type")
     doing = f"Claude is texting {to[:40]}"
-    chat = send({"do": "chat_find", "to": to, "blocked": blocked})
-    letters = lambda name: re.sub(r"[^a-z0-9]", "", name.casefold())
-    # the chat he named goes straight out; a near guess ("aiden" for Aidan) could be a stranger, so he sees it first
-    if letters(chat["who"]) != letters(to) and not confirm(f"{SEND_TO}{chat['who']}?\n\n{text}"):
+    server, voice = " ".join(str(a.get("server") or "").split())[:80], bool(a.get("voice"))
+    everyone = bool(re.search(r"@(?:everyone|here)\b", text, re.I))
+    if not server and not voice and _CHANNELISH.fullmatch(to):
+        raise ValueError(f"{to} is a channel, and every server has one: say which with server, and voice true for a voice channel's chat. A person of that name is a stranger")
+    chat = send({"do": "chat_find", "to": to, "blocked": blocked, **({"server": server} if server else {}), **({"voice": True} if voice else {}),
+                 **({"channel": True} if everyone else {})})
+    letters = lambda name: re.sub(r"[^a-z0-9]", "", str(name or "").casefold())
+    # the chat he named goes straight out; a near guess ("aiden" for Aidan, a server he didn't name) could be the wrong one, so he sees it first
+    sure = letters(chat["channel"]) == letters(to) and letters(chat["server"]) == letters(server) if chat.get("server") else letters(chat["who"]) == letters(to)
+    if not sure and not confirm(f"{SEND_TO}{chat['who']}?\n\n{text}"):
         raise ValueError("he said no, so nothing was sent")
     if _stop.is_set():
         raise ValueError("he said stop, so nothing was sent")
-    send({"do": "chat_send", "label": chat["label"], "text": text, "blocked": blocked})
+    said = send({"do": "chat_send", "label": chat["label"], "text": text, "blocked": blocked, **({"server": chat["server"]} if chat.get("server") else {})}).get("said")
+    if said and said != "Sent":
+        return f"{said}: {text} (to {chat['who']})"
     return f"Sent to {chat['who']}: {text}"
 
 
