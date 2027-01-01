@@ -682,9 +682,42 @@ def _say(text, expect=False, keep=True):
     if not _send(say=text, **({"expect": True} if expect else {})):
         return False
     _state["speaking"] += 1
+    _watch_escape()
     if keep:
         _remember("carmen", text)
     return True
+
+
+_escape_watch = None
+
+
+def _escape_down():
+    if sys.platform == "win32":
+        import ctypes
+        return bool(ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000)
+    if sys.platform == "darwin":
+        import Quartz
+        return bool(Quartz.CGEventSourceKeyState(Quartz.kCGEventSourceStateHIDSystemState, 53))
+    return False
+
+
+def _until_quiet(down=_escape_down, sleep=time.sleep):
+    """While it talks, Esc anywhere shuts it up. Only looked at then, and the key still does what it always did."""
+    was = down()                            # one already held from before doesn't count
+    while speaking():
+        now = down()
+        if now and not was:
+            _event({"stop": True, "said": "", "over": True})
+            return
+        was = now
+        sleep(0.04)
+
+
+def _watch_escape():
+    global _escape_watch
+    if _escape_watch is None or not _escape_watch.is_alive():
+        _escape_watch = threading.Thread(target=_until_quiet, daemon=True, name="escape-quiets")
+        _escape_watch.start()
 
 
 def asks(question):

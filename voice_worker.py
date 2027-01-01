@@ -227,6 +227,16 @@ class Ears:
         self._hand_over(text, heard=said or text)
         return True
 
+    def catch_stop(self, samples):
+        """The last moment of sound while Claude is talking. A "stop" in it that Claude isn't saying itself is his, however
+        quietly he said it: waiting for him to be louder than the speakers misses it."""
+        said = _words(self._write(samples)) & {"stop", "shut", "quiet", "shush", "hush", "enough"}
+        if not said - self._saying:
+            return False
+        self.expect()
+        self._tell(stop=True, said=" ".join(sorted(said - self._saying)), over=True)
+        return True
+
     def _maybe(self, samples, text):
         """Nobody was named. Only his own voice, and only a question or an order, goes on to be judged."""
         if len(samples) < GUESS_SECONDS * RATE or not getattr(self.like_him, "known", True):
@@ -597,7 +607,7 @@ def main(folder):
                         pass
                 with mic.open(took):
                     emit(listening=True)
-                    quiet, fed, lately, held = time.monotonic(), 0, np.zeros(0, dtype=np.float32), 0.0
+                    quiet, fed, lately, held, checked = time.monotonic(), 0, np.zeros(0, dtype=np.float32), 0.0, 0.0
                     while listening["on"]:
                         try:
                             chunk = heard.get(timeout=1)
@@ -613,6 +623,11 @@ def main(folder):
                             if teaching["now"] is None:
                                 meter.piece(vad.is_speech_detected() and (not ears.speaking or ears.cut is not None), level,
                                             bool(ears._awake_until) or ears.cut is not None, lambda: him.known and him(lately[-RATE:]))
+                            if ears.speaking and ears.cut is None and teaching["now"] is None and vad.is_speech_detected() and quiet - checked > 0.6:
+                                checked = quiet
+                                if ears.catch_stop(lately[-RATE * 3 // 2:]):
+                                    mouth.hush()
+                                    vad, fed, lately = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), 0, lately[:0]
                             if not ears.speaking:
                                 barge.silence(level)
                             elif teaching["now"] is None and ears.cut is None and barge.heard(quiet, level):
