@@ -109,5 +109,10 @@ def cuts_off(text):
     return is_stop(text) or (0 < len(words) <= 4 and bool(_CUT.match(words[0])) and not text.rstrip().endswith("?"))
 
 
+# these mean quiet wherever they are in a short sentence, whatever is said around them
+_SHUT = re.compile(r"\b(?:shut (?:the \w+ )?up|shut it|stop (?:talking|speaking|it already)|be quiet|shush|zip it|stfu)\b|\b(?:stop|quiet|enough)\W+(?:stop|quiet|enough)\b", re.I)
+
+
 def is_stop(text):
-    return bool(_QUIET.match(str(text or "").strip()))
+    text = str(text or "").strip()
+    return bool(_QUIET.match(text)) or (len(text.split()) <= 12 and bool(_SHUT.search(text)))
