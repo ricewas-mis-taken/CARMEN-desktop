@@ -133,6 +133,7 @@ class Worker:
         self._user32 = user32 or getattr(getattr(ctypes, "windll", None), "user32", None)
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
+        self._pretending = set()     # windows that were told they are the active one
         self._wants_front = False    # while held keys are sent: then it really has to be in front for a moment
         self._woken = {}             # handle of a window that was minimized -> how it was
 
@@ -335,6 +336,10 @@ class Worker:
         self._sleep(0.3)
 
     def _rest(self):
+        pretending, self._pretending = self._pretending, set()
+        for handle in pretending:
+            if self._user32.GetForegroundWindow() != handle:
+                self._active(handle, False)
         woken, self._woken = self._woken, {}
         if self._previews is not None:
             self._previews.hide()
@@ -475,7 +480,7 @@ class Worker:
         if not old or enter and not handle:
             return False
         try:
-            if web and not old.Select(1, waitTime=0.05):                           # the cursor goes in it, the window stays where it is
+            if web and not self._cursor_in(window, control):       # the cursor goes in it, the window stays where it is
                 return False
             there = control.GetPattern(self._ui.PatternId.ValuePattern)
             value = str(there.Value or "").strip() if there else ""
@@ -515,6 +520,7 @@ class Worker:
         window = self._window(app, blocked) if app else None
         if window is not None and len(parts) == 1 and self._user32 is not None and self._web(window) and parts[0] not in hands._ALONE:
             self._wake(window)
+            self._active(window.NativeWindowHandle)
             self._post(window.NativeWindowHandle, CODES.get(parts[0]) or ord(parts[0].upper()))
             return f"Pressed {combo}"
         if window is None and parts[-1] not in hands._ALONE:
@@ -656,27 +662,35 @@ class Worker:
         raise ValueError("it is typed but Discord didn't send it")
 
     def _type_in(self, window, control, label, text):
-        """Real letters in that box, looked at afterwards. A window that came up and was put back takes no letters until the cursor
-        moves, and the cursor only moves when it was somewhere else: so the page gets it in between."""
-        for again in (False, True, True):
-            if again:
-                self._sleep(0.35)
-                page = next((make for make, kind, _name in self._named(window) if kind == "Document"), None)
-                if page:
-                    self._cursor_in(page())
-                    self._sleep(0.15)
-            if not self._cursor_in(control):
-                continue
-            for _ in range(len(self._written(control, label))):
-                self._post(window.NativeWindowHandle, 8)
-            self._letters_to(window, text)
-            if self._arrived(control, label, text):
-                return True
+        """Real letters in that box, looked at afterwards, and once more when they didn't land."""
+        for _ in range(3):
+            if self._cursor_in(window, control):
+                for _ in range(len(self._written(control, label))):
+                    self._post(window.NativeWindowHandle, 8)
+                self._letters_to(window, text)
+                if self._arrived(control, label, text):
+                    return True
+            self._sleep(0.3)
         return False
 
-    def _cursor_in(self, control):
+    def _cursor_in(self, window, control):
+        """An app built on Chrome brings itself up when the cursor is put in it, and takes no letters after it was put back. Told
+        first that it is the active window, it does neither: 10 of 10 on a real Windows, 5 of 10 without."""
         old = self._old_way(control)
-        return bool(old and old.Select(1, waitTime=0.1))
+        if self._web(window):
+            self._active(window.NativeWindowHandle)
+        return bool(old and old.Select(1, waitTime=0.05))
+
+    def _active(self, handle, yes=True):
+        """Only says so; Windows' real front window stays what it is. _rest takes it back, or Discord would think he is reading it."""
+        if yes:
+            self._pretending.add(handle)
+            self._user32.PostMessageW(handle, 0x0006, 1, 0)     # WM_ACTIVATE, WM_SETFOCUS
+            self._user32.PostMessageW(handle, 0x0007, 0, 0)
+            self._sleep(0.05)
+        else:
+            self._user32.PostMessageW(handle, 0x0008, 0, 0)     # WM_KILLFOCUS, WM_ACTIVATE
+            self._user32.PostMessageW(handle, 0x0006, 0, 0)
 
     def _arrived(self, control, label, text):
         for _ in range(8):
@@ -748,7 +762,7 @@ class Worker:
         try:
             yield
         finally:
-            if self._woken or self._previews is not None:
+            if self._woken or self._pretending or self._previews is not None:
                 self._sleep(0.2)
                 self._rest()
 

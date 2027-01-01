@@ -51,43 +51,11 @@ def send(to, text, state):
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
     b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
     print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
-
-win=W._whole(D()); H=win.NativeWindowHandle; C=W._field(hands_worker._COMPOSER)
-def comp(): m=C(W._named(win)); return m[0](), m[1]
-def cleanup():
-    u.ShowWindow(H,4); u.SetForegroundWindow(H); time.sleep(.5); c,l=comp(); W._cursor_in(c); time.sleep(.2)
-    for _ in range(len(W._written(c,l))): W._post(H,8)
-    time.sleep(.2); u.ShowWindow(N,3); reset()
-def steal():                         # it was really in front, and is put back
-    u.keybd_event(0x12,0,0,0); u.keybd_event(0x12,0,2,0); u.SetForegroundWindow(H); time.sleep(.05); u.SetForegroundWindow(N); time.sleep(.3)
-def sel(c): W._cursor_in(c)
-def fake(c):
-    u.SendMessageW(H,0x0006,1,0); u.SendMessageW(H,0x0007,0,0)
-def fakep(c):
-    u.PostMessageW(H,0x0006,1,0); u.PostMessageW(H,0x0007,0,0); time.sleep(.05)
-def app(c): u.SendMessageW(H,0x001C,1,0); fake(c)
-def ncact(c): u.SendMessageW(H,0x0086,1,0); fake(c)
-ways={"select":(sel,),"fake+select":(fake,sel),"select+fake":(sel,fake),"fake only":(fake,),"posted fake+select":(fakep,sel),"app+select":(app,sel),"ncactivate+select":(ncact,sel)}
-import collections
-ok=collections.Counter(); took=collections.Counter(); lost=collections.Counter(); R=5
-W._wake(win); W._previews and None
-for k in range(R):
-    for before in ("quiet","stolen"):
-        for name,steps in ways.items():
-            cleanup(); W._rest(); W._wake(win)
-            if before=="stolen": steal()
-            c,l=comp(); seen=[]; go=[1]
-            def look():
-                while go: seen.append(u.GetForegroundWindow()); time.sleep(.003)
-            th=threading.Thread(target=look); th.start(); t0=time.time()
-            try:
-                with W._unseen(win):
-                    for s in steps: s(c)
-                    W._letters_to(win,"abc def"); time.sleep(.5); got=W._written(c,l)
-                    before_t=D().Name; W._post(H,13); time.sleep(.5); sent=D().Name!=before_t
-            except Exception as e: got=repr(e)[:60]; sent=False
-            go.clear(); th.join(); ok[before,name]+= got=="abc def" and sent; lost[before,name]+=any(h!=N for h in seen)
-for key in ok: print("---", *key, "| worked", ok[key], "of", R, "| came up", lost[key], flush=True)
-for b in ("quiet","stolen"):
-    for n in ways:
-        if (b,n) not in ok: print("--- never", b, n)
+for st in ("covered","minimized","covered again","minimized","noButton","noButton again"):
+    if st=="noButton":
+        subprocess.run(["taskkill","/f","/im","msedge.exe"],capture_output=True); time.sleep(2)
+        subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+"#nofind"]); time.sleep(7)
+    send("Ion","yo im running 20 min late", st); send("Aidan","its me lol", st); send("ethan","ok \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
+# a draft of his own
+b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), 2); print("--- box", b and b[1])
+for l in open("private/discord_seen.txt",encoding="utf-8").read().splitlines()[:25] if os.path.exists("private/discord_seen.txt") else []: print("--- seen", l)
