@@ -19,7 +19,7 @@ HELP = (
     "to let something in.\n"
     "ALSO: pomodoro(focus, break, cycles, lock), switch_session, end_waiting_session(name), set_task(name, to, recurrence, "
     "archived), cash_in(name, minutes), add_topic(name), add_problem(topic, subject, name, stars, notes), "
-    "set_aside(name, out true/false), delete_problem(name), log_review(name, minutes, solved true/false), "
+    "set_aside(name, out true/false), delete_problem(name), log_review(name, minutes, solved true/false, unsure 1-5 when he says how unsure he is: 1 is sure), "
     "delete_event(title), edit_event(title, start, end), answer_request(name, accept), "
     "voice(speak, listen, answer_without_name, speed, voice), other_apps(on false).")
 
@@ -344,10 +344,12 @@ def run(a, confirm):
         if solved is None or not 0 < minutes <= 600:
             raise ValueError("it needs the minutes and whether he solved it alone")
         # it moves the schedule and the score, so he sees exactly what is about to be logged
-        if not confirm(f"Log {problem['name']}: {minutes} minutes, {'solved alone' if solved else 'needed help'}?"):
+        unsure = max(1, min(5, int(a.get("unsure") or 3)))
+        said = f", uncertainty {unsure}" if a.get("unsure") else ""
+        if not confirm(f"Log {problem['name']}: {minutes} minutes, {'solved alone' if solved else 'needed help'}{said}?"):
             return f"Kept {problem['name']} as it was"
-        review_store.finish_review_for_problem(problem["id"], minutes * 60, self_solved=bool(solved))
-        return f"Logged {problem['name']}"
+        review_store.finish_review_for_problem(problem["id"], minutes * 60, self_solved=bool(solved), shakiness=unsure)
+        return f"Logged {problem['name']}{said}"
     if do in ("delete_event", "edit_event"):
         import calendar_store
         event = _event(a["title"])
