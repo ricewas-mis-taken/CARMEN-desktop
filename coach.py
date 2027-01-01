@@ -8,6 +8,7 @@ at that one window, and the picture is deleted straight away. Nothing is watched
 Claude answers in JSON and has no way to act: it can say something, make blocks longer or shorter, move or add
 one, and close a site he opened mid-block. Carmen checks and does it. The plan is only changed on the computer
 that has the plan folder; other computers still watch their own screen."""
+import contextlib
 import json
 import logging
 import os
@@ -784,7 +785,9 @@ def _quick_reply(text, overheard, now):
         say("me", text, now)
     if found:
         try:
-            say("claude", found[1](), done=True)
+            with voice.at_work():
+                done = found[1]()
+            say("claude", done, done=True)
             return True
         except Exception as e:
             logger.warning("instant: %s", e)
@@ -793,7 +796,8 @@ def _quick_reply(text, overheard, now):
                 return True
             text = f"{text}\n(Carmen already tried by itself: {e}.)"
     speaker = voice.speaker()
-    answer = assistant.handle(text, overheard=overheard, heard=speaker.heard if speaker else None)
+    with voice.at_work() if overheard is None or "a moment ago" in overheard else contextlib.nullcontext():
+        answer = assistant.handle(text, overheard=overheard, heard=speaker.heard if speaker else None)
     if answer is None:
         return None
     if answer == IGNORED:

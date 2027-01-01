@@ -384,6 +384,8 @@ def main():
     def show_work():
         from qt_ui import work_panel
         qt_gui_thread.run_on_gui_thread(work_panel.show)
+    from qt_ui import voice_dots
+    voice_dots.start()                  # three dots while it works, a bar that moves with his voice
     work_list.listener = show_work      # what he asked for in one go, on the left of the screen
     coach.start(stop_event)             # reads what he submits and what is on the screen during a block
 

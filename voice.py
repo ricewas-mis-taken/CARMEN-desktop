@@ -37,7 +37,7 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 _worker = None
-_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": ""}
+_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0}
 
 
 def settings():
@@ -237,9 +237,43 @@ def _read(worker):
         _state.update(listening=False, speaking=0, teach="", note="The voice stopped. Flip the switch to start it again.")
 
 
+def _hear_him(level):
+    """For the bar at the bottom of the screen. Not while he is in a call: then he is talking to people."""
+    if level and not _state["level"]:
+        _state["hidden"] = not _state["asked"] and in_call()
+    _state.update(level=0.0 if _state.get("hidden") else level, level_at=time.monotonic())
+
+
+def hears():
+    """How loud he is right now while he talks to it, 0 when he isn't."""
+    return _state["level"] if time.monotonic() - _state["level_at"] < 0.6 else 0.0
+
+
+class at_work:
+    """`with at_work():` while an answer is being made: the dots at the bottom of the screen."""
+
+    def __enter__(self):
+        with _lock:
+            _state["working"] += 1
+
+    def __exit__(self, *_error):
+        with _lock:
+            _state["working"] -= 1
+
+
+def working():
+    """Claude is on something for him and isn't talking about it yet."""
+    import hands
+    import planner_chat
+    import work_list
+    return bool(hands.doing) or work_list.active() or ((_state["working"] > 0 or planner_chat.busy()) and not speaking())
+
+
 def _event(what):
     if "listening" in what:
         _state.update(listening=what["listening"], note="")
+    elif "level" in what:
+        _hear_him(what["level"])
     elif what.get("teach"):
         _state.update(teach=f"{what['at']} of {what['of']}: {what['teach']}", note="")
     elif what.get("taught"):
