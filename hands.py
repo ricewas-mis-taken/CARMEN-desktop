@@ -76,6 +76,8 @@ def wanted(actions):
 def stop():
     """"Claude, stop", or Stop on the strip: nothing more is pressed."""
     _stop.set()
+    import browse
+    browse.stop()
 
 
 # --- the rules ---

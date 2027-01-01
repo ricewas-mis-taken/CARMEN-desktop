@@ -20,6 +20,9 @@ HELP = (
     "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
     "add_block(title, minutes, start, todo, day 'YYYY-MM-DD' if not today; leave start out and Carmen finds the place, at the end of the "
     "day too: his evening then starts later), remove_block(title) for today's plan, "
+    "browse(task): USE THIS for anything that needs looking around a website (Canvas, schedules, grades, forms to read, finding "
+    "something on a page). It is Claude in Chrome on his own Chrome: give it the whole task in your own words, with the site and what "
+    "to find, say one short sentence, and it reports back by itself. Don't do that with look and press. "
     "open_url(url), search_web(query) which searches in Chrome and shows you the page, to press and type on from there, search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), app_volume(app, to percent or by plus or minus percent) for one program only, later(at 'HH:MM', what) which makes you "
     "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), spotify(what: in his words, an album, playlist, artist, mood, queue, shuffle, like), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
@@ -314,6 +317,13 @@ def _run(a, confirm, open_page):
         from urllib.parse import quote_plus
         url = str(a["url"]).strip() if do == "open_url" else f"https://www.youtube.com/results?search_query={quote_plus(str(a['query']))}"
         return f"Opened {_open_site(url)}"
+    if do == "browse":
+        import browse
+        import memory
+        import plan_inbox
+        folder = plan_inbox.plan_folder()
+        browse.start(str(a["task"])[:2000], memory.brief(folder) if folder else "")
+        return "Looking in Chrome, I'll tell you what I find"
     if do == "remember":
         import memory
         import plan_inbox
