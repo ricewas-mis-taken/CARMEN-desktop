@@ -42,6 +42,13 @@ def isolate_planner_chat(tmp_path, monkeypatch):
     import hands
     monkeypatch.setattr(hands, "SETTINGS", str(tmp_path / "planner_chat" / "hands.json"))
     monkeypatch.setattr(hands, "_worker", None)
+    import quick
+
+    def no_claude(*a, **k):
+        raise RuntimeError("no Claude in tests")
+    monkeypatch.setattr(quick, "_live", None)
+    monkeypatch.setattr(quick, "RULES_PATH", str(tmp_path / "planner_chat" / "quick_rules.txt"))
+    monkeypatch.setattr(quick, "warm", no_claude)
     import voice
     monkeypatch.setattr(voice, "SETTINGS", str(tmp_path / "planner_chat" / "voice.json"))
     monkeypatch.setattr(voice, "FOLDER", str(tmp_path / "planner_chat" / "voice"))

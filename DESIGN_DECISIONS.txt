@@ -1749,3 +1749,16 @@ says may be a follow-up. The small model that judged first is gone: the coach it
 before it and either answers or stays silent, one call instead of two and with all it knows. "Not you", a repeat with the
 name, and buttons in Voice are kept as examples on this computer. The last 30 things heard are kept in memory only.
 Advice he heard in the last 45 minutes is dropped from the end of an answer even in new words. No extension counterpart.
+
+2026-12-31 — He talks to a Claude that stays awake, and music needs none
+His log: 11 s to pause music, over two minutes without an answer to "play Sweater Weather". Every sentence started a new
+Claude Code, sometimes one per step. quick.py keeps one process open all day (stream-json in and out, a faster model at low
+effort), sends his situation once and then only what changed, puts screen pictures straight into the message, and speaks the
+first sentence while the rest is written. Planning a day still goes to the stronger one.
+instant.py and music.py do music on this computer: Windows' media controls pause in about 0.01 s (checked on a real Windows
+machine), and a song by name is looked up first (Deezer, else iTunes: only the song name is sent) so that it is the version
+people listen to most, then played in Spotify by the button with that song and that artist, and checked against what is
+playing. Questions are answered by silent web search; pages open only when he says open, show or watch.
+It asks first only for what reaches other people, costs money or can't be undone. Before, "Join", "Accept", "Yes" and every
+Enter asked. Rejected: Spotify's own API (he would have to register an app) and a hidden browser for pages that need his
+sign-in (it would not be signed in); the extension could read those in a background tab, which is not built yet.

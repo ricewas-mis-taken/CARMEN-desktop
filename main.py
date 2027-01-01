@@ -430,7 +430,9 @@ def main():
 
     voice.stop()                        # the microphone goes with Carmen
     import hands
+    import quick
     hands.close()
+    quick.close()
     stop_event.set()
     if (auto_updater.restart_was_requested() or dev_watcher.restart_was_requested()
             or code_watcher.restart_was_requested() or update_center.relaunch_was_requested()):

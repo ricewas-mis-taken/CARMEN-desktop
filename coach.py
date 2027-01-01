@@ -86,10 +86,10 @@ def on_message(listener):
     _listeners.append(listener)
 
 
-def say(who, text, now=None, done=False):
+def say(who, text, now=None, done=False, spoken=False):
     """`done` ends the talk: the card closes by itself once he has had time to read it."""
     now = now or datetime.now()
-    message = {"at": now.isoformat(), "who": who, "text": text, **({"done": True} if done else {})}
+    message = {"at": now.isoformat(), "who": who, "text": text, **({"done": True} if done else {}), **({"spoken": True} if spoken else {})}
     with _lock:
         data = _load()
         data["thread"] = (data.get("thread", []) + [message])[-KEEP:]
@@ -712,14 +712,50 @@ def _show_his_words(new, now):
         _save(data)
 
 
+def _quick_reply(text, overheard, now):
+    """True when he is answered, False when it wasn't for Claude, None when the slower way has to do it."""
+    import assistant
+    import instant
+    import voice
+    found = instant.find(text) if overheard is None else None
+    if overheard is None:
+        say("me", text, now)
+    if found:
+        try:
+            say("claude", found[1](), done=True)
+            return True
+        except Exception as e:
+            logger.warning("instant: %s", e)
+            if found[0] != "song":
+                say("claude", f"That didn't work: {e}.", done=True)
+                return True
+            text = f"{text}\n(Carmen already tried by itself: {e}.)"
+    speaker = voice.speaker()
+    answer = assistant.handle(text, overheard=overheard, heard=speaker.heard if speaker else None)
+    if answer is None:
+        return None
+    if answer == IGNORED:
+        return False
+    if overheard is not None:
+        say("me", text, now)
+    told = bool(speaker and speaker.spoke and answer[0].startswith(speaker.spoke[0]))
+    say("claude", answer[0] if told else _not_again(answer[0], now), done=answer[1], spoken=told)
+    return True
+
+
 def reply(text, sessions=None, now=None, ask_fn=ask, helper=None, overheard=None):
     """He wrote back, or said something out loud. The coach handles his day; anything else goes to the Claude who can."""
     import assistant
     if sessions is None:
         import session_manager as sessions
     now = now or datetime.now()
+    if ask_fn is ask and helper is None:
+        answered = _quick_reply(text, overheard, now)
+        if answered is not None:
+            return answered
     if overheard is None:
-        say("me", text, now)
+        if not any(m["who"] == "me" and m["text"] == text for m in thread()[-1:]):
+            say("me", text, now)
         outcome = HAND_OVER if assistant.wants_more(text) else _consider(
             f"He wrote to you: {text}\nAnswer him: say must not be empty.", sessions, now, ask_fn, can_hand_over=True)
     else:                                # said out loud without a name: first whether it was for Claude at all

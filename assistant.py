@@ -1,6 +1,7 @@
 """What Claude does when he asks for more than a change to the day: look something up, open something, remember it, or
 use any part of Carmen. It is the Ask Claude conversation, reached from the card or by voice."""
 import logging
+import os
 import re
 import shutil
 import threading
@@ -65,15 +66,26 @@ def use_hands(folder, reply, on_gui=_on_gui, step=None):
     return hands.finish(folder, reply, on_gui, lambda question: on_gui(lambda: ask_him(question)), step or planner_chat.step)
 
 
-def handle(text, on_gui=_on_gui, put=None, step=None):
-    """Does it. Returns (what to tell him, whether that ends the talk), or None if Claude could not be reached."""
+def _quick(folder, text, look=None, note="", heard=None):
+    import quick
+    names = sorted(n for n in os.listdir(look) if n.endswith(".jpg")) if look else []
+    return quick.ask(folder, text, (look, names) if look else None, heard, note)
+
+
+def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None):
+    """Does it. Returns (what to tell him, whether that ends the talk), IGNORED if it wasn't for Claude, or None if Claude
+    could not be reached. `heard` gets the answer while it is being written."""
+    import coach
     import plan_actions
     import planner_chat
+    import quick
+    import screens
     folder = plan_inbox.plan_folder()
     if not folder:
         return "This computer has no brain folder set up, so I can't do that here.", True
-    import screens
-    put = put or planner_chat.ask
+    extra = {k: v for k, v in (("note", overheard), ("heard", heard)) if v} if put is None else {}
+    if put is None:
+        put, step = _quick, step or quick.step
     if screens.wanted(text):                 # he means what he sees: look right away
         try:
             pictures = screens.take()
@@ -81,14 +93,22 @@ def handle(text, on_gui=_on_gui, put=None, step=None):
             logger.warning("no look at the screens", exc_info=True)
             return f"I can't see your screens: {e}.", True
         try:
-            ok, reply = put(folder, f"{text}\n({screens.words(*pictures)})", look=pictures[0])
+            ok, reply = put(folder, f"{text}\n({screens.words(*pictures)})" if put is not _quick else f"{text}\n(Above: his screens right now, left to right.)",
+                            look=pictures[0], **extra)
         finally:
             shutil.rmtree(pictures[0], ignore_errors=True)
     else:
-        ok, reply = put(folder, text)
+        ok, reply = put(folder, text, **extra)
+    if ok and reply.strip().strip("`.").upper().startswith(quick.IGNORE):
+        return coach.IGNORED
+    if ok and reply.strip().upper().startswith(quick.PLANNER):
+        ok, reply = planner_chat.ask(folder, text)
+        step, heard = planner_chat.step, None
     if not ok:
         logger.warning("assistant: %s", reply[:200])
         return None
+    if heard:
+        heard(reply, over=True)
     reply, _lines = use_hands(folder, reply, on_gui, step)
     said, actions = plan_actions.split(reply)
     results = on_gui(lambda: plan_actions.execute(actions, confirm=ask_him, open_page=open_page)) if actions else []

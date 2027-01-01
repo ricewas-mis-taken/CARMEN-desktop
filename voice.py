@@ -112,6 +112,18 @@ def change(**switches):
 
 def start():
     """With Carmen: as he left it. An update that needs another file fetches it here."""
+    def wake_up():
+        import quick
+        try:
+            quick.warm()
+        except Exception as e:
+            logger.info("no quick Claude: %s", e)
+        try:
+            import music
+            music.prepare()
+        except Exception:
+            logger.info("no media controls", exc_info=True)
+    threading.Thread(target=wake_up, daemon=True, name="quick-warm").start()
     if settings()["speak"] or settings()["listen"]:
         change()
 
@@ -308,8 +320,10 @@ def heard(text, reply=None):
         _state["asked"] = True              # asked out loud: answered out loud, even with the coach's voice off
         waiting.daemon = True
         waiting.start()
+        began = time.monotonic()
         try:
             (reply or coach.reply)(text)
+            _took(text, time.monotonic() - began)
         finally:
             waiting.cancel()
             _state["asked"] = False
@@ -348,6 +362,13 @@ def learn(text, for_claude):
 def _wrote(text, what):
     _lately.append((time.strftime("%H:%M"), text, what))
     del _lately[:-30]
+
+
+def _took(text, seconds):
+    for i in range(len(_lately) - 1, -1, -1):
+        if _lately[i][1] == text and _lately[i][2].startswith("answered"):
+            _lately[i] = (*_lately[i][:2], f"answered in {seconds:.1f} s")
+            return
 
 
 def lately():
@@ -412,6 +433,10 @@ def guessed(text, kind, reply=None, call=None, now=None):
     if not settings()["guess"] or _state["teach"]:
         return False
     talking = now - _guesses["answered"] < TALKING and len(text.split()) > 1
+    import instant
+    quick_one = instant.find(text)
+    if quick_one and (quick_one[0] != "song" or talking or "spotify" in text.lower()):
+        kind = "sure"                                    # "pause the music": nobody else can do that
     if not kind and not talking:
         _wrote(text, "left alone: not a question or an order")
         return False
@@ -458,11 +483,12 @@ def _was_it_me(text, talking, reply, now):
     if learned["no"]:
         about += f"These were not: {json.dumps(learned['no'][-10:])}. "
     _state["asked"] = True
+    began = time.monotonic()
     try:
         answered = bool((reply or coach.reply)(text, overheard=about))
     finally:
         _state["asked"] = False
-    _wrote(text, "answered" if answered else "left alone: Claude thought it wasn't for it")
+    _wrote(text, f"answered in {time.monotonic() - began:.1f} s" if answered else "left alone: Claude thought it wasn't for it")
     if answered:
         _guesses.update(answered=time.monotonic() if reply is None else now, last=text)
     return answered
@@ -480,8 +506,21 @@ def _say(text, expect=False):
     return True
 
 
+def speaker():
+    """Says an answer while it is being written, when he asked out loud or has the voice on."""
+    if not (settings()["speak"] or _state["asked"]) or _worker is None or _worker.poll() is not None or _state["teach"]:
+        return None
+    import coach
+    import quick
+    from datetime import datetime
+    return quick.Speaker(lambda sentence, asks: _say(sentence, expect=asks),
+                         lambda first, sentence: coach._not_again(f"{first} {sentence}", datetime.now()) != first)
+
+
 def speaks(message):
     """Reads out what Claude says to him, when that is switched on (or he is talking to it), but not into a call."""
+    if message.get("spoken"):
+        return True                          # said while it was being written
     if message.get("who") != "claude" or not (settings()["speak"] or _state["asked"]):
         return False
     if _state["asked"]:
