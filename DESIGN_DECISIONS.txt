@@ -1811,3 +1811,11 @@ sentence that breaks off on a word like "to" or has no end is waited for (1.6 or
 aren't delayed. later.py does at its time what it said it would. update_carmen and relaunch_carmen are actions, and work
 without Claude too. It says no once at most, and it knows that the folder it is in is his Obsidian brain. Rejected: a longer
 pause for every sentence (everything gets slower). No extension counterpart.
+
+2026-12-31 — Songs play without Spotify coming up
+Opening spotify:search brought its window in front of whatever he was doing. Now its search box is filled in and the song's own
+button pressed where the window is, behind everything or minimized; closed, it is started minimized. Checked on a real Windows
+machine with a page built like Spotify's: about 1.5 s, and the window in front keeps the keyboard. That needs the older
+accessibility interface (LegacyIAccessible): the newer one's SetValue and Invoke both activate the window. A minimized
+window refuses that interface, so it is shown under every other window for the second it takes and minimized again. If the box isn't
+there, the address is opened as before and his window put back at once. No extension counterpart.
