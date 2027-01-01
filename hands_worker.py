@@ -107,6 +107,25 @@ class Shallow:
         self.NativeWindowHandle, self.Name, self.ProcessId = handle, name, pid
 
 
+_SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
+_FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
+_BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
+_COMPOSER = re.compile(r"^message (?:@|#)?\s*(.+)$", re.I)
+
+
+def _letters(text):
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def likeness(heard, name):
+    """0 to 1: how much a name on the screen is the one he said. The microphone writes names its own way."""
+    a, parts = _letters(heard), [_letters(name)] + [_letters(w) for w in re.split(r"[\s,|()@#]+", str(name))]
+    if not a:
+        return 0.0
+    import difflib
+    return max((1.0 if a == p else 0.9 if len(a) > 2 and p.startswith(a) else difflib.SequenceMatcher(None, a, p).ratio() if min(len(a), len(p)) > 3 else 0.0) for p in parts if p) if any(parts) else 0.0
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None, previews=Previews):
         self._make_previews, self._previews = previews, None
@@ -114,6 +133,8 @@ class Worker:
         self._user32 = user32 or getattr(getattr(ctypes, "windll", None), "user32", None)
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
+        self._pretending = set()     # windows that were told they are the active one
+        self._wants_front = False    # while held keys are sent: then it really has to be in front for a moment
         self._woken = {}             # handle of a window that was minimized -> how it was
 
     # --- finding a window ---
@@ -189,6 +210,14 @@ class Worker:
             return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
+        if what == "chat_find":
+            window = self._discord(blocked)
+            with self._unseen(window):
+                return self._chat_find(window, str(job["to"]), blocked)
+        if what == "chat_send":
+            window = self._discord(blocked)
+            with self._unseen(window):
+                return {"said": self._chat_send(window, str(job["label"]), str(job["text"]))}
         if what == "start_spotify":
             if self._spotify() is None:
                 self._start_spotify()
@@ -220,7 +249,8 @@ class Worker:
 
     def _look(self, app, blocked, find):
         window = self._window(app, blocked)
-        self._wake(window)
+        with self._unseen(window) if self._minimized(window) else contextlib.nullcontext():
+            self._wake(window)
         for again in (True, False):
             lines, controls = self._list(window, find)
             if len(controls) > 4 or find or not again:       # apps built on Chrome only list themselves once asked
@@ -295,8 +325,21 @@ class Worker:
                 if small:
                     self._previews.hide()                    # only a window that is already there notices them
                 self._previews.show()
+                if small:
+                    self._surely_awake(window)
             except Exception:                                # it still works when nothing covers it
                 self._previews = None
+
+    def _surely_awake(self, window):
+        """After being minimized it sometimes sleeps on. Asleep, it refuses even the cursor: then the previews come up again."""
+        for _ in range(5):
+            page = next((make for make, kind, _name in self._named(window) if kind == "Document"), None)
+            try:
+                if page is None or self._cursor_in(window, page()):
+                    return
+            except Exception:                                # that is what asleep looks like
+                pass
+            self._rouse()
 
     def _from_minimized(self, window):
         user32, handle = self._user32, window.NativeWindowHandle
@@ -307,6 +350,10 @@ class Worker:
         self._sleep(0.3)
 
     def _rest(self):
+        pretending, self._pretending = self._pretending, set()
+        for handle in pretending:
+            if self._user32.GetForegroundWindow() != handle:
+                self._active(handle, False)
         woken, self._woken = self._woken, {}
         if self._previews is not None:
             self._previews.hide()
@@ -332,20 +379,41 @@ class Worker:
 
     @contextlib.contextmanager
     def _unseen(self, window):
-        """Whatever in here makes that app come up: what he was in gets the front and the keyboard back."""
+        """Whatever in here makes that app come up, also a moment later: what he was in gets the front and the keyboard back at once.
+        Watched from the side, because a page can bring itself up long after the step that caused it."""
         before = self._front()
+        if before is None or before.NativeWindowHandle == window.NativeWindowHandle:
+            yield
+            return
+        over, held = threading.Event(), threading.Lock()
+
+        def check():
+            with held:
+                now = self._front()
+                if not self._wants_front and now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
+                    self._give_back(before, now.NativeWindowHandle)
+                    return True
+            return False
+
+        def watch():
+            while not over.wait(0.01):
+                try:
+                    check()
+                except Exception:                            # a window that just closed
+                    continue
+        watcher = threading.Thread(target=watch, daemon=True, name="front") if self._user32 is not None else None
+        if watcher:
+            watcher.start()
         try:
             yield
         finally:
+            self._wants_front = False
             until = self._clock() + 0.3
-            while before is not None:
-                now = self._front()
-                if now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
-                    self._give_back(before, now.NativeWindowHandle)
-                    break
-                if self._clock() >= until:
-                    break
+            while not check() and self._clock() < until:
                 self._sleep(0.05)
+            over.set()
+            if watcher:
+                watcher.join(1)
 
     def _give_back(self, before, taker):
         user32, his = self._user32, before.NativeWindowHandle
@@ -368,17 +436,45 @@ class Worker:
         self._sleep(0.03)
         self._user32.PostMessageW(handle, 0x101, code, ctypes.c_long(0xC0000001 | bits))
 
+    @contextlib.contextmanager
+    def _holding(self, window, held):
+        """ctrl or shift down for that program alone: programs ask Windows whether ctrl is down, and Windows keeps that per program.
+        His own keyboard doesn't change."""
+        if not held:
+            yield
+            return
+        user32, kernel32 = self._user32, ctypes.windll.kernel32
+        me, other = kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(window.NativeWindowHandle, None)
+        was, now = (ctypes.c_ubyte * 256)(), (ctypes.c_ubyte * 256)()
+        tied = user32.AttachThreadInput(me, other, 1)
+        try:
+            user32.GetKeyboardState(was)
+            ctypes.memmove(now, was, 256)
+            for name in held:
+                now[{"ctrl": 0x11, "shift": 0x10}[name]] = now[{"ctrl": 0xA2, "shift": 0xA0}[name]] = 0x80
+            user32.SetKeyboardState(now)
+            yield
+            self._sleep(0.12)                                # it has to read the key while it is still down
+        finally:
+            user32.SetKeyboardState(was)
+            if tied:
+                user32.AttachThreadInput(me, other, 0)
+
     def _old_way(self, control):
         return control.GetPattern(self._ui.PatternId.LegacyIAccessiblePattern) if self._user32 is not None else None
 
     def _press(self, window, control):
         kind, old = control.ControlTypeName.removesuffix("Control"), self._old_way(control)
         if old and (self._web(window) or kind in ("Button", "CheckBox", "RadioButton") and control.NativeWindowHandle):
-            try:
-                if old.DefaultAction and old.DoDefaultAction(waitTime=0.05):
-                    return
-            except Exception:
-                pass
+            for again in (False, True, True) if self._web(window) else (False,):
+                try:
+                    if again:
+                        self._rouse()
+                    if old.DefaultAction and old.DoDefaultAction(waitTime=0.05):
+                        return
+                    break
+                except Exception:                            # asleep
+                    continue
         with self._unseen(window):
             self._press_any(control)
 
@@ -393,6 +489,11 @@ class Worker:
         raise ValueError("that can't be pressed")
 
     def _in_front(self, window):
+        self._wants_front = True
+        if window.NativeWindowHandle in self._pretending:    # else it doesn't notice that it really is now
+            self._pretending.discard(window.NativeWindowHandle)
+            self._active(window.NativeWindowHandle, False)
+            self._sleep(0.05)
         quick = {"waitTime": 0.05} if self._user32 is not None else {}
         for bring in (window.SetActive, window.SetFocus):    # Windows often refuses the first from a background program
             bring(**quick)
@@ -425,7 +526,7 @@ class Worker:
         if not old or enter and not handle:
             return False
         try:
-            if web and not old.Select(1, waitTime=0.05):                           # the cursor goes in it, the window stays where it is
+            if web and not self._cursor_in(window, control):       # the cursor goes in it, the window stays where it is
                 return False
             there = control.GetPattern(self._ui.PatternId.ValuePattern)
             value = str(there.Value or "").strip() if there else ""
@@ -463,18 +564,216 @@ class Worker:
     def _key(self, combo, app, blocked):
         parts = hands.keys(combo)
         window = self._window(app, blocked) if app else None
-        if window is not None and len(parts) == 1 and self._user32 is not None and self._web(window) and parts[0] not in hands._ALONE:
+        if window is not None and self._user32 is not None and self._web(window) and parts[-1] not in hands._ALONE and "alt" not in parts:
             self._wake(window)
-            self._post(window.NativeWindowHandle, CODES.get(parts[0]) or ord(parts[0].upper()))
+            self._active(window.NativeWindowHandle)
+            with self._holding(window, parts[:-1]):
+                self._post(window.NativeWindowHandle, CODES.get(parts[-1]) or ord(parts[-1].upper()))
             return f"Pressed {combo}"
         if window is None and parts[-1] not in hands._ALONE:
             raise ValueError("say which app the keys are for")
         last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
         with self._unseen(window) if window is not None else contextlib.nullcontext():
             if window is not None:
-                self._in_front(window)                       # held keys only count for the window in front: for a moment it is
+                self._in_front(window)
+                self._sleep(0.1)                             # held keys only count for the window in front: for a moment it is
             self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
+
+    # --- texting somebody on Discord ---
+
+    def _discord(self, blocked):
+        """Its window, started behind everything when it is closed. Its little "updating" window comes first and doesn't count."""
+        if self._user32 is None:
+            raise ValueError("texting only works on Windows so far")
+        for again in (False, True):
+            until = self._clock() + (12 if again else 0.1)
+            while True:
+                for w, title, app, no in self._windows(blocked):
+                    if process_aliases.same_process(app, "discord") and "updater" not in title.lower():
+                        if no:
+                            raise ValueError(no)
+                        return self._whole(w)
+                if self._clock() >= until:
+                    break
+                self._sleep(0.4)
+            if not again:
+                self._open("Discord", blocked)
+        raise ValueError("Discord didn't open")
+
+    def _wait_for(self, window, pick, seconds):
+        """The first thing on it that `pick` wants out of [(make, kind, name)], as soon as it is there."""
+        until = self._clock() + seconds
+        while True:
+            try:
+                found = pick(self._named(window))
+            except Exception:                                # it was drawing itself again
+                found = None
+            if found or self._clock() >= until:
+                return found
+            self._sleep(0.15)
+
+    @staticmethod
+    def _field(pattern):
+        return lambda seen: next(((make, name) for make, kind, name in seen if kind in ("Edit", "ComboBox", "Document") and pattern.search(name)), None)
+
+    def _chat_find(self, window, to, blocked):
+        """Opens the chat with that person, or that channel. {"label": what its box is called, "who": whose it is}."""
+        self._wake(window)
+        if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
+            raise ValueError("Discord is still loading")
+        def direct(seen, like=0.9):                                    # his list of chats, when it is on the screen
+            rows = [(likeness(to, _BARE.sub("", name)), -len(name), i) for i, (_m, kind, name) in enumerate(seen) if kind in ("Hyperlink", "ListItem", "TreeItem") and _BARE.search(name)]
+            top = max(rows, default=(0, 0, 0))
+            return seen[top[2]] if top[0] >= like else None
+
+        def click(row):
+            self._press(window, row[0]())
+            who = _BARE.sub("", row[2])
+            chat = self._wait_for(window, lambda seen: (c := self._field(_COMPOSER)(seen)) and likeness(who, _COMPOSER.search(c[1])[1]) >= 0.72 and c, 2.5)
+            return chat and {"label": chat[1], "who": _COMPOSER.search(chat[1])[1]}
+        row = self._wait_for(window, direct, 0)
+        if row and (chat := click(row)):
+            return chat
+        nearest = ""
+        for query in [to] if to.startswith("#") else ["@" + to, to]:       # @ leaves out channels and servers
+            self._search_chat(window, query, blocked)
+            chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 1.5)
+            if chat:
+                who = _COMPOSER.search(chat[1])[1]
+                if likeness(to, who) >= 0.72:
+                    return {"label": chat[1], "who": who}
+                nearest = who
+        if self._wait_for(window, self._field(_SWITCHER), 0):
+            self._post(window.NativeWindowHandle, 27)
+        row = self._wait_for(window, lambda seen: direct(seen, 0.72), 0.5)       # Aidan, who writes himself aiden: he sees the name before it goes out
+        if row and (chat := click(row)):
+            return chat
+        self._note(window, to)
+        raise ValueError(f"nobody there is called {to}" + (f", the nearest is {nearest}" if nearest else "") + "." + self._chats(window))
+
+    def _search_chat(self, window, query, blocked):
+        """Discord's own search for a chat: types the name and takes the first one, like he would."""
+        box = self._wait_for(window, self._field(_SWITCHER), 0)
+        for wanted in (_FIND_CHAT, re.compile(r"^direct messages", re.I), _FIND_CHAT):
+            if box:
+                break
+            button = self._wait_for(window, lambda seen, wanted=wanted: next((make for make, kind, name in seen if kind not in ("Edit", "Text") and wanted.search(name)), None), 0.6)
+            if button:
+                self._press(window, button())
+                box = self._wait_for(window, self._field(_SWITCHER), 1.2)
+        for _ in range(3):                                   # no such button on this page of Discord
+            if not box:
+                self._key("ctrl+k", "discord", blocked)
+                box = self._wait_for(window, self._field(_SWITCHER), 1.2)
+        if not box:
+            self._note(window, query)
+            raise ValueError("Discord's search didn't open")
+        control = box[0]()
+        if not self._type_in(window, control, box[1], query):
+            raise ValueError("Discord's search didn't take the name")
+        self._sleep(0.8)                                     # it searches while you type
+        self._note(window, query)
+        self._post(window.NativeWindowHandle, 13)
+
+    def _chats(self, window):
+        """Who he wrote with lately, so that a name the microphone got wrong can be put right."""
+        try:
+            names = [_BARE.sub("", name) for _m, kind, name in self._named(window)
+                     if kind in ("ListItem", "Hyperlink", "TreeItem") and re.search("direct message", name, re.I) and not re.match("direct messages", name, re.I)]
+        except Exception:
+            names = []
+        return f" His chats: {', '.join(list(dict.fromkeys(n.strip() for n in names if n.strip()))[:25])}" if names else ""
+
+    def _written(self, control, label):
+        """What is in a message box. An empty one may say its own name, or hold an invisible character."""
+        pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
+        value = " ".join(re.sub("[\ufeff\u200b]", "", str(pattern.Value or "")).split()) if pattern else ""
+        return "" if value == " ".join(label.split()) else value
+
+    def _chat_send(self, window, label, text):
+        text = " ".join(text.split())
+        self._wake(window)
+        box = self._wait_for(window, lambda seen: next((make for make, kind, name in seen if kind in ("Edit", "Document", "ComboBox") and name == label), None), 1.5)
+        if not box:
+            raise ValueError("another chat is open now, so nothing was sent")
+        control = box()
+        if self._written(control, label):
+            raise ValueError("there is something unsent in that chat's box already, so I left it alone")
+        if not self._type_in(window, control, label, text):
+            raise ValueError("the text didn't arrive whole in the box, so it isn't sent")
+        for _ in range(2):                                   # the first Enter can go to a list of emoji or names over the box
+            self._post(window.NativeWindowHandle, 13)
+            for _ in range(8):
+                self._sleep(0.15)
+                if not self._written(control, label):
+                    return "Sent"
+        raise ValueError("it is typed but Discord didn't send it")
+
+    def _type_in(self, window, control, label, text):
+        """Real letters in that box, looked at afterwards, and once more when they didn't land."""
+        for again in (False, True, True, True):
+            if again:
+                self._rouse()
+            if self._cursor_in(window, control):
+                for _ in range(len(self._written(control, label))):
+                    self._post(window.NativeWindowHandle, 8)
+                self._letters_to(window, text)
+                if self._arrived(control, label, text):
+                    return True
+        return False
+
+    def _rouse(self):
+        """It can doze off again halfway, for instance when Windows hides previews of its own."""
+        if self._previews is not None:
+            self._previews.hide()
+            self._sleep(0.15)
+            self._previews.show()
+        else:
+            self._sleep(0.3)
+
+    def _cursor_in(self, window, control):
+        """An app built on Chrome brings itself up when the cursor is put in it, and takes no letters after it was put back. Told
+        first that it is the active window, it does neither: 10 of 10 on a real Windows, 5 of 10 without."""
+        old = self._old_way(control)
+        if self._web(window):
+            self._active(window.NativeWindowHandle)
+        return bool(old and old.Select(1, waitTime=0.05))
+
+    def _active(self, handle, yes=True):
+        """Only says so; Windows' real front window stays what it is. _rest takes it back, or Discord would think he is reading it."""
+        if yes:
+            self._pretending.add(handle)
+            self._user32.PostMessageW(handle, 0x0006, 1, 0)     # WM_ACTIVATE, WM_SETFOCUS
+            self._user32.PostMessageW(handle, 0x0007, 0, 0)
+            self._sleep(0.05)
+        else:
+            self._user32.PostMessageW(handle, 0x0008, 0, 0)     # WM_KILLFOCUS, WM_ACTIVATE
+            self._user32.PostMessageW(handle, 0x0006, 0, 0)
+
+    def _arrived(self, control, label, text):
+        for _ in range(8):
+            if self._written(control, label) == text:
+                return True
+            self._sleep(0.1)
+        return False
+
+    def _letters_to(self, window, text):
+        """Real letters, to where the cursor is in a window that isn't in front."""
+        units = text.encode("utf-16-le")
+        for i in range(0, len(units), 2):
+            self._user32.PostMessageW(window.NativeWindowHandle, 0x102, int.from_bytes(units[i:i + 2], "little"), 1)
+            self._sleep(0.003)
+        self._sleep(0.1)
+
+    def _note(self, window, to):
+        """What Discord showed, for when a name isn't found."""
+        import paths
+        try:
+            with open(paths.private_path("discord_seen.txt"), "w", encoding="utf-8") as f:
+                f.write(f"looked for: {to}\n" + "\n".join(f"{kind}: {name}" for _m, kind, name in self._named(window) if name and kind != "Text")[:12000])
+        except Exception:
+            pass
 
     def _start_spotify(self):
         program = self._spotify_program()
@@ -522,7 +821,7 @@ class Worker:
         try:
             yield
         finally:
-            if self._woken or self._previews is not None:
+            if self._woken or self._pretending or self._previews is not None:
                 self._sleep(0.2)
                 self._rest()
 

@@ -414,3 +414,53 @@ def test_claude_app_can_be_used_but_nothing_in_it_approved():
     assert hands.not_in_claude({"do": "key", "app": "Claude", "keys": "ctrl+enter"})
     assert not hands.not_in_claude({"do": "press", "app": "Claude"}, "New chat")
     assert hands.asks_first({"do": "type", "app": "Claude", "text": "hi", "enter": True}).startswith("Send this to Claude?")
+
+
+# --- texting somebody ---
+
+def test_a_text_goes_out_after_his_yes_with_the_real_name():
+    jobs, asked = [], []
+
+    def send(job):
+        jobs.append(job)
+        return {"label": "Message @Ion", "who": "Ion"} if job["do"] == "chat_find" else {"said": "Sent"}
+    reply, lines = go(block({"do": "message", "to": "ion", "text": "im running 20 min late"}) + "\nTold him.", [], send=send,
+                      confirm=lambda q: asked.append(q) or True)
+    assert reply == "Told him." and lines == ["Sent to Ion: im running 20 min late"] and asked == ["Send to Ion?\n\nim running 20 min late"]
+    assert [j["do"] for j in jobs] == ["chat_find", "chat_send"] and jobs[1]["label"] == "Message @Ion"
+    jobs.clear()
+    go(block({"do": "message", "to": "ion", "text": "x"}), ["left it"], send=send, confirm=lambda q: False)
+    assert [j["do"] for j in jobs] == ["chat_find"]
+
+
+def test_opening_an_app_is_not_the_end():
+    told = []
+    reply, lines = go(block({"do": "open_app", "app": "Discord"}) + "\nDiscord's open.",
+                      [block({"do": "look", "app": "Discord"}), "Done."], send=lambda job: {"said": f"did {job['do']}"}, told=told)
+    assert reply == "Done." and "isn't done yet" in told[0] and lines == ["did open_app"]
+
+
+def test_a_blocked_discord_sends_nothing():
+    session_manager.start_session(30, "hard", ["Discord.exe"], ["usaco.org"], event_title="USACO")
+    told = []
+    go(block({"do": "message", "to": "ion", "text": "x"}), ["no"], send=lambda job: pytest.fail("touched"), told=told)
+    assert "allow_app first" in told[0]
+
+
+@pytest.mark.parametrize("said, result", [("yes", True), ("Yeah, send it.", True), ("no", False), ("don't send that", False)])
+def test_he_can_answer_out_loud(qtbot, monkeypatch, said, result):
+    from PySide6.QtCore import QTimer
+    import qt_gui_thread
+    import voice
+    spoken = []
+    monkeypatch.setattr(voice, "asks", spoken.append)
+    monkeypatch.setattr(qt_gui_thread, "run_on_gui_thread", lambda work: work())
+    QTimer.singleShot(50, lambda: (assistant.answered("yes and then I went home"), assistant.answered(said)))
+    assert assistant.ask_him("Send to Ion?\n\nim late") is result and spoken == ["Send Ion this: im late?"]
+    assert not assistant.answered("yes")                    # nothing is being asked any more
+
+
+@pytest.mark.parametrize("heard, name, same", [("Ion", "Ion, direct message", True), ("eye on", "ion", False), ("Aidan", "aiden (direct message)", True), ("Ion", "Friends", False), ("Ion", "Turn on notifications", False),
+                                               ("ethan", "ethan_2009", True), ("Lucas", "general", False)])
+def test_names_the_microphone_wrote(heard, name, same):
+    assert (hands_worker.likeness(heard, name) >= 0.72) is same
