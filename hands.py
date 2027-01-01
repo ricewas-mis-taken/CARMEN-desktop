@@ -18,7 +18,8 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("see_screens", "look", "press", "type", "key", "open_app", "close_app")
+DO = ("music", "play_song", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
+ENOUGH = {"music", "play_song", "open_app", "close_app"}      # nothing to look at afterwards: done is done
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 45
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
@@ -33,12 +34,12 @@ NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|ta
                          r"\biterm|keychain|^passwords$|activity monitor|script editor|^automator$|^(?:warp|ghostty|alacritty|kitty)$", re.I)
 NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
                           r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
-# Said on a button, these reach other people, cost money or can't be taken back
-RISKY = re.compile(r"\b(send|submit|post|publish|share|reply|tweet|comment|delete|remove|clear|erase|wipe|reset|discard|empty|trash|buy|"
-                   r"pay|order|purchase|subscribe|unsubscribe|donate|transfer|sign ?out|log ?out|uninstall|install|nuclear|unlink|disconnect|"
-                   r"leave|block|unfriend|turn ?in|hand ?in|accept|agree|allow|approve|confirm|restore|overwrite|replace|quit|shut ?down|"
-                   r"restart|call|invite|join|relaunch|update|yes|ok)\b", re.I)
+# Asked about only when it can't be taken back: it reaches other people, costs money, or is gone
+RISKY = re.compile(r"\b(send|submit|publish|tweet|delete|erase|wipe|empty trash|buy|pay|place order|order now|purchase|donate|transfer|uninstall|"
+                   r"factory reset|nuclear|unfriend|turn ?in|hand ?in|shut ?down|deactivate|close account)\b|^(?:start )?(?:a )?(?:voice |video )?call\b", re.I)
 _SEARCHY = re.compile(r"search|find|filter|address|url|look for", re.I)
+_PEOPLE = re.compile(r"discord|messages|whatsapp|messenger|slack|telegram|instagram|teams|outlook|gmail|\bmail\b|signal|snapchat|imessage", re.I)
+_TO_PEOPLE = re.compile(r"\b(message|reply|comment|post|email|e-mail|chat|dm|tweet)\b", re.I)
 logger = logging.getLogger(__name__)
 _stop = threading.Event()
 _lock = threading.Lock()
@@ -90,16 +91,15 @@ def asks_first(a, label="", field="", process="", item=False):
     if a["do"] == "press":
         if item and len(label) > 25:                         # a row or a card: its words are what it is about, not what it does
             return ""
-        if not label:
-            return f"Press a button without a name in {where}?"
         return f"Press \"{label[:80]}\" in {where}?" if RISKY.search(label) else ""
-    if a["do"] == "type" and a.get("enter") and not (
-            _SEARCHY.search(field) and process.lower() != "explorer.exe"            # its address bar starts programs
-            and not re.match(r"\s*(javascript|vbscript|data|file|shell|chrome|edge|about|ms-[a-z-]+):", str(a.get("text", "")), re.I)):
+    if a["do"] == "type" and a.get("enter") and (
+            (_PEOPLE.search(f"{where} {process}") or _TO_PEOPLE.search(field)) and not _SEARCHY.search(field)
+            or process.lower() == "explorer.exe"                                    # its address bar starts programs
+            or re.match(r"\s*(javascript|vbscript|data|file|shell|chrome|edge|about|ms-[a-z-]+):", str(a.get("text", "")), re.I)):
         return f"Type this in {where} and press Enter?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "key":
         parts = str(a.get("keys", "")).lower().split("+")
-        if parts[-1] in ("enter", "delete") or "alt" in parts or (parts[-1] == "q" and "cmd" in parts):
+        if (parts[-1] == "enter" and _PEOPLE.search(where)) or (parts[-1] == "delete" and re.search("explorer|finder", where, re.I)):
             return f"Press {a['keys']} in {where}?"
     return ""
 
@@ -128,6 +128,11 @@ def do(a, confirm, on_gui, send=None):
     import process_aliases
     import session_manager
     what, app = a["do"], str(a.get("app") or "")
+    if what in ("music", "play_song"):
+        import music
+        doing = "Claude is on the music"
+        return music.control(str(a.get("what") or "play")) if what == "music" else music.play_song(
+            str(a.get("title") or a.get("query")), str(a.get("artist") or ""), order=send)
     if what == "key":
         keys(a.get("keys", ""))
     if _is_carmen(app) and what not in ("open_app", "close_app"):
@@ -219,6 +224,8 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
                     told.append("Now:\n" + do({"do": "look", "app": touched["app"]}, confirm, on_gui, send))
                 except Exception as e:
                     told.append(f"I can't see it any more: {e}")
+            if all(a.get("do") in ENOUGH for a in actions) and len(told) == len(actions) and not told[-1].startswith("Could not"):
+                return said or " ".join(told), lines
             if _stop.is_set():
                 if pictures:
                     shutil.rmtree(pictures[0], ignore_errors=True)

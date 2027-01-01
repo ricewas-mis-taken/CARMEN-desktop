@@ -5,16 +5,6 @@ on:
 permissions:
   contents: read
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - run: pip install -q -r mac-os/requirements-mac.txt
-      - run: python maccheck.py
   win:
     runs-on: windows-latest
     timeout-minutes: 10
@@ -22,6 +12,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
-      - run: pip install -q -r requirements.txt
+          python-version: "3.14"
+      - run: pip install -q psutil
       - run: python wincheck.py

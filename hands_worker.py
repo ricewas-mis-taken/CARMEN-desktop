@@ -25,6 +25,25 @@ def tokens(text):
     return out
 
 
+def song_button(named, title, artist):
+    """The control that plays this song by this artist, out of (control, name) pairs; another artist's version never counts."""
+    import music
+    song, who = music._plain(title), music._plain(artist)
+    best, most = None, 0
+    for control, name in named:
+        words = music._plain(name)
+        if not words.startswith("play ") or song not in words:
+            continue
+        points = 1 + (4 if who and who in words else 0) + (2 if words in (f"play {song}", f"play {song} by {who}") else 0)
+        if " by " in words.replace(song, "", 1) and who and who not in words:
+            continue
+        if who and who not in words and words != f"play {song}":
+            continue
+        if points > most:
+            best, most = control, points
+    return best if not who or most >= 5 else None
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic):
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
@@ -72,6 +91,8 @@ class Worker:
             return {"said": self._look(app, blocked, str(job.get("find") or "").lower())}
         if what == "open_app":
             return {"said": self._open(str(app), blocked)}
+        if what == "play_song":
+            return {"said": self._play_song(job["title"], job.get("artist") or "")}
         if what == "close_app":
             window = self._window(app, blocked)
             pattern = window.GetPattern(self._ui.PatternId.WindowPattern)
@@ -193,6 +214,33 @@ class Worker:
         last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
         self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last)
         return f"Pressed {combo}"
+
+    def _play_song(self, title, artist):
+        """Spotify's own search, then the play button of exactly that song. His window comes back to the front."""
+        import urllib.parse
+        before = self._ui.GetForegroundControl()
+        self._run(["explorer.exe", "spotify:search:" + urllib.parse.quote(f"{title} {artist}".strip())], timeout=15)
+        until, best = self._clock() + 9, None
+        try:
+            while self._clock() < until:
+                self._sleep(0.5)
+                windows = [w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")]
+                if not windows:
+                    continue
+                best = song_button(((c, self._label(c)) for c, _ in self._ui.WalkControl(windows[0], maxDepth=40)
+                                    if c.ControlTypeName in ("ButtonControl", "HyperlinkControl", "DataItemControl", "ListItemControl")), title, artist)
+                if best is not None:
+                    break
+            if best is None:
+                raise ValueError(f"Spotify didn't show {title}" + (f" by {artist}" if artist else ""))
+            self._press(best)
+            return f"Playing {title}"
+        finally:
+            if before is not None and before.ControlTypeName and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
+                try:
+                    self._ui.SetForegroundWindow(before.NativeWindowHandle)
+                except Exception:
+                    pass
 
     def _open(self, name, blocked):
         done = self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
