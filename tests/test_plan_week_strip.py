@@ -16,7 +16,7 @@ def test_pressing_a_day_shows_its_plan_and_today_comes_back(qtbot, tmp_path, mon
     qtbot.addWidget(tab)
     tab.days.button(2).click()
     assert tab.sub.text() == "2 things, 4.0 hours of work"
-    assert [b["title"] for b in tab.timeline._blocks] == ["USACO full mock", "Food: lunch", "Free time", "Physics: SHM"]
+    assert [b["title"] for b in tab.timeline._blocks] == ["USACO full mock", "Food: lunch", "Break", "Physics: SHM"]
     assert tab.timeline.today is False and tab.timeline._first == 10
     tab.days.button(3).click()
     assert tab.sub.text() == "Nothing planned yet"

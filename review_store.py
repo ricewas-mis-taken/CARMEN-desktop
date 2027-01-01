@@ -1880,7 +1880,7 @@ def list_sessions(problem_id):
         try:
             conn = _get_conn()
             rows = conn.execute(
-                "SELECT * FROM review_sessions WHERE problem_id = ? ORDER BY finished_at DESC",
+                "SELECT * FROM review_sessions WHERE problem_id = ? AND is_deleted = 0 ORDER BY finished_at DESC",
                 (problem_id,),
             ).fetchall()
             return [
@@ -1905,7 +1905,7 @@ def all_session_history():
         try:
             rows = _get_conn().execute(
                 "SELECT problem_id, duration_seconds, shakiness FROM review_sessions "
-                "WHERE duration_seconds > 0 ORDER BY finished_at DESC").fetchall()
+                "WHERE duration_seconds > 0 AND is_deleted = 0 ORDER BY finished_at DESC").fetchall()
         except Exception:
             logger.exception("review_store.all_session_history failed")
             return {}

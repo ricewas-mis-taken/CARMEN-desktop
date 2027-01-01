@@ -381,7 +381,7 @@ _ACT = (
     "{\"do\":\"move\",\"id\":\"..\",\"start\":\"16:30\"}, {\"do\":\"add\",\"title\":\"..\",\"todo\":\"..\",\"start\":\"20:00\",\"minutes\":25}. "
     "{\"do\":\"remove\",\"id\":\"..\"} only for a block whose task is gone or done. Later blocks shift by themselves. Lengthen when the work is really bigger. Shorten when he is done or something real came "
     "up, and then add the unfinished part to a gap later today or another day, under exactly the same title, so its review or lesson opens. Never shorten just because he is bored. Meals "
-    "and breaks are his: never put work on them.\n"
+    "and breaks are his: never put work on them. A BREAK block or an empty gap is a break, and he may ask you to change it: move, resize, add or remove a BREAK block, or move the work around the gap.\n"
     "To add a block on a later day give it \"day\":\"YYYY-MM-DD\", only a day listed under Next days, in a gap after "
     "that day's first block: he may be at school before it.\n"
     "- lists: his board, daily tasks and quick notes. {\"do\":\"add_board\",\"name\":\"..\",\"importance\":7}, "
