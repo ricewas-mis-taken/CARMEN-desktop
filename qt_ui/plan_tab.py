@@ -42,7 +42,7 @@ def free_time(blocks, now):
     for b in sorted(blocks, key=lambda x: x["start"]) + [{"start": end, "end": end}]:
         gap = min(b["start"], end) - at
         if gap >= timedelta(minutes=10):
-            out.append({"id": f"free-{at:%H%M}", "title": "Free time", "start": at, "end": at + gap,
+            out.append({"id": f"free-{at:%H%M}", "title": "Break", "start": at, "end": at + gap,
                         "note": f"{int(gap.total_seconds() // 60)} min", "color": "#9AA0AE", "planned": False})
         at = max(at, b["end"])
     return out

@@ -172,7 +172,7 @@ class DayTimeline(QWidget):
                 tall = rect.height() >= 56
                 line = QRectF(rect.x() + 28, rect.y() + 7, rect.width() - 38, 24) if tall else \
                     rect.adjusted(28, 0, -10, 0)
-                p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, f"Eat some pie, {block.get('note', '')}")
+                p.drawText(line, Qt.AlignLeft | Qt.AlignVCenter, f"Break, {block.get('note', '')}")
                 if tall:
                     p.setPen(muted)
                     p.drawText(QRectF(0, line.y(), GUTTER - 14, 24), Qt.AlignRight | Qt.AlignVCenter,
