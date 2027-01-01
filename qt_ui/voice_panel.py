@@ -37,7 +37,7 @@ class VoiceTab(QWidget):
         self.note.setStyleSheet("font-weight:600;")
 
         talking = self._card(root, "Talking")
-        self.speak = self._switch(talking, "Claude says things out loud", "\"Claude, stop\" makes it quiet.")
+        self.speak = self._switch(talking, "Claude says things out loud", "Say \"stop\" or press Esc to make it quiet.")
         self.listen = self._switch(talking, "Listen for \"Claude\"", "Say the name anywhere in the sentence. Speech becomes text on this computer.")
         self.guess = self._switch(talking, "Answer me without \"Claude\"",
                                   "What you say goes to Claude with the words just before, so it can tell if you meant it.")
