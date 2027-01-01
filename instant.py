@@ -65,11 +65,11 @@ def find(text):
             return "music", lambda what=what: music.control(what)
     if re.match(r"^what(?:'s| is) (?:this song|playing|the song|this song called)" + _END, said, re.I):
         return "music", _what_plays
-    if _more(said):
-        return "song", lambda: music.ask_spotify(said)
     match = _SONG.match(said)
     if match and not _NOT_A_SONG.search(match[1]) and len(match[1]) > 1:
         return "song", lambda: music.play_song(match[1].strip(" .,?!"))
+    if _more(said):
+        return "song", lambda: music.ask_spotify(said)
     return None
 
 
