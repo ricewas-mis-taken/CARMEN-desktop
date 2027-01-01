@@ -235,9 +235,7 @@ class Worker:
         if window is not None:
             boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
             box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
-            pattern = box and box().GetPattern(self._ui.PatternId.ValuePattern)
-            if pattern and not pattern.IsReadOnly:
-                pattern.SetValue(f"{title} {artist}".strip())
+            if box and self._quietly(box(), f"{title} {artist}".strip()):
                 seen = self._press_song(window, title, artist, 4.5)
                 if seen is None:
                     return f"Playing {title}"
@@ -298,9 +296,19 @@ class Worker:
             seen = [(make, kind, name) for make, kind, name in self._named(window) if name]
             best = song_button(((make, name) for make, kind, name in seen if kind in ("Button", "Hyperlink", "DataItem", "ListItem", "Custom", "Group")), title, artist)
             if best is not None:
-                self._press(best())
+                self._quietly(best())
                 return None
         return seen
+
+    def _quietly(self, control, text=None):
+        """Presses it, or fills it in, by the older of Windows' two ways: the newer one gives that window the keyboard, and a
+        game would lose it."""
+        pattern = control.GetPattern(self._ui.PatternId.LegacyIAccessiblePattern)
+        if text is None:
+            pattern.DoDefaultAction() if pattern else self._press(control)
+            return True
+        pattern = pattern or control.GetPattern(self._ui.PatternId.ValuePattern)
+        return bool(pattern and pattern.SetValue(text))
 
     @staticmethod
     def _write_down(title, artist, seen):

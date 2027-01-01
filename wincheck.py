@@ -22,23 +22,15 @@ def watch(label, act):
     reset(); a=f(); act(); seen=[]
     for _ in range(25): seen.append(f()); time.sleep(.04)
     print("---", label, "| before", a, "| after", list(dict.fromkeys(seen)), flush=True)
-find("want to play"); watch("named only", lambda: w._named(w._spotify()))
-watch("value.SetValue", lambda: find("want to play").GetPattern(I.ValuePattern).SetValue("a"))
-watch("legacy.SetValue", lambda: find("want to play").GetPattern(I.LegacyIAccessiblePattern).SetValue("b"))
-time.sleep(1)
-watch("invoke", lambda: find("by The Neigh").GetPattern(I.InvokePattern).Invoke())
-watch("legacy default", lambda: find("by The Neigh").GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction())
-def noact(fn):
-    h=w._spotify().NativeWindowHandle; old=u.GetWindowLongW(h,-20); u.SetWindowLongW(h,-20,old|0x08000000)
-    try: fn(); time.sleep(.3)
-    finally: u.SetWindowLongW(h,-20,old)
-watch("noactivate + SetValue", lambda: noact(lambda: find("want to play").GetPattern(I.ValuePattern).SetValue("c")))
-time.sleep(1)
-watch("noactivate + invoke", lambda: noact(lambda: find("by The Neigh").GetPattern(I.InvokePattern).Invoke()))
-def dis(fn):
-    h=w._spotify().NativeWindowHandle; u.EnableWindow(h,0)
-    try: fn(); time.sleep(.3)
-    finally: u.EnableWindow(h,1)
-watch("disabled + SetValue", lambda: dis(lambda: find("want to play").GetPattern(I.ValuePattern).SetValue("d"))); time.sleep(1)
-watch("disabled + invoke", lambda: dis(lambda: find("by The Neigh").GetPattern(I.InvokePattern).Invoke()))
-time.sleep(.5); print("--- title", w._spotify().Name, "value", find("want to play").GetPattern(I.ValuePattern).Value)
+w=hands_worker.Worker(ui, name, run=lambda *a,**k: print("--- HAD TO OPEN IT", a[0][-1], flush=True))
+import threading
+for state in ("behind","minimized"):
+    if state=="minimized": ui.ShowWindow(w._spotify().NativeWindowHandle, 7); time.sleep(3)
+    reset(); seen=[]; go=[1]
+    def look():
+        while go: seen.append(u.GetForegroundWindow()); time.sleep(.01)
+    th=threading.Thread(target=look); th.start(); t=time.time()
+    try: r=w._play_song("Sweater Weather","The Neighbourhood")
+    except Exception as e: r="Error "+repr(e)[:200]
+    took=round(time.time()-t,1); time.sleep(1); go.clear(); th.join()
+    print("---", state, r, took, "s | title", w._spotify().Name, "| minimized", w._minimized(w._spotify()), "| only his window in front", set(seen)=={note.NativeWindowHandle}, len(seen), flush=True)
