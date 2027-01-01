@@ -634,7 +634,7 @@ class ReviewTab(QWidget):
     def _planned_review_began(self):
         """True once per planned block that is a review, when the banner is still showing another one."""
         status = session_manager.get_status()
-        if (not status.get("isActive") or status.get("source") != "plan" or status.get("reviewProblemId") is None
+        if (not status.get("isActive") or not session_manager.is_review_block(status)
                 or status.get("sessionId") == self._planned_shown or self.banner.is_finishing()):
             return False
         self._planned_shown = status.get("sessionId")
@@ -672,8 +672,7 @@ class ReviewTab(QWidget):
             sessions.append({**status, "parkId": None})
         sessions.extend(status.get("parkedSessions") or [])
         for session in sessions:
-            if session.get("source") != "review" and not (
-                    session.get("source") == "plan" and session.get("reviewProblemId") is not None):
+            if session.get("source") != "review" and not session_manager.is_review_block(session):
                 continue
             if shown is not None and _session_belongs_to(shown, session):
                 continue
@@ -1124,7 +1123,7 @@ class _TopicView(QWidget):
         if include_waiting:
             candidates.extend(status.get("parkedSessions") or [])
         for session in candidates:
-            if session.get("source") != "plan" or session.get("reviewProblemId") is None:
+            if not session_manager.is_review_block(session):
                 continue
             problem = review_store.get_problem(session["reviewProblemId"])       # a planned block that is this review
             if problem and problem["topicId"] == self._topic_id:
@@ -2057,7 +2056,7 @@ class _ReviewBanner(QWidget):
         if problem_id is None:
             return self._make_first_attempt_independent()
         status, is_parked = self._linked_view()
-        if is_parked or not status.get("isActive") or status.get("source") == "plan":
+        if is_parked or not status.get("isActive") or session_manager.is_review_block(status) or status.get("source") == "plan":
             return False                    # a planned block is not a review's session to give away
         token = review_store.start_review_with_elapsed(
             problem_id, self._elapsed_seconds_now(), paused=bool(status.get("isPaused")))
@@ -2364,7 +2363,7 @@ class _ReviewBanner(QWidget):
         if not self._end_session_on_finish:
             return None
         status, is_parked = self._linked_view()
-        return status.get("eventTitle") if status.get("source") == "plan" and not is_parked else None
+        return status.get("eventTitle") if (status.get("source") == "plan" or session_manager.is_review_block(status)) and not is_parked else None
 
     def _end_early(self):
         if self._planned_block():
@@ -2682,7 +2681,7 @@ class _ParkedStrip(QWidget):
 
 def _planned_is_live(problem):
     status = session_manager.get_status()
-    return bool(status.get("isActive")) and status.get("source") == "plan" and _session_belongs_to(problem, status)
+    return bool(status.get("isActive")) and session_manager.is_review_block(status) and _session_belongs_to(problem, status)
 
 
 def _end_session_for_problem(problem):
