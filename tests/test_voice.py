@@ -61,7 +61,7 @@ def test_it_can_be_interrupted_and_does_not_answer_itself():
     e.speaking = True
     e.hear([0] * 16000)
     e.hear([0] * 16000)
-    assert told == [{"stop": True}]
+    assert told == [{"stop": True, "said": "stop"}]
 
 
 def test_text_is_read_the_way_people_say_it():
@@ -100,7 +100,7 @@ def worker(monkeypatch, tmp_path):
 
 
 def test_off_until_switched_on(worker):
-    assert voice.settings() == {"speak": False, "listen": False, "guess": False, "speed": voice.SPEED}
+    assert voice.settings() == {"speak": False, "listen": False, "guess": False, "speed": voice.SPEED, "voice": voice.VOICE}
     coach.say("claude", "Back to it.")
     assert worker.stdin.lines == []
 
@@ -295,7 +295,7 @@ def test_somebody_else_is_ignored_but_anyone_can_make_it_stop():
     e.like_him = lambda samples: False
     e.hear([0] * 32000)
     e.hear([0] * 16000)
-    assert told == [{"stop": True}]
+    assert told == [{"stop": True, "said": "stop"}]
 
 
 def test_teaching_it_his_voice(tmp_path):
@@ -388,7 +388,8 @@ def test_when_it_looks(text, yes):
 @pytest.mark.parametrize("said, kind", [
     ("What do I have after dinner?", "sure"), ("Move calc on my schedule to five", "sure"), ("Remind me to email Mr. Lee", "sure"),
     ("When did Leonardo da Vinci die?", "maybe"), ("Can you pass me the remote?", "maybe"), ("Okay, search for two pointers.", "maybe"),
-    ("I think my schedule is pretty bad", ""), ("Yeah that was crazy", ""), ("He said he would come later", ""), ("What?", ""), ("", "")])
+    ("I think my schedule is pretty bad", ""), ("Yeah that was crazy", ""), ("He said he would come later", ""), ("What?", ""), ("", ""),
+    ("are you there?", "sure"), ("can you hear me?", "sure"), ("I'm done with the packet", "maybe"), ("make it tomorrow", "maybe")])
 def test_what_could_be_for_claude(said, kind):
     assert wake.request(said) == kind
 
@@ -403,6 +404,11 @@ def test_without_the_name_only_his_own_questions_get_through():
     e.like_him = Him()
     long = [0] * 32000
     e.hear(long)                                 # switched off: nothing
+    e._write = lambda s: "help me out here, Claude"
+    e.hear(long)                                 # unless he names it at the end
+    assert told == [{"heard": "help me out here"}]
+    texts = ["so that was fun", "x"]
+    e._write = lambda s: texts.pop(0)
     e.guess = True
     e.hear(long)                                 # not a question
     e.like_him.him = False
@@ -413,24 +419,87 @@ def test_without_the_name_only_his_own_questions_get_through():
     e.hear(long)
     e.like_him.known = False
     e.hear(long)                                 # nobody taught it a voice yet
-    assert told == [{"guess": "what do I have next?", "sure": True}]
+    assert told == [{"guess": "what do I have next?", "kind": "sure"}]
 
 
-def test_it_answers_only_when_it_was_meant_and_never_in_a_call(worker, monkeypatch):
-    answered, asked = [], []
+@pytest.mark.parametrize("said, rest", [
+    ("Help me out here, Claude.", "Help me out here"), ("No man, I'm p no, Claude, I'm not downloading one.", "No man, I'm p no I'm not downloading one."),
+    ("Carmen, what's next?", "what's next?"), ("I told Claude about it", None), ("Claude said it was fine", None), ("I was using Claude Code", None), ("the cloud", None)])
+def test_the_name_counts_anywhere_in_the_sentence(said, rest):
+    assert wake.called(said) == rest
+
+
+@pytest.fixture
+def guessing(worker, monkeypatch, tmp_path):
+    answered = []
+    monkeypatch.setattr(voice, "FOLDER", str(tmp_path))
     monkeypatch.setattr(voice, "heard", answered.append)
-    monkeypatch.setattr(voice, "settings", lambda: {"speak": True, "listen": True, "guess": True, "speed": 1.3})
-    monkeypatch.setattr(voice, "_guesses", {"day": "", "count": 0, "last": -99.0, "answered": -99.0})
+    monkeypatch.setattr(voice, "settings", lambda: {"speak": True, "listen": True, "guess": True, "speed": 1.3, "voice": "Heart"})
+    monkeypatch.setattr(voice, "_guesses", {"day": "", "count": 0, "answered": -1e9, "last": "", "waiting": None})
+    monkeypatch.setattr(voice, "_lately", [])
+    return answered
 
-    def ask(reply):
-        return lambda text, model=None: asked.append(text) or reply
-    quiet = lambda: False
-    assert not voice.guessed("Can you pass the salt?", False, ask({"for_claude": False}), quiet, now=100)
-    assert not voice.guessed("When did he die?", False, ask(None), quiet, now=110)             # Claude can't be reached: silence
-    assert voice.guessed("When did Leonardo die?", False, ask({"for_claude": True}), quiet, now=120)
-    assert not voice.guessed("And where?", False, ask({"for_claude": True}), quiet, now=121)   # too quick after the last one
-    assert voice.guessed("What do I have next?", True, lambda *a, **k: pytest.fail("asked"), quiet, now=122)
-    assert not voice.guessed("What do I have next?", True, None, lambda: True, now=130)        # on a call
-    assert answered == ["When did Leonardo die?", "What do I have next?"] and len(asked) == 3
-    voice._event({"stop": True})
-    assert wake.is_stop("I wasn't talking to you") and wake.is_stop("not you") and not wake.is_stop("not you again, move calc")
+
+def test_it_answers_only_when_it_was_meant_and_never_in_a_call(guessing):
+    asked, quiet = [], lambda: False
+
+    def reply(was):
+        return lambda text, overheard: asked.append((text, overheard)) or was
+    assert not voice.guessed("so that was fun", "", reply(True), quiet, now=100) and not asked       # nothing to go on, nothing sent
+    assert not voice.guessed("Can you pass the salt?", "maybe", reply(False), quiet, now=110)
+    assert voice.guessed("When did Leonardo die?", "maybe", reply(True), quiet, now=120)
+    assert "Can you pass the salt?" in asked[-1][1] and "a moment ago" not in asked[-1][1]
+    assert voice.guessed("no the other one", "", reply(True), quiet, now=150)                       # still talking to it
+    assert "a moment ago" in asked[-1][1]
+    assert voice.guessed("What do I have next?", "sure", None, quiet, now=300) and guessing == ["What do I have next?"]
+    assert not voice.guessed("What do I have next?", "sure", None, lambda: True, now=900)
+    assert [what[:10] for _, _, what in voice.lately()] == ["left alone", "left alone", "answered", "answered", "answered", "left alone"]
+
+
+def test_it_learns_from_being_wrong(guessing):
+    asked, quiet = [], lambda: False
+    reply = lambda text, overheard: asked.append(overheard) or True
+    voice.guessed("Can you grab that?", "maybe", reply, quiet, now=10)
+    voice._event({"stop": True, "said": "not you"})
+    voice.guessed("move the calc thing to five", "maybe", lambda t, overheard: False, quiet, now=200)
+    voice._event({"heard": "move the calc thing to five"})
+    assert voice._learned() == {"yes": ["move the calc thing to five"], "no": ["Can you grab that?"]}
+    voice.guessed("What is a monoid?", "maybe", reply, quiet, now=400)
+    assert "Can you grab that?" in asked[-1] and "move the calc thing" in asked[-1]
+
+
+def test_are_you_there_is_answered_at_once(worker):
+    voice.heard("are you there?", reply=lambda t: pytest.fail("asked"))
+    assert coach.thread()[0]["text"] == "are you there?" and coach.thread()[1]["who"] == "claude" and any("say" in line for line in worker.stdin.lines)
+
+
+def test_what_was_not_for_it_leaves_no_trace(day):
+    class Idle:
+        def get_status(self):
+            return {"isActive": False}
+    assert coach.reply("pass the salt", Idle(), NOW, lambda *a, **k: {"ignore": True}, overheard="maybe not you") is False
+    assert coach.thread() == []
+    assert coach.reply("is calc done", Idle(), NOW, lambda *a, **k: {"say": "At four.", "done": True}, overheard="maybe not you") is True
+    assert [m["who"] for m in coach.thread()] == ["me", "claude"]
+
+
+def test_the_same_advice_is_not_given_twice_in_new_words(day):
+    now = coach.datetime.now()
+    coach.say("claude", "Moved Three Logos to 18:13, and that's the last push. It's the one problem that beat you, so finish the game and open a blank file.", now)
+    said = "Nice, 3-3 against an aimbot is a win. Now close the game, Three Logos is at 18:13 and it's the one problem that beat you."
+    assert coach._not_again(said, now) == "Nice, 3-3 against an aimbot is a win."
+    assert coach._not_again("Moved it to 19:00. Physics slides to 19:30 too.", now) == "Moved it to 19:00. Physics slides to 19:30 too."
+
+
+def test_the_voice_window_shows_what_it_did_and_takes_corrections(qtbot, guessing):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    from qt_ui import voice_panel
+    voice._wrote("is it cold outside", "left alone: Claude thought it wasn't for it")
+    voice._wrote("", "not your voice (0.31)")
+    panel = voice_panel.VoicePanel()
+    qtbot.addWidget(panel)
+    wrong = [b for b in panel.findChildren(QPushButton) if b.text() == "Was for it"]
+    assert len(wrong) == 1
+    qtbot.mouseClick(wrong[0], Qt.LeftButton)
+    assert voice._learned()["yes"] == ["is it cold outside"]

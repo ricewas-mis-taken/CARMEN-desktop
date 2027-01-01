@@ -1,20 +1,18 @@
 """The switches for talking to Claude: its voice, and the microphone. Both off until he turns them on here."""
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
 import hands
 import theme
 import voice
 
 _window = None
-ABOUT = ("Say \"Claude\" and then what you want: \"Claude, move physics 20 minutes back\", \"Claude, search binary search on "
-         "YouTube\", \"Claude, remember that...\". \"Claude, stop\" makes it quiet.\n\n"
-         "While it listens, the microphone is on all the time. Speech is turned into text on this computer and thrown away "
-         "unless it starts with \"Claude\". Only what you say after that goes to Claude.\n\n"
-         "With the third switch on you can skip the name, once it knows your voice. Then every question or order you say out loud goes to "
-         "Claude, which decides if you meant it. It stays out of calls.\n\n"
-         "When it uses an app, the words on that window go to Claude, and a strip on top of the screen has a Stop button. It asks you before "
-         "it sends, deletes or buys anything, and stays out of passwords, sign-ins, payments and terminals.")
+ABOUT = ("Say \"Claude\" anywhere in the sentence, or turn on the third switch and just talk. \"Claude, stop\" makes it quiet, "
+         "\"not you\" tells it that you meant somebody else.\n\n"
+         "The microphone is on while it listens, and speech becomes text on this computer. Without the name, your questions and orders go to "
+         "Claude with what you said just before, so it can tell if you meant it. Right after an answer, everything you say does. It asks before "
+         "it sends, deletes or buys anything in an app, and stays out of passwords, sign-ins, payments and terminals.")
+SHOWN = 4
 
 
 class VoicePanel(QWidget):
@@ -54,12 +52,23 @@ class VoicePanel(QWidget):
         self.speed.valueChanged.connect(lambda v: voice.set_speed(v / 100))
         for widget in (self.speak, self.listen, self.guess, self.apps, about, self.note, self.teach):
             layout.addWidget(widget)
+        self.voices = QComboBox()
+        self.voices.addItems(list(voice.VOICES))
+        self.voices.setCurrentText(voice.settings()["voice"])
+        self.voices.setAccessibleName("Its voice")
+        self.voices.setStyleSheet("QComboBox{font-size:15px;padding:6px 10px;}")
+        self.voices.textActivated.connect(self._pick)
+        layout.addWidget(self.voices)
         row = QHBoxLayout()
         row.addWidget(QLabel("Slower"))
         row.addWidget(self.speed, 1)
         row.addWidget(QLabel("Faster"))
         layout.addLayout(row)
         layout.addWidget(self.test)
+        self.heard = QVBoxLayout()
+        self.heard.setSpacing(6)
+        layout.addLayout(self.heard)
+        self._shown = None
         self.setFixedWidth(460)
         about.ensurePolished()
         about.setFixedHeight(about.heightForWidth(460 - 48))      # a window doesn't ask wrapped text how tall it is
@@ -71,6 +80,43 @@ class VoicePanel(QWidget):
         self._timer.start(500)
         self.refresh()
 
+    def _pick(self, name):
+        voice.set_voice(name)
+        voice.hush()
+        voice._say("Hey. This is what I sound like. Want to get that last problem done?")
+
+    def _show_heard(self):
+        """What it did with the last things it heard, and a button for when that was wrong."""
+        lines = voice.lately()[-SHOWN:]
+        if lines == self._shown:
+            return
+        self._shown = lines
+        while self.heard.count():
+            row = self.heard.takeAt(0)
+            while row.count():
+                old = row.takeAt(0).widget()
+                old.hide()
+                old.deleteLater()
+        for when, text, what in reversed(lines):
+            row = QHBoxLayout()
+            label = QLabel(f"{when}  {text[:80] + ': ' if text else ''}{what}")
+            label.setTextFormat(Qt.PlainText)
+            label.setWordWrap(True)
+            label.setFixedWidth(412 - (110 if text else 0))
+            label.setStyleSheet("font-size:13px;")
+            label.ensurePolished()
+            label.setFixedHeight(label.heightForWidth(label.width()))
+            row.addWidget(label, 1)
+            if text:
+                wrong = QPushButton("Not for it" if what == "answered" else "Was for it")
+                wrong.setStyleSheet("QPushButton{font-size:13px;padding:5px 8px;}")
+                wrong.setFixedWidth(100)
+                wrong.clicked.connect(lambda _on, t=text, w=what, b=wrong: (voice.learn(t, w != "answered"), b.setText("Got it"), b.setEnabled(False)))
+                row.addWidget(wrong, 0, Qt.AlignTop)
+            self.heard.addLayout(row)
+        self.layout().activate()
+        self.setFixedHeight(self.layout().sizeHint().height())
+
     def _teach(self):
         voice.teach(not voice.status()["teach"])
         self.refresh()
@@ -81,6 +127,7 @@ class VoicePanel(QWidget):
 
     def refresh(self):
         now = voice.status()
+        self._show_heard()
         self.speak.setChecked(now["speak"])
         self.listen.setChecked(now["listen"])
         self.guess.setChecked(now["guess"])
@@ -89,7 +136,7 @@ class VoicePanel(QWidget):
         on = now["speak"] or now["listen"]
         self.note.setText(now["note"] or ("Listening." if now["listening"] else "Starting the microphone..." if now["listen"]
                                           and now["ready"] else "On." if on and now["ready"] else
-                                          "The first time, it downloads the voice (about 600 MB)." if not now["ready"] else "Off."))
+                                          "The first time, it downloads the voice (about 900 MB)." if not now["ready"] else "Off."))
         self.test.setEnabled(bool(on and now["ready"] and not now["teach"]))
         self.teach.setEnabled(bool(now["ready"]))
         self.teach.setText("Cancel" if now["teach"] else "Teach it my voice again" if voice.knows_him() else "Teach it my voice")
