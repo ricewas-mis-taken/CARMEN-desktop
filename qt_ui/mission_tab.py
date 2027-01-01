@@ -10,14 +10,15 @@ _window = None
 
 
 class MissionCard(WorkPanel):
-    linger = 45                  # there is something to read
-
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Mission Control")
 
     def _read(self):
-        return [dict(i) for i in mission.items]
+        items = [dict(i) for i in mission.items]
+        # a job that is done closes like any other; a list of his chats is there to be read, so it stays longer
+        self.linger = 30 if items and all(i["state"] == "left" for i in items) else None
+        return items
 
     def _halt(self):
         mission.stop()
