@@ -11,7 +11,8 @@ HELP = (
     "fenced block tagged carmen holding a JSON list of actions, for example\n"
     "```carmen\n[{\"do\":\"add_board\",\"name\":\"Essay\",\"importance\":8}]\n```\n"
     "Actions: start_session(minutes, lock 'soft' or 'hard', title), pause_session(reason), resume_session, "
-    "end_session(reason), add_task(name, minutes), set_task_minutes(name, minutes), delete_task(name), "
+    "end_session(reason), reopen_session(name) which joins today's ended sessions of one problem or title into one "
+    "and brings it back paused, add_task(name, minutes), set_task_minutes(name, minutes), delete_task(name), "
     "add_board(name, importance 1-10), finish_board(name), set_importance(name, importance), delete_board(name), "
     "rename_board(name, to), add_note(text), edit_note(text, to), remove_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
     "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
@@ -168,6 +169,9 @@ def _run(a, confirm, open_page):
             minutes, "hard" if a.get("lock") == "hard" else "soft", own["apps"], own["sites"], event_title=title,
             **({"source": "task", "event_id": task} if task else {}), blocked_browser_profiles=own["profiles"] or None)
         return f"Started a {minutes:g} minute session"
+    if do == "reopen_session":
+        status = session_manager.reopen_session(a["name"])
+        return f"Brought back {status.get('reviewProblemName') or status.get('eventTitle')}, paused"
     if do in ("pause_session", "resume_session", "end_session"):
         if not session_manager.get_status().get("isActive"):
             raise ValueError("no session is running")

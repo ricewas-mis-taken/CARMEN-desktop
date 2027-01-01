@@ -199,23 +199,18 @@ def test_sweep_disallows_peek_on_minimized_blocked_window(isolate_state, monkeyp
     assert peek_calls == [(555, True)]
 
 
-def test_hard_lock_redirect_disallows_peek_on_minimized_offending_window(isolate_state, monkeypatch):
+def test_hard_lock_covers_the_blocked_window_without_minimizing_it(isolate_state, monkeypatch):
     session_manager.start_session(25, "hard", ["discord.exe"], [])
-    peek_calls = []
+    covered, shown = [], []
     monkeypatch.setattr(enforcer.win32gui, "GetForegroundWindow", lambda: 555)
     monkeypatch.setattr(enforcer.win32process, "GetWindowThreadProcessId", lambda h: (0, 4242))
     monkeypatch.setattr(enforcer.psutil, "Process", lambda p: _FakeProcess("discord.exe"))
-    monkeypatch.setattr(enforcer.win32gui, "ShowWindow", lambda h, cmd: None)
-    monkeypatch.setattr(enforcer.win32gui, "SetForegroundWindow", lambda h: None)
-    monkeypatch.setattr(enforcer, "_find_window_by_process_name", lambda name: None)
-    monkeypatch.setattr(enforcer, "_show_lock_overlay", lambda *a, **kw: None)
-    monkeypatch.setattr(
-        enforcer, "_hide_taskbar_preview", lambda hwnd, disallow: peek_calls.append((hwnd, disallow))
-    )
+    monkeypatch.setattr(enforcer.win32gui, "ShowWindow", lambda h, cmd: shown.append(h))
+    monkeypatch.setattr(enforcer, "show_cover", lambda hwnd, name: covered.append((hwnd, name)))
 
     enforcer.hard_lock_redirect(offending_process_name="discord.exe")
 
-    assert peek_calls == [(555, True)]
+    assert covered == [(555, "discord.exe")] and shown == []
 
 
 def test_restore_window_for_process_re_allows_peek(isolate_state, monkeypatch):
@@ -318,26 +313,6 @@ def test_soft_lock_warning_without_hwnd_has_no_blackout(isolate_state, monkeypat
     assert calls[0]["blackout_rect_provider"] is None
 
 
-def test_hard_lock_redirect_has_no_blackout(isolate_state, monkeypatch):
-    """Regression test: hard lock already minimizes the offending window and
-    hides its taskbar preview -- a full redirect notification shouldn't also
-    take over the screen the way soft lock's own warning does."""
-    session_manager.start_session(25, "hard", ["discord.exe"], [])
-    calls = []
-    monkeypatch.setattr(enforcer.win32gui, "GetForegroundWindow", lambda: 555)
-    monkeypatch.setattr(enforcer.win32process, "GetWindowThreadProcessId", lambda h: (0, 4242))
-    monkeypatch.setattr(enforcer.psutil, "Process", lambda p: _FakeProcess("discord.exe"))
-    monkeypatch.setattr(enforcer.win32gui, "ShowWindow", lambda h, cmd: None)
-    monkeypatch.setattr(enforcer.win32gui, "SetForegroundWindow", lambda h: None)
-    monkeypatch.setattr(enforcer, "_find_window_by_process_name", lambda name: None)
-    monkeypatch.setattr(enforcer, "_hide_taskbar_preview", lambda hwnd, disallow: None)
-    monkeypatch.setattr(enforcer, "_show_lock_overlay", lambda *a, **kw: calls.append(kw))
-
-    enforcer.hard_lock_redirect(offending_process_name="discord.exe")
-
-    assert calls[0].get("blackout_rect") is None
-
-
 def test_show_blocked_notice_has_no_blackout(isolate_state, monkeypatch):
     """show_blocked_notice fires for a window caught in the background --
     the user may be actively using a different, allowed app right now, so
@@ -383,15 +358,7 @@ def test_violation_notice_is_deduped_across_hard_redirect_and_sweep_notice(isola
     session_manager.start_session(25, "hard", ["discord.exe"], [])
     calls = []
     monkeypatch.setattr(enforcer, "_show_lock_overlay", lambda *a, **kw: calls.append(kw))
-    monkeypatch.setattr(enforcer.win32gui, "GetForegroundWindow", lambda: 555)
-    monkeypatch.setattr(enforcer.win32process, "GetWindowThreadProcessId", lambda h: (0, 4242))
-    monkeypatch.setattr(enforcer.psutil, "Process", lambda p: _FakeProcess("discord.exe"))
-    monkeypatch.setattr(enforcer.win32gui, "ShowWindow", lambda h, cmd: None)
-    monkeypatch.setattr(enforcer.win32gui, "SetForegroundWindow", lambda h: None)
-    monkeypatch.setattr(enforcer, "_find_window_by_process_name", lambda name: None)
-    monkeypatch.setattr(enforcer, "_hide_taskbar_preview", lambda hwnd, disallow: None)
-
-    enforcer.hard_lock_redirect(offending_process_name="discord.exe")
+    enforcer.show_blocked_notice("discord.exe")
     # Two more top-level windows of the same process, caught moments later by
     # sweep_minimize_blocked_windows in the same or the very next poll tick.
     enforcer.show_blocked_notice("discord.exe")

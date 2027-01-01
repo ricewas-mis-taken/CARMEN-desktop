@@ -250,6 +250,7 @@ def test_hard_lock_sweeps_background_windows_every_tick(isolate_state, fast_poll
     the user happens to be focused on this particular tick) was never
     caught at all. Hard lock should sweep every visible window each tick,
     not just the focused one."""
+    monkeypatch.setattr(window_tracker, "SWEEP_HIDES", True)      # the Mac way
     session_manager.start_session(25, "hard", ["discord.exe"], [])
     monkeypatch.setattr(
         window_tracker, "get_active_window",
@@ -284,6 +285,7 @@ def test_sweep_caught_window_shows_overlay_and_records_violation(isolate_state, 
     ran) used to minimize it in total silence -- no violation recorded, no
     overlay shown, no "Unblock" button anywhere. The user just sees the app
     they clicked never appear, with no way to let it through."""
+    monkeypatch.setattr(window_tracker, "SWEEP_HIDES", True)      # the Mac way
     session_manager.start_session(25, "hard", ["discord.exe"], [])
     # The foreground window this whole test is something unrelated -- the
     # sweep is what has to catch discord.exe and surface it.
@@ -324,6 +326,7 @@ def test_sweep_notice_not_suppressed_by_a_just_logged_violation(isolate_state, f
     the window disappears, but no message and no Unblock button ever shows
     up. The notice must be gated on its own independent (hwnd-keyed)
     cooldown instead."""
+    monkeypatch.setattr(window_tracker, "SWEEP_HIDES", True)      # the Mac way
     session_manager.start_session(25, "hard", ["discord.exe"], [])
 
     foreground = {"name": "discord.exe", "hwnd": 111}

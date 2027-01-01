@@ -71,7 +71,8 @@ def sync_stamp(entry):
 
 def entries_ended_after(watermark):
     """Entries that ended or were edited after `watermark` (all of them when None)."""
-    return [e for e in load_all(include_beside=True) if watermark is None or sync_stamp(e) > watermark]
+    return [e for e in load_all(include_beside=True, include_merged=True)
+            if watermark is None or sync_stamp(e) > watermark]
 
 
 def _append_entries(new_entries):
@@ -135,12 +136,14 @@ def _append_entries(new_entries):
         return added
 
 
-def load_all(include_beside=False):
+def load_all(include_beside=False, include_merged=False):
     """Returns all recorded sessions, oldest first. A review that was timed beside a session of the same task
     ("beside": True) is on file so the history can show it, but its time is already inside that session, so
     everything that adds time up leaves it out; the history page and the sync ask for it with include_beside."""
     with _lock:
         everything = _load_all_locked()
+    if not include_merged:       # brought back and joined into one session: only the sync still carries these
+        everything = [e for e in everything if not e.get("merged")]
     return everything if include_beside else [e for e in everything if not e.get("beside")]
 
 
