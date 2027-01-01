@@ -1856,3 +1856,8 @@ that remove things). Spotify's own Web API would be faster, but needs a develope
 Without the connector single songs are still pressed behind his windows; spotify: addresses, which brought it up, are gone, and a
 failure is said instead of handed to Claude to try by hand. Windows are now listed by Windows itself: UI Automation asks every
 program for its name, and one frozen program cost 10 s each time (0.02 s now), for all apps. No extension counterpart.
+
+2026-12-31 - The same thing twice in one day is one session
+Starting a titled session or problem that already has ended pieces today takes them in (start moves to the first, gaps are
+pauses, the old entries are marked merged). Chosen over grouping only in the History page so timers, goals and sync agree
+without changes. Untitled focus sessions, guide sessions and a problem already logged today stay apart. Desktop only.

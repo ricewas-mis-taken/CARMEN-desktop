@@ -516,6 +516,7 @@ def start_session(
         _open_violation_index["process"] = None
         _open_violation_index["domain"] = None
         _join_waiting_review_locked(now)
+        _join_earlier_locked(now)
         _save()
         state_events.bump()
     return get_status()
@@ -1264,6 +1265,61 @@ def _join_waiting_review_locked(now):
         _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
 
 
+def _thing(session):
+    """What a session was on, "" when it says too little to join it with another."""
+    name = session.get("reviewProblemName")
+    if name == FIRST_ATTEMPT_NAME:
+        return ""
+    name = name or session.get("eventTitle") or ""
+    return "" if name.strip().lower() in ("", "focus", "focus session") else name.strip().lower()
+
+
+def _gaps_left_out(pieces, then):
+    """The violation logs of ended pieces as one, with the time between them (and up to `then`) counted as not worked."""
+    log = []
+    for entry, following in zip(pieces, [p["startTime"] for p in pieces[1:]] + [then]):
+        log += copy.deepcopy(entry.get("violationLog") or [])
+        if following is None or following > entry["endTime"]:
+            log.append({"kind": "pause", "timestamp": entry["endTime"], "pauseReason": "aside"})
+            if following is not None:
+                log.append({"kind": "resume", "timestamp": following})
+    return log
+
+
+def _join_earlier_locked(now):
+    """Caller holds _lock. Going back to the same thing later the same day is the same session, not another one: today's
+    ended pieces of it become the start of this one. A review already logged today was finished, so it stays apart."""
+    thing = _thing(_state)
+    if not thing or _state.get("guide") or _state.get("pomodoro"):
+        return
+    today = now.strftime("%Y-%m-%d")
+    pieces = sorted((e for e in session_history.load_all()
+                     if str(e.get("startTime", "")).startswith(today) and e.get("endTime") and not e.get("guide")
+                     and _thing(e) == thing and e.get("sessionId") != _state["sessionId"]), key=lambda e: e["startTime"])
+    if not pieces:
+        return
+    if _state.get("reviewProblemId"):
+        import review_store
+        if any(str(s.get("finishedAt", "")).startswith(today) for s in review_store.list_sessions(_state["reviewProblemId"])):
+            return
+    _state["violationLog"] = _gaps_left_out(pieces, _state["startTime"]) + _state["violationLog"]
+    _state["startTime"] = pieces[0]["startTime"]
+    _state["violationCount"] += sum(int(e.get("violationCount") or 0) for e in pieces)
+    _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + sum(e.get("carriedSeconds", 0) for e in pieces)
+    for entry in pieces:
+        session_history.update_entry(session_history.entry_id(entry), {"merged": True})
+
+
+def join_current(now=None):
+    """Joins today's earlier pieces into the running session, which carries on as it is."""
+    with _lock:
+        if not _state["isActive"]:
+            return
+        _join_earlier_locked(now or datetime.now())
+        _save()
+    state_events.bump()
+
+
 def reopen_session(name, now=None):
     """Today's ended sessions of one thing, joined into one and put back paused, as if it had never been ended.
     The pieces stay on file marked "merged" (so the other computer learns of it) and no longer show or count.
@@ -1280,13 +1336,7 @@ def reopen_session(name, now=None):
     things = {e.get("reviewProblemName") or e.get("eventTitle") for e in found}
     if len(things) > 1:
         raise ValueError("that matches more than one thing: " + ", ".join(sorted(map(str, things))))
-    log = []
-    for entry, following in zip(found, found[1:] + [None]):
-        log += copy.deepcopy(entry.get("violationLog") or [])
-        if following is None or following["startTime"] > entry["endTime"]:      # no gap, nothing to leave out
-            log.append({"kind": "pause", "timestamp": entry["endTime"], "pauseReason": "aside"})
-            if following is not None:
-                log.append({"kind": "resume", "timestamp": following["startTime"]})
+    log = _gaps_left_out(found, None)
     last = found[-1]
     problem_name = last.get("reviewProblemName")
     problem_id = None
