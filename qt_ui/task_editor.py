@@ -566,6 +566,9 @@ class _TaskEditor(QWidget):
                     blocked_browser_profiles=data["browserProfileBlocklist"],
                 )
                 session_manager.update_taskbar_quiet(data["hideTaskbarBadges"], data["stopTaskbarFlashing"])
+            elif status["isActive"] and status.get("source") == "plan" and status.get("eventId") == self._task["id"]:
+                session_manager.update_blocklist(            # a planned block of this task runs on these lists too
+                    data["processBlocklist"], data["domainWhitelist"], blocked_browser_profiles=data["browserProfileBlocklist"])
 
         self.close()
         if self._on_saved is not None:

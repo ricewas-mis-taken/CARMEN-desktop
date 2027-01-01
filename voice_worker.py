@@ -49,7 +49,11 @@ def sentences(text):
 
 
 def _words(text):
+    """The different words in a text."""
     return set(re.findall(r"[a-z']+", str(text).lower()))
+
+
+GUESS_SECONDS = 0.8
 
 
 class Likeness:
@@ -67,6 +71,10 @@ class Likeness:
             self.also = tuple(self._him.get("also", ()))
         except (OSError, ValueError, AttributeError):
             self._him = None
+
+    @property
+    def known(self):
+        return self._him is not None
 
     def __call__(self, samples):
         if not self._him:
@@ -150,6 +158,7 @@ class Ears:
     def __init__(self, write, tell=emit, clock=time.monotonic, like_him=None):
         self._write, self._tell, self._clock = write, tell, clock
         self.like_him = like_him or (lambda samples: True)
+        self.guess = False                      # he switched on: no name needed when it sounds like it is for Claude
         self.also = ()                          # ways the name is written down when he says it
         self._awake_until, self.speaking = 0, False
         self._ended, self._saying, self.fresh = -1e9, set(), False
@@ -163,6 +172,15 @@ class Ears:
         self.speaking, self.fresh, self._ended = False, True, self._clock()
         if asked or self._awake_until:
             self.expect()
+
+    def _maybe(self, samples, text):
+        """Nobody was named. Only his own voice, and only a question or an order, goes on to be judged."""
+        if len(samples) < GUESS_SECONDS * RATE or not getattr(self.like_him, "known", True) or not self.like_him(samples):
+            return
+        text = self._write(samples) if text is None else text
+        sure = wake.request(text)
+        if sure:
+            self._tell(guess=text.strip(), sure=sure == "sure")
 
     def expect(self):
         """What he says next is for Claude, without the name."""
@@ -178,6 +196,8 @@ class Ears:
         text = None
         if not awake:
             text = self._write(samples[:gate])
+            if wake.meant(text, self.also) is None and self.guess and not echo:
+                return self._maybe(samples, text if len(samples) <= gate else None)
             if wake.meant(text, self.also) is None or (echo and _words(text) <= self._saying):
                 return
         if text is None or len(samples) > gate:
@@ -364,6 +384,8 @@ def main(folder):
         if "listen" in order:
             teaching["was"] = bool(order["listen"])
             listening["on"] = teaching["was"] or teaching["now"] is not None
+        if "guess" in order:
+            ears.guess = bool(order["guess"])
         if "teach" in order:
             mouth.hush()
             teaching["now"] = Teacher(write, embed, at("me.json")) if order["teach"] else None

@@ -1727,3 +1727,14 @@ The chat no longer opens by itself: spoken lines are only spoken, otherwise one 
 lose the reminder of his block when he asked something else and was reminded in the last 45 minutes, checked in code because
 the prompt alone didn't hold. Screens are pictures of every monitor, only when he asks, deleted after the answer, and not
 while a password manager is open. No extension counterpart.
+
+2026-12-31 — A task's own lists, the Mac gets hands, and "Claude" can be left out
+A planned block that belongs to a daily task runs on the apps, sites and profiles he picked for that task; what the planner
+put on the block is ignored there, and "Allowed sites and apps" opens that task's rules. Blocks of no task, or of a task with
+nothing picked, keep the saved lists plus the block's own. A mock still drops Claude and the guide. The plan keeps its hard lock.
+On the Mac hands_mac.py dresses the Accessibility API as the parts of UI Automation that hands_worker uses, so every rule about
+what may be touched is the same code. It runs inside Carmen, which already holds the permission. Checked on a real Mac.
+Without the name: only his own voice (taught first), only a question or an order, never while he is in a call or another
+program has the microphone. Plan questions go straight on; the rest Claude judges, told that cutting in is worse than missing
+one. Off until he switches it on, because those sentences leave the computer. Rejected: judging everything he says (all of it
+would be sent), and rules alone ("can you pass me the remote" looks like an order). No extension counterpart.

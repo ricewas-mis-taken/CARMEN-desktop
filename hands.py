@@ -27,8 +27,10 @@ _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these
 
 NEVER_APPS = ("cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wsl", "ubuntu", "bash", "mintty", "git-bash",
               "regedit", "taskmgr", "mmc", "claude", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
-              "startmenuexperiencehost", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
-NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu", re.I)
+              "startmenuexperiencehost", "terminal", "iterm", "iterm2", "warp", "ghostty", "alacritty", "kitty", "keychainaccess", "passwords",
+              "activitymonitor", "scripteditor", "automator", "spotlight", "loginwindow", "securityagent", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
+NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu|"
+                         r"\biterm|keychain|^passwords$|activity monitor|script editor|^automator$|^(?:warp|ghostty|alacritty|kitty)$", re.I)
 NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
                           r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
 # Said on a button, these reach other people, cost money or can't be taken back
@@ -97,7 +99,7 @@ def asks_first(a, label="", field="", process="", item=False):
         return f"Type this in {where} and press Enter?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "key":
         parts = str(a.get("keys", "")).lower().split("+")
-        if parts[-1] in ("enter", "delete") or "alt" in parts:
+        if parts[-1] in ("enter", "delete") or "alt" in parts or (parts[-1] == "q" and "cmd" in parts):
             return f"Press {a['keys']} in {where}?"
     return ""
 
@@ -106,7 +108,10 @@ def keys(combo):
     """("ctrl", "shift", "t") checked. The Windows key is refused: it opens Run and the Start menu."""
     parts = [p.strip() for p in str(combo).lower().split("+")]
     held, last = parts[:-1], parts[-1]
-    if any(h not in ("ctrl", "shift", "alt") for h in held) or not (last in KEYS or re.fullmatch(r"[a-z0-9]", last)):
+    mac = sys.platform == "darwin"
+    if mac and last == "space" and held:                     # Spotlight and friends
+        raise ValueError(f"I can't press {combo}")
+    if any(h not in (("ctrl", "shift", "alt", "cmd") if mac else ("ctrl", "shift", "alt")) for h in held) or not (last in KEYS or re.fullmatch(r"[a-z0-9]", last)):
         raise ValueError(f"I can't press {combo}")
     return parts
 
@@ -150,8 +155,8 @@ def do(a, confirm, on_gui, send=None):
     if any(process_aliases.same_process(app, b) for b in blocked):
         raise ValueError(f"{app} is blocked by what is running. If he needs it for that, allow_app first")
     if sys.platform == "darwin":
-        if what != "open_app":
-            raise ValueError("on the Mac I can only open apps so far, not use them")
+        send = send or _mac_order
+    if sys.platform == "darwin" and what == "open_app":
         if subprocess.run(["open", "-a", app], capture_output=True, timeout=20).returncode:
             raise ValueError(f"no app called {app}")
         return f"Opened {app}"
@@ -280,6 +285,18 @@ def order(job):
     return answer
 
 
+def _mac_order(job):
+    """On the Mac it runs in Carmen itself: that is what he gave the Accessibility permission to, and it has to ask for it anyway."""
+    global _worker
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac-os")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from mac_os import hands_mac
+    with _lock:
+        _worker = _worker or hands_mac.worker()
+        return _worker.do(job)
+
+
 def _read(worker, answers):
     for line in worker.stdout:
         try:
@@ -293,7 +310,7 @@ def close():
     global _worker
     _stop.set()
     worker, _worker = _worker, None
-    if worker:
+    if worker and hasattr(worker, "stdin"):
         try:
             worker.stdin.close()
             worker.wait(timeout=2)

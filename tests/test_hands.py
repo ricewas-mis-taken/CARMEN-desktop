@@ -313,3 +313,18 @@ def test_enter_never_says_yes_by_accident(qtbot, monkeypatch):
     from PySide6.QtWidgets import QApplication
     QTimer.singleShot(50, lambda: qtbot.keyClick(QApplication.activeModalWidget(), Qt.Key_Return))
     assert assistant.ask_him("Delete it?") is False
+
+
+def test_keys_are_read_back_the_way_they_were_sent():
+    assert hands_worker.tokens("{CTRL}{SHIFT}t a{{}b{}}{ENTER}") == ["CTRL", "SHIFT", "t", " ", "a", "{", "b", "}", "ENTER"]
+
+
+def test_mac_shortcuts(monkeypatch):
+    with pytest.raises(ValueError):
+        hands.keys("cmd+t")
+    monkeypatch.setattr(hands.sys, "platform", "darwin")
+    assert hands.keys("cmd+t") == ["cmd", "t"] and hands.asks_first({"do": "key", "app": "x", "keys": "cmd+q"})
+    with pytest.raises(ValueError):
+        hands.keys("cmd+space")
+    for app in ("Terminal", "iTerm2", "Keychain Access", "Passwords"):
+        assert hands.never(app) or hands.never("", app, starting=True)

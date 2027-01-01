@@ -28,6 +28,7 @@ a = Analysis(
         "mac_os.window_tracker_mac",
         "mac_os.autostart_mac",
         "mac_os.calendar_toast_mac",
+        "mac_os.hands_mac",
     ],
     hookspath=[],
     hooksconfig={},
