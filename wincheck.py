@@ -1,11 +1,20 @@
-import subprocess, sys, time, wave, struct, math, os, glob, traceback
-import dim
-dim.prepare(); import importlib; importlib.invalidate_caches()
-w=wave.open("t.wav","wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000); w.writeframes(b"".join(struct.pack("<h",int(3000*math.sin(i/5))) for i in range(8000*90))); w.close()
-open("p.html","w").write("<audio id=a src=t.wav autoplay loop></audio><script>a.play()</script>")
+import subprocess, time, os, glob, traceback
+import facts, music, hands_worker, uiautomation as ui
+for q in ("what's the weather like tomorrow","will it be snowing in Brianhead?","is it raining in New York right now"):
+    t=time.time(); print("---", q, "|", facts.look_up(q)[:230], round(time.time()-t,2), flush=True)
+rows="".join(f"<div role=row aria-label='Song {i} by X'><button aria-label='Play Song {i} by X'>p</button><a href=#>Song {i}</a></div>" for i in range(150))
+open("p.html","w").write("<title>Spotify Premium</title><div id=o>-</div><button aria-label='Play Sweater Weather by Myles Smith' onclick=\"o.innerText='WRONG'\">p</button><button aria-label='Play Sweater Weather by The Neighbourhood' onclick=\"document.title='The Neighbourhood - Sweater Weather'\">p</button>"+rows)
 edge=glob.glob(r"C:\Program Files*\Microsoft\Edge\Application\msedge.exe")[0]
-subprocess.Popen([edge,"--autoplay-policy=no-user-gesture-required","--no-first-run","--user-data-dir="+os.path.abspath("prof"),"file:///"+os.path.abspath("p.html").replace("\\","/")]); time.sleep(12)
-def show(t):
-    try: print("---", t, [(s.name.split("|")[-2][-30:] if "|" in s.name else s.name[-30:], round(s.get(),2)) for s in dim._sounds()], flush=True)
-    except Exception as e: print("--- Error", t, repr(e)[:200], flush=True)
-show("before"); d=dim.Dimmer(os.path.abspath("d.json")); time.sleep(.5); d.down(); time.sleep(1); show("down"); d.up(); time.sleep(2); show("after")
+page="file:///"+os.path.abspath("p.html").replace("\\","/")
+subprocess.Popen(["notepad.exe"]); time.sleep(3)
+ui.Logger.SetLogFile("")
+def run(cmd, **k):
+    print("--- run", cmd[-1], flush=True)
+    subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof"),"--app="+page])
+w=hands_worker.Worker(ui, lambda pid: "Spotify.exe" if hands_worker._process_name(pid)=="msedge.exe" else hands_worker._process_name(pid), run=run)
+print("--- find", music.find("sweater weather"), list(music.codes.items())[:1], flush=True)
+t=time.time()
+try: print("--- did", w._play_song("Sweater Weather","The Neighbourhood","USSM11300080"), round(time.time()-t,1), flush=True)
+except Exception as e: print("--- Error", repr(e)[:300], flush=True); traceback.print_exc()
+time.sleep(1); print("--- front", ui.GetForegroundControl().Name, "| windows", [c.Name for c in ui.GetRootControl().GetChildren() if c.Name][:6])
+win=next(x for x,_t,a,_n in w._windows([]) if a=="Spotify.exe"); t=time.time(); n=w._named(win); print("--- named", len(n), round(time.time()-t,2)); t=time.time(); k=sum(1 for _ in ui.WalkControl(win,maxDepth=40)); print("--- walked", k, round(time.time()-t,2))
