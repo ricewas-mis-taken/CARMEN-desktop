@@ -24,13 +24,15 @@ HELP = (
     "browse(task): USE THIS for anything that needs looking around a website (Canvas, schedules, grades, forms to read, finding "
     "something on a page). It is Claude in Chrome on his own Chrome: give it the whole task in your own words, with the site and what "
     "to find, say one short sentence, and it reports back by itself. Don't do that with look and press. "
+    "direct(order): anything about his other Claude chats (what they are doing, telling one or several of them something, starting "
+    "one). Give his words in full, say one short sentence, and the director reports back by itself. "
     "open_url(url), search_web(query) which searches in Chrome and shows you the page, to press and type on from there, search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), later(at 'HH:MM', what) which makes you "
     "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), spotify(what: in his words, an album, playlist, artist, mood, queue, shuffle, like), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, notifications, focus, tasks, board, review, "
-    "scribe, screentime, history, openings, carmen), teach(topic) which opens a lesson window that teaches him: use it "
+    "scribe, screentime, history, openings, carmen, mission), teach(topic) which opens a lesson window that teaches him: use it "
     "whenever he wants to learn something, do not teach here, and put what to cover in topic (look it up in "
     "the notes first). Names must match CARMEN board.md, or the list of appointments. "
     "An appointment (a block called Appointment, Dinner and so on that is not in the plan file) can only be changed with "
@@ -363,6 +365,10 @@ def _run(a, confirm, open_page):
         talk = "\n".join(f"{'Lucas' if m['who'] == 'me' else 'you'}: {m['text'][:300]}" for m in coach.thread()[-8:])
         browse.start(str(a["task"])[:2000], memory.brief(folder) if folder else "", talk=talk)
         return "Looking in Chrome, I'll tell you what I find"
+    if do == "direct":
+        import mission
+        mission.later(str(a["order"])[:3000])
+        return "Handing that to the director"
     if do == "remember":
         import memory
         import plan_inbox

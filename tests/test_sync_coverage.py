@@ -66,7 +66,7 @@ LOCAL_ONLY_FILES = {
     "installed_apps_cache.json",    # the apps found on this computer, so the task editor can list them at once
     "window_state.json",    # which of this computer's windows are open, to put them back after a crash
     "plan_notes.json",      # which QuickNote lines a plan made: travels inside the plan's own record (noteMeta)
-    "live_plans_pushed.txt", "live_plan_examples_pushed.txt", "live_chat_pushed.txt",   # what this computer already sent of the above
+    "live_plans_pushed.txt", "live_plan_examples_pushed.txt", "live_chat_pushed.txt", "mission.json",   # what this computer already sent of the above
     "shutdown_log.json",    # when this computer was last used each night, which only makes sense per computer
     "plan_prompt_sent.json",    # which of tonight's nudges this computer already showed
     "plan_folder.txt", "plan_inbox_state.json", "pause_judge.json", "schedule_link.json", "schedule_entries.json", "coach.json", "planner_chat.json", "voice.json", "spoken.json", "me.json", "learned.json", "quick_rules.txt", "later.json", "times.log", "spotify_seen.txt", "discord_seen.txt", "music_deny.json", "music.log", "music_rules.txt", "dimmed.json", "quick_rules_deep.txt", "hands.json", "name.txt", "tokens.txt", "lessons_unfinished.json", "lesson_followups.json", "lessons_opened.json",    # where this computer's plan folder is, and which blocks it already started
