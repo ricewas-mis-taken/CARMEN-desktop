@@ -7,6 +7,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
+import browse
 import voice
 
 WIDTH, HEIGHT, MARGIN = 132, 64, 74          # room under it for the line of what it is doing
@@ -46,7 +47,7 @@ class VoiceDots(QWidget):
         self._draw.timeout.connect(self._step)
 
     def look(self):
-        want = "bar" if voice.hears() else "talk" if voice.speaking() else "dots" if voice.working() else ""
+        want = "bar" if voice.hears() else "talk" if voice.speaking() else "dots" if voice.working() or browse.doing else ""
         if want and not self.isVisible():
             self._began = time.monotonic()
             self._come()

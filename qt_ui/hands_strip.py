@@ -7,6 +7,7 @@ from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
+import browse
 import hands
 import mission
 import voice
@@ -65,7 +66,7 @@ class HandsStrip(QWidget):
     def _stop(self):
         if voice.speaking():
             voice.cut_off()
-            if not (hands.doing or mission.doing):
+            if not (hands.doing or mission.doing or browse.doing):
                 return
         if mission.doing:
             mission.stop()
@@ -74,7 +75,7 @@ class HandsStrip(QWidget):
         self.label.setText("Stopping")
 
     def refresh(self):
-        line = hands.doing or mission.doing or ""
+        line = hands.doing or mission.doing or browse.doing
         if not line:
             self._timer.stop()
             self._keys.stop()
@@ -93,7 +94,7 @@ def show():
     global _window
     if _window is None:
         _window = HandsStrip()
-    if not (mission.doing or voice.speaking()):
+    if not (mission.doing or browse.doing or voice.speaking()):
         hands.doing = hands.doing or "Claude is on it"
     _window.stop.setEnabled(True)
     _window.refresh()

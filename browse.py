@@ -11,6 +11,7 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 MINUTES = 12
 _running = None             # the one browser at work
+doing = ""                       # what it is looking for right now, for the dots and the strip
 _stopped = False
 
 # No scripts, no uploads: clicking and reading is all it needs.
@@ -53,7 +54,19 @@ def start(task, notes="", say=None, popen=subprocess.Popen, talk=""):
     process = popen(command(exe), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, text=True,
                     encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     _running, _stopped = process, False
+    global doing
+    doing = f"Chrome: {' '.join(task.split())}"       # the strip under the dots says what it is looking for
+    _show_strip()
     threading.Thread(target=_wait, args=(process, prompt, say or _say), daemon=True, name="browse").start()
+
+
+def _show_strip():
+    try:
+        import qt_gui_thread
+        from qt_ui import hands_strip
+        qt_gui_thread.run_on_gui_thread(hands_strip.show)
+    except Exception:
+        logger.debug("no strip", exc_info=True)
 
 
 def _say(text):
@@ -62,6 +75,15 @@ def _say(text):
 
 
 def _wait(process, prompt, say):
+    global doing
+    try:
+        _answer(process, prompt, say)
+    finally:
+        if process is _running:
+            doing = ""
+
+
+def _answer(process, prompt, say):
     try:
         out, err = process.communicate(prompt, timeout=MINUTES * 60)
     except subprocess.TimeoutExpired:
