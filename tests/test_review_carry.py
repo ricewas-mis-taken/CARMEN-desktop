@@ -24,7 +24,8 @@ def test_the_planned_block_for_a_waiting_review_takes_its_time():
     assert sm.set_review({"id": 40, "name": "Three Logos"})
     status = sm.get_status()
     assert not status["parkedSessions"] and 39 * 60 - 2 <= status["carriedSeconds"] <= 39 * 60 + 2
-    [filed] = session_history.load_all()
+    assert session_history.load_all() == []             # its time shows once, in the session that took it
+    [filed] = session_history.load_all(include_merged=True)
     assert filed["eventTitle"] == "usaco - Casework review"
     sm.end_session()
     entry = block_end.last_session()

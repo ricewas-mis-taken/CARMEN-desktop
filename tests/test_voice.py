@@ -507,9 +507,26 @@ def test_the_voice_window_shows_what_it_did_and_takes_corrections(qtbot, guessin
 
 
 def test_last_spoken_survives_a_relaunch_and_never_keeps_what_it_overheard(monkeypatch):
+    monkeypatch.setattr(voice, "_lately", [])
     voice._remember("you", "move calc back")
     voice._remember("carmen", "Done.")
     voice._remember("carmen", "It's at six.")
     voice._wrote("so then he told me", "left alone: not for it")
     assert [(r["who"], r["text"]) for r in voice.spoken()][:2] == [("you", "move calc back"), ("carmen", "Done. It's at six.")]
     assert "told me" not in open(voice.SPOKEN, encoding="utf-8").read()
+
+
+@pytest.mark.parametrize("said", ["shut up", "can you just shut the fuck up bro", "shut up, shut up", "dude stop talking", "stop, stop"])
+def test_telling_it_to_shut_up_counts_however_it_is_put(said):
+    assert wake.is_stop(said)
+
+
+def test_after_shut_up_nothing_is_said_until_he_talks_to_it(monkeypatch):
+    sent = []
+    monkeypatch.setattr(voice, "_send", lambda **o: sent.append(o) or True)
+    monkeypatch.setattr(voice, "cut_off", lambda: None)
+    monkeypatch.setitem(voice._state, "hushed", False)
+    voice._event({"stop": True, "said": "shut up", "over": True})
+    assert not voice._say("And another thing.") and not any("say" in o for o in sent)
+    voice._event({"woke": True})
+    assert any("say" in o for o in sent)

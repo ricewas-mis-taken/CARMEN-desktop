@@ -1866,3 +1866,17 @@ Putting the cursor in an app built on Chrome brought it up, and after being put 
 WM_SETFOCUS first solved both (10 of 10 on real Windows, 5 of 10 without); it is taken back afterwards, or Discord thinks he reads along. A
 watcher gives his window the front back within 10 ms, whatever brings an app up. Shortcuts for these apps no longer need the front
 either: ctrl is set down for that program's thread alone (AttachThreadInput, SetKeyboardState). No extension counterpart.
+
+2026-12-31 - The same thing twice in one day is one session
+Starting a titled session or problem that already has ended pieces today takes them in (start moves to the first, gaps are
+pauses, the old entries are marked merged). Chosen over grouping only in the History page so timers, goals and sync agree
+without changes. Untitled focus sessions, guide sessions and a problem already logged today stay apart. Desktop only.
+
+2026-12-31 - A blocked window: send him back and notify, not a cover
+The dark cover over the window left him stuck looking at it. Now focus goes straight to the last allowed window and the
+notice pops up; minimizing happens only when Windows refuses the switch. Desktop only.
+
+2026-12-31 - Browsing is handed to Claude in Chrome
+Clicking Chrome through Windows accessibility could not find its way round a site. The bot now starts `claude -p --chrome` with
+no file or shell tools, no page scripts or uploads. The no-send/no-sign-in rule there is only an instruction: a headless run
+has no confirm box. Claude's tabs are exempt from the extension's blocking, as for any Claude in Chrome use.

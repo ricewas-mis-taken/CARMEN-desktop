@@ -4,6 +4,7 @@ State is kept in memory and persisted to session_state.json after every
 mutation so an in-progress session survives a crash/restart.
 """
 import copy
+import re
 import json
 import math
 import os
@@ -516,6 +517,7 @@ def start_session(
         _open_violation_index["process"] = None
         _open_violation_index["domain"] = None
         _join_waiting_review_locked(now)
+        _join_earlier_locked(now)
         _save()
         state_events.bump()
     return get_status()
@@ -537,7 +539,7 @@ def set_end(end):
 def set_review(problem):
     """Marks the running planned block as the review of this problem, so the Review page times and finishes it."""
     with _lock:
-        if not _state["isActive"] or _state["source"] != "plan" or _state["reviewProblemId"] is not None:
+        if not _state["isActive"] or _state["source"] not in ("plan", "task", "manual") or _state["reviewProblemId"] is not None:
             return False
         _state["reviewProblemId"] = problem["id"]
         _state["reviewProblemName"] = problem["name"]
@@ -920,6 +922,7 @@ def get_status():
 # first go at a brand-new problem, so there is nothing to "review" yet: every
 # screen and the extension call it just "First attempt".
 FIRST_ATTEMPT_NAME = "First attempt"
+CARRIED = "carried into the same review"
 
 
 def is_first_attempt(session):
@@ -1260,8 +1263,71 @@ def _join_waiting_review_locked(now):
     for parked in [p for p in _state.get("parkedSessions") or [] if p.get("reviewProblemId") == problem_id]:
         worked = tasks_store.worked_seconds(parked["startTime"], now.isoformat(), parked.get("violationLog"))
         worked += parked.get("carriedSeconds", 0)
-        _end_parked_locked(parked.get("parkId"), "manual", "carried into the same review")
+        _state["violationCount"] += int(parked.get("violationCount") or 0)      # its own entry is not shown
+        _end_parked_locked(parked.get("parkId"), "manual", CARRIED)
         _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
+
+
+def _own_time(pieces):
+    """Without the ones whose time already travels on in a later one's carriedSeconds."""
+    return [e for e in pieces if e.get("reason") != CARRIED]
+
+
+def _thing(session):
+    """What a session was on, "" when it says too little to join it with another."""
+    name = session.get("reviewProblemName")
+    if name == FIRST_ATTEMPT_NAME:
+        return ""
+    name = name or re.sub(r"^.*\breview:\s*", "", session.get("eventTitle") or "", flags=re.I)
+    return "" if name.strip().lower() in ("", "focus", "focus session") else name.strip().lower()
+
+
+def _gaps_left_out(pieces, then):
+    """The violation logs of ended pieces as one, with the time between them (and up to `then`) counted as not worked."""
+    log = []
+    for entry, following in zip(pieces, [p["startTime"] for p in pieces[1:]] + [then]):
+        log += copy.deepcopy(entry.get("violationLog") or [])
+        if following is None or following > entry["endTime"]:
+            log.append({"kind": "pause", "timestamp": entry["endTime"], "pauseReason": "aside"})
+            if following is not None:
+                log.append({"kind": "resume", "timestamp": following})
+    return log
+
+
+def _join_earlier_locked(now):
+    """Caller holds _lock. Going back to the same thing later the same day is the same session, not another one: today's
+    ended pieces of it become the start of this one. A review already logged today was finished, so it stays apart."""
+    thing = _thing(_state)
+    if not thing or _state.get("guide") or _state.get("pomodoro"):
+        return
+    today = now.strftime("%Y-%m-%d")
+    pieces = sorted((e for e in session_history.load_all()
+                     if str(e.get("startTime", "")).startswith(today) and e.get("endTime") and not e.get("guide")
+                     and _thing(e) == thing and e.get("sessionId") != _state["sessionId"]), key=lambda e: e["startTime"])
+    if not pieces:
+        return
+    if _state.get("reviewProblemId"):
+        import review_store
+        if any(str(s.get("finishedAt", "")).startswith(today) for s in review_store.list_sessions(_state["reviewProblemId"])):
+            return
+    timed = _own_time(pieces)
+    if timed:
+        _state["violationLog"] = _gaps_left_out(timed, _state["startTime"]) + _state["violationLog"]
+        _state["startTime"] = timed[0]["startTime"]
+    _state["violationCount"] += sum(int(e.get("violationCount") or 0) for e in pieces)
+    _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + sum(e.get("carriedSeconds", 0) for e in timed)
+    for entry in pieces:
+        session_history.update_entry(session_history.entry_id(entry), {"merged": True})
+
+
+def join_current(now=None):
+    """Joins today's earlier pieces into the running session, which carries on as it is."""
+    with _lock:
+        if not _state["isActive"]:
+            return
+        _join_earlier_locked(now or datetime.now())
+        _save()
+    state_events.bump()
 
 
 def reopen_session(name, now=None):
@@ -1280,14 +1346,9 @@ def reopen_session(name, now=None):
     things = {e.get("reviewProblemName") or e.get("eventTitle") for e in found}
     if len(things) > 1:
         raise ValueError("that matches more than one thing: " + ", ".join(sorted(map(str, things))))
-    log = []
-    for entry, following in zip(found, found[1:] + [None]):
-        log += copy.deepcopy(entry.get("violationLog") or [])
-        if following is None or following["startTime"] > entry["endTime"]:      # no gap, nothing to leave out
-            log.append({"kind": "pause", "timestamp": entry["endTime"], "pauseReason": "aside"})
-            if following is not None:
-                log.append({"kind": "resume", "timestamp": following["startTime"]})
-    last = found[-1]
+    timed = _own_time(found) or found
+    log = _gaps_left_out(timed, None)
+    last = timed[-1]
     problem_name = last.get("reviewProblemName")
     problem_id = None
     if problem_name and problem_name != FIRST_ATTEMPT_NAME:
@@ -1304,7 +1365,7 @@ def reopen_session(name, now=None):
         del state["parkedSessions"]
         _state.update(state)
         _state.update({
-            "isActive": True, "isPaused": True, "startTime": found[0]["startTime"],
+            "isActive": True, "isPaused": True, "startTime": timed[0]["startTime"],
             "endTime": (now + timedelta(hours=8)).isoformat(), "pausedAt": last["endTime"],
             "frozenSecondsRemaining": 8 * 3600, "lockMode": last.get("lockMode") or "hard",
             "processBlocklist": list(last.get("processBlocklist") or []),
@@ -1314,7 +1375,7 @@ def reopen_session(name, now=None):
             "source": "review" if problem_name else last.get("source") or "manual",
             "eventId": last.get("eventId"), "eventTitle": last.get("eventTitle"),
             "reviewProblemName": problem_name, "reviewSubjectName": last.get("reviewSubjectName"),
-            "reviewProblemId": problem_id, "carriedSeconds": sum(e.get("carriedSeconds", 0) for e in found),
+            "reviewProblemId": problem_id, "carriedSeconds": sum(e.get("carriedSeconds", 0) for e in timed),
             "sessionId": uuid.uuid4().hex,
         })
         _save()

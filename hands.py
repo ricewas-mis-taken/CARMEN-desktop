@@ -19,7 +19,7 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app", "message")
+DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app", "message")
 ENOUGH = {"music", "play_song", "spotify", "close_app", "message"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 20
@@ -77,6 +77,8 @@ def wanted(actions):
 def stop():
     """"Claude, stop", or Stop on the strip: nothing more is pressed."""
     _stop.set()
+    import browse
+    browse.stop()
 
 
 # --- the rules ---
@@ -194,6 +196,13 @@ def do(a, confirm, on_gui, send=None):
     send = send or order
     if what == "message":
         return _message(a, blocked, confirm, send)
+    if what == "search_web":                     # the same rule as opening any page: not past what is blocked
+        from urllib.parse import quote_plus
+        import plan_actions
+        on_gui(lambda: plan_actions._open_site(f"https://www.google.com/search?q={quote_plus(str(a['query']))}"))
+        doing = "Claude is searching in Chrome"
+        _stop.wait(2.5)                          # the page needs a moment
+        return f"Searched for {a['query']}.\n" + send({"do": "look", "app": "chrome", "blocked": blocked})["said"]
     doing = f"Claude is using {app[:40]}" if app else "Claude is looking at what is open"
     job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find", "show") if k in a}, "blocked": blocked}
     if what in ("press", "type"):

@@ -39,7 +39,7 @@ _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
 _worker = None
-_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0}
+_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0, "hushed": False}
 
 
 def settings():
@@ -298,7 +298,9 @@ def _event(what):
         if re.search(r"not you|talking to you|wrong person", str(what.get("said")), re.I):
             not_for_me()
         cut_off()
+        _state["hushed"] = True             # and it stays quiet, whatever else comes in, until he talks to it again
     elif what.get("woke"):
+        _state["hushed"] = False
         _say(_one_of(("Yeah, boss?", "Go ahead.", "I'm here.", "What do you need?")))
     elif what.get("guess"):
         threading.Thread(target=guessed, args=(what["guess"], what.get("kind") or ""), daemon=True, name="voice-guess").start()
@@ -389,6 +391,7 @@ def heard(text, reply=None):
         _remember("you", text)
         return
     cut_off()
+    _state["hushed"] = False
     _remember("you", text)
     if _CHAT.search(text):
         import qt_gui_thread
@@ -633,7 +636,7 @@ def _was_it_me(text, talking, reply, now):
 
 def _say(text, expect=False, keep=True):
     """`expect`: he is in a talk with it, so what he says next counts as the answer."""
-    if _state["teach"]:
+    if _state["teach"] or (_state.get("hushed") and keep):
         return False
     if not _send(say=text, **({"expect": True} if expect else {})):
         return False

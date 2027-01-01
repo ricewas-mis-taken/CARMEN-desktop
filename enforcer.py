@@ -36,6 +36,7 @@ else:
     from ctypes import wintypes
 
     import psutil
+    import win32api
     import win32con
     import win32gui
     import win32process
@@ -471,8 +472,7 @@ else:
 
 
     def hard_lock_redirect(offending_process_name=None):
-        """Covers the blocked window he is on. Nothing is minimized: that waited on the other app to animate away
-        (Discord takes a while), while a window of our own on top of it is there at once."""
+        """Sends him from the blocked window back to what he was doing, and says why."""
         hwnd = win32gui.GetForegroundWindow()
         hwnd_process = hwnd_pid = None
         try:
@@ -482,40 +482,31 @@ else:
             pass
         if (hwnd and hwnd_process and not session_manager.is_exempt(hwnd_process, hwnd_pid)
                 and is_blocked_window(hwnd_process, hwnd)):
-            show_cover(hwnd, hwnd_process)
+            send_away(hwnd)
+            _show_violation_notice(offending_process_name or hwnd_process)
 
 
-    def show_cover(hwnd, process_name):
-        """Puts the block over this window for as long as it is the one in front."""
-        def message():
-            status = session_manager.get_status()
-            if status.get("source") == "review":
-                return f"Finish {status.get('reviewProblemName') or 'this review'} first"
-            return f"{process_name} is blocked, violation #{status['violationCount']}"
-
-        def still_blocked(cover_hwnd):
-            status = session_manager.get_status()
-            return bool(status["isActive"] and not status["isPaused"] and not status["isBreak"]
-                        and session_manager.get_lock_mode() == "hard"
-                        and win32gui.IsWindow(hwnd) and not win32gui.IsIconic(hwnd)
-                        and win32gui.GetForegroundWindow() in (hwnd, cover_hwnd)
-                        and is_blocked_window(process_name, hwnd))
-
-        def back():
-            last = session_manager.get_last_acceptable_process()
-            target = _find_window_by_process_name(last) if last else None
+    def send_away(hwnd):
+        """Brings the last allowed window in front. The blocked one is only minimized if Windows won't switch without."""
+        last = session_manager.get_last_acceptable_process()
+        target = _find_window_by_process_name(last) if last else None
+        if target:
             try:
-                if target:
-                    if win32gui.IsIconic(target):        # restoring a snapped window would resize it
-                        win32gui.ShowWindow(target, win32con.SW_RESTORE)
+                if win32gui.IsIconic(target):            # restoring a snapped window would resize it
+                    win32gui.ShowWindow(target, win32con.SW_RESTORE)
+                win32api.keybd_event(win32con.VK_MENU, 0, 0, 0)          # Windows only lets the foreground be taken after input
+                try:
                     win32gui.SetForegroundWindow(target)
-                else:
-                    win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+                finally:
+                    win32api.keybd_event(win32con.VK_MENU, 0, win32con.KEYEVENTF_KEYUP, 0)
             except Exception:
                 pass
-
-        qt_gui_thread.run_on_gui_thread(lambda: enforcer_overlay.show_cover(
-            hwnd, process_name, message(), lambda: _window_rect(hwnd), still_blocked, back))
+        try:
+            if win32gui.GetForegroundWindow() == hwnd:
+                _hide_taskbar_preview(hwnd, True)
+                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+        except Exception:
+            pass
 
 
     def sweep_minimize_blocked_windows():
@@ -812,7 +803,8 @@ else:
                 return
 
             record_violation_deduped(process_name)
-            show_cover(hwnd, process_name)
+            send_away(hwnd)
+            show_blocked_notice(process_name)
         except Exception:
             pass
 

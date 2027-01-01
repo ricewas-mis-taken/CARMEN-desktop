@@ -491,6 +491,8 @@ def logged_seconds_for_date(task, day, sessions, live_status=None):
     total = 0
     for entry in _task_history_entries(task["id"], sessions):
         total += _worked_seconds_on_day(entry["startTime"], entry.get("endTime"), entry.get("violationLog"), day)
+        if str(entry["startTime"]).startswith(day.isoformat()):
+            total += entry.get("carriedSeconds", 0)
 
     if (
         live_status
