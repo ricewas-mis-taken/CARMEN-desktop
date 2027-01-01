@@ -1,6 +1,7 @@
 """Uses other Windows apps for hands.py, in its own process: one JSON job per line in, one answer per line out. It goes
 through UI Automation, the list of buttons and fields Windows gives screen readers, so nothing moves the mouse."""
 import json
+import re
 import subprocess
 import sys
 import time
@@ -25,6 +26,9 @@ def tokens(text):
     return out
 
 
+_SEARCH_BOX = re.compile(r"what do you want to (?:play|listen)|search", re.I)
+
+
 def song_button(named, title, artist):
     """The control that plays this song by this artist, out of (control, name) pairs; another artist's version never counts."""
     import music
@@ -44,15 +48,9 @@ def song_button(named, title, artist):
     return best if not who or most >= 5 else None
 
 
-def song_row(named, title, artist):
-    """The row of that song: it has both its name and its artist."""
-    import music
-    song, who = music._plain(title), music._plain(artist)
-    return next((control for control, name in named if who and song in music._plain(name) and who in music._plain(name)), None)
-
-
 class Worker:
-    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic):
+    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen):
+        self._begin = begin
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
 
@@ -223,40 +221,85 @@ class Worker:
         return f"Pressed {combo}"
 
     def _play_song(self, title, artist, code=""):
-        """Spotify's own search, then the play button of exactly that song. His window comes back to the front."""
+        """In Spotify without showing it: its search box is filled in and the play button of exactly that song pressed where it
+        is, behind everything or minimized. Only when that can't be done is it opened with the song, and put back at once."""
         import urllib.parse
-        before, seen = self._ui.GetForegroundControl(), []
-        searches = [urllib.parse.quote(f"{title} {artist}".strip())] + ([f"isrc:{code}"] if code else [])
+        seen = []
+        window = self._spotify()
+        if window is None and self._spotify_program():
+            self._begin([self._spotify_program(), "--minimized"])
+            until = self._clock() + 9
+            while window is None and self._clock() < until:
+                self._sleep(0.4)
+                window = self._spotify()
+        if window is not None:
+            box = next((make for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)), None)
+            pattern = box and box().GetPattern(self._ui.PatternId.ValuePattern)
+            if pattern and not pattern.IsReadOnly:
+                pattern.SetValue(f"{title} {artist}".strip())
+                seen = self._press_song(window, title, artist, 4.5)
+                if seen is None:
+                    return f"Playing {title}"
+        before = self._ui.GetForegroundControl()
+        small = window is None or self._minimized(window)
         try:
-            for search in searches:
+            for search in [urllib.parse.quote(f"{title} {artist}".strip())] + ([f"isrc:{code}"] if code else []):
                 self._run(["explorer.exe", "spotify:search:" + search], timeout=15)
-                until = self._clock() + 5
-                while self._clock() < until:
+                until = self._clock() + 4
+                while self._clock() < until and self._spotify() is None:
                     self._sleep(0.3)
-                    window = next((w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")), None)
-                    if window is None:
-                        continue
-                    seen = [(make, kind, name) for make, kind, name in self._named(window) if name]
-                    best = song_button(((make, name) for make, kind, name in seen if kind in ("Button", "Hyperlink", "DataItem", "ListItem", "Custom", "Group")),
-                                       title, artist)
-                    if best is not None:
-                        self._press(best())
-                        return f"Playing {title}"
-                    row = self._clock() > until - 2.5 and song_row(((make, name) for make, kind, name in seen if kind in ("DataItem", "ListItem", "Custom")), title, artist)
-                    if row:                                  # no button on it: a row plays on Enter
-                        control = row()
-                        self._in_front(window)
-                        control.SetFocus()
-                        self._ui.SendKeys("{Enter}")
-                        return f"Playing {title}"
+                window = self._spotify()
+                self._behind(before)
+                if window is None:
+                    continue
+                seen = self._press_song(window, title, artist, 5, before)
+                if seen is None:
+                    return f"Playing {title}"
             self._write_down(title, artist, seen)
             raise ValueError(f"Spotify didn't show a play button for {title}" + (f" by {artist}" if artist else ""))
         finally:
-            if before is not None and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
+            self._behind(before)
+            if small and window is not None:
                 try:
-                    self._ui.SetForegroundWindow(before.NativeWindowHandle)
+                    self._ui.ShowWindow(window.NativeWindowHandle, 7)        # minimized, without giving it the keyboard
                 except Exception:
                     pass
+
+    def _spotify(self):
+        return next((w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")), None)
+
+    @staticmethod
+    def _spotify_program():
+        import os
+        path = os.path.join(os.environ.get("APPDATA", ""), "Spotify", "Spotify.exe")
+        return path if os.path.exists(path) else ""
+
+    def _minimized(self, window):
+        try:
+            return bool(self._ui.IsIconic(window.NativeWindowHandle))
+        except Exception:
+            return False
+
+    def _behind(self, before):
+        """What he was looking at goes back to the front."""
+        try:
+            if before is not None and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
+                self._ui.SetForegroundWindow(before.NativeWindowHandle)
+        except Exception:
+            pass
+
+    def _press_song(self, window, title, artist, seconds, before=None):
+        """Waits for that song to be listed and plays it. None when it did, else what was there."""
+        until, seen = self._clock() + seconds, []
+        while self._clock() < until:
+            self._sleep(0.25)
+            self._behind(before)
+            seen = [(make, kind, name) for make, kind, name in self._named(window) if name]
+            best = song_button(((make, name) for make, kind, name in seen if kind in ("Button", "Hyperlink", "DataItem", "ListItem", "Custom", "Group")), title, artist)
+            if best is not None:
+                self._press(best())
+                return None
+        return seen
 
     @staticmethod
     def _write_down(title, artist, seen):

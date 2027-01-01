@@ -216,7 +216,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
                 told = ["The list is on his screen. Start with the first thing." if listed else "You stopped, but these are still open."]
             else:
                 told = None
-            if not mine:
+            if not mine and any(x.get("do") in DO and x["do"] not in ("music", "play_song") for x in actions):      # nothing to see with music
                 _strip(on_gui)
             stopped, pictures, told = _round(actions, told, lines, on_gui, confirm, send)
             if stopped:
