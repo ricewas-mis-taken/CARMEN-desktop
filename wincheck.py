@@ -3,7 +3,7 @@ import subprocess, time, os, glob, threading, ctypes
 import hands_worker, hands, uiautomation as ui
 open("d.html","w",encoding="utf-8").write("""<meta charset=utf-8><title>Discord</title><nav>
 <div role=treeitem tabindex=0 aria-label="Direct Messages" id=home>DM</div><div role=treeitem tabindex=0 aria-label="School server">S</div>
-<div id=side><button id=find>Find or start a conversation</button><ul id=dms></ul></div></nav>
+<div id=side><button id=findb>Find or start a conversation</button><ul id=dms></ul></div></nav>
 <button>Mute</button><button>Deafen</button><button>User Settings</button><button>Inbox</button><button>Help</button><button>Start Voice Call</button><button>Pinned Messages</button>
 <div id=chat></div><div id=modal></div><script>
 const P=['aiden','Ion','Mia Chen','ethan_2009','lon wolf'],H=['Marcus','Zoe L'];let to='aiden',sent=[];
@@ -16,8 +16,8 @@ function open_(p){to=p;document.getElementById('modal').innerHTML='';chat.innerH
 function sw(){const m=document.getElementById('modal');m.innerHTML='<div role=dialog aria-label="Quick Switcher"><input id=q role=combobox aria-label="Quick switcher" placeholder="Where would you like to go?"><div role=listbox id=o></div></div>';
  const q=document.getElementById('q'),o=document.getElementById('o');const show=()=>setTimeout(()=>{o.innerHTML='';for(const p of P.concat(H).filter(x=>x.toLowerCase().includes(q.value.toLowerCase().replace('@',''))).slice(0,5)){const d=document.createElement('div');d.setAttribute('role','option');d.setAttribute('aria-label',p+', Direct Message');d.textContent=p;d.onclick=()=>open_(p);o.append(d)}},250);
  q.oninput=show;q.onkeydown=e=>{if(e.key=='Enter'&&o.firstChild)o.firstChild.click();if(e.key=='Escape')m.innerHTML=''};q.focus();show()}
-find.onclick=sw;document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key=='k'){e.preventDefault();sw()}});
-home.onclick=()=>{side.style.display=''};if(location.hash=='#nofind')find.remove();dms();open_('aiden')</script>""")
+document.getElementById('findb').onclick=sw;document.addEventListener('keydown',e=>{if(e.ctrlKey&&e.key=='k'){e.preventDefault();sw()}});
+home.onclick=()=>{side.style.display=''};if(location.hash=='#nofind')document.getElementById('findb').remove();dms();open_('aiden')</script>""")
 edge=glob.glob(r"C:\Program Files*\Microsoft\Edge\Application\msedge.exe")[0]
 subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+(sys.argv[1] if len(sys.argv)>1 else "")]); time.sleep(8)
 subprocess.Popen(["notepad.exe"]); time.sleep(3)
@@ -51,15 +51,11 @@ def send(to, text, state):
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
     b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
     print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
-u.ShowWindow(N,3); reset(); win=W._whole(D()); W._wake(win)
-f=W._field(hands_worker._SWITCHER)
-def snap(l): print("---", l, round(time.time()-T,2), [(k,n) for m,k,n in W._named(win) if k in ("ComboBox","Edit","ListItem","Document") and n][:9], "| last err", flush=True)
-T=time.time(); btn=next(m for m,k,n in W._named(win) if n.startswith("Find or")); b=btn(); old=b.GetPattern(ui.PatternId.LegacyIAccessiblePattern)
-print("--- btn", b.ControlTypeName, old and old.DefaultAction); print("--- pressed", old.DoDefaultAction(waitTime=0.05))
-for _ in range(6): snap("after find"); time.sleep(.4)
-box=f(W._named(win)); print("--- box", box and box[1])
-if not box: W._key("ctrl+k","discord",[]); time.sleep(.5); snap("after ctrl k"); box=f(W._named(win))
-c=box[0](); V=lambda: repr(c.GetPattern(ui.PatternId.ValuePattern).Value)
-print("--- value", V(), "focus"); W._cursor_in(c); W._letters_to(win,"@Mar")
-for _ in range(5): print("--- typed", V()); time.sleep(.3)
-snap("typed"); c=f(W._named(win))[0](); print("--- fresh control", V())
+for st in ("covered","minimized","noButton"):
+    if st=="noButton":
+        subprocess.run(["taskkill","/f","/im","msedge.exe"],capture_output=True); time.sleep(2)
+        subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+"#nofind"]); time.sleep(7)
+    send("Ion","yo im running 20 min late", st); send("Aidan","its me lol", st); send("ethan","ok \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
+# a draft of his own
+b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), 2); print("--- box", b and b[1])
+for l in open("private/discord_seen.txt",encoding="utf-8").read().splitlines()[:25] if os.path.exists("private/discord_seen.txt") else []: print("--- seen", l)

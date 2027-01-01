@@ -615,12 +615,16 @@ class Worker:
             self._note(window, query)
             raise ValueError("Discord's search didn't open")
         control = box[0]()
-        self._cursor_in(control)
-        for _ in range(len(self._written(control, box[1]))):
-            self._post(window.NativeWindowHandle, 8)
-        self._letters_to(window, query)
-        if not self._arrived(control, box[1], query):
-            raise ValueError("Discord's search didn't take the name")
+        for again in (False, True):
+            self._cursor_in(control)
+            for _ in range(len(self._written(control, box[1]))):
+                self._post(window.NativeWindowHandle, 8)
+            self._letters_to(window, query)
+            if self._arrived(control, box[1], query):
+                break
+            if again:
+                raise ValueError("Discord's search didn't take the name")
+            self._sleep(0.3)                                 # right after ctrl+k it can still think ctrl is held
         self._sleep(0.8)                                     # it searches while you type
         self._note(window, query)
         self._post(window.NativeWindowHandle, 13)
@@ -667,7 +671,7 @@ class Worker:
             raise ValueError("the box didn't take the cursor")
 
     def _arrived(self, control, label, text):
-        for _ in range(15):
+        for _ in range(8):
             if self._written(control, label) == text:
                 return True
             self._sleep(0.1)
