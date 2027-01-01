@@ -109,6 +109,7 @@ class Shallow:
 
 _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
+_BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
 _COMPOSER = re.compile(r"^message (?:@|#)?\s*(.+)$", re.I)
 
 
@@ -541,6 +542,34 @@ class Worker:
         self._wake(window)
         if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
             raise ValueError("Discord is still loading")
+        def direct(seen):                                    # his list of chats, when it is on the screen
+            rows = [(likeness(to, _BARE.sub("", name)), -len(name), i) for i, (_m, kind, name) in enumerate(seen) if kind in ("Hyperlink", "ListItem", "TreeItem") and _BARE.search(name)]
+            top = max(rows, default=(0, 0, 0))
+            return seen[top[2]] if top[0] >= 0.9 else None
+        row = self._wait_for(window, direct, 0)
+        if row:
+            self._press(window, row[0]())
+            who = _BARE.sub("", row[2])
+            chat = self._wait_for(window, lambda seen: (c := self._field(_COMPOSER)(seen)) and likeness(who, _COMPOSER.search(c[1])[1]) >= 0.72 and c, 2.5)
+            if chat:
+                return {"label": chat[1], "who": _COMPOSER.search(chat[1])[1]}
+        nearest = ""
+        for query in [to] if to.startswith("#") else ["@" + to, to]:       # @ leaves out channels and servers
+            self._search_chat(window, query, blocked)
+            chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 2.5)
+            if chat:
+                who = _COMPOSER.search(chat[1])[1]
+                if likeness(to, who) >= 0.72:
+                    return {"label": chat[1], "who": who}
+                nearest = who
+            else:
+                self._post(window.NativeWindowHandle, 27)
+                self._sleep(0.3)
+        self._note(window, to)
+        raise ValueError(f"nobody there is called {to}" + (f", the nearest is {nearest}" if nearest else "") + "." + self._chats(window))
+
+    def _search_chat(self, window, query, blocked):
+        """Discord's own search for a chat: types the name and takes the first one, like he would."""
         box = self._wait_for(window, self._field(_SWITCHER), 0)
         for wanted in (_FIND_CHAT, re.compile(r"^direct messages", re.I), _FIND_CHAT):
             if box:
@@ -553,36 +582,18 @@ class Worker:
             self._key("ctrl+k", "discord", blocked)
             box = self._wait_for(window, self._field(_SWITCHER), 2)
         if not box:
-            self._note(window, to)
+            self._note(window, query)
             raise ValueError("Discord's search didn't open")
-        if not self._type_unseen(window, box[0](), to, False):
+        if not self._type_unseen(window, box[0](), query, False):
             raise ValueError("Discord's search didn't take the name")
-        self._sleep(0.6)                                     # it searches while you type
-
-        def best(seen):
-            rows = [(likeness(to, name), -len(name), i) for i, (_make, kind, name) in enumerate(seen)
-                    if name and kind in ("ListItem", "DataItem", "Hyperlink", "TreeItem") and not _FIND_CHAT.search(name)]
-            top = max(rows, default=(0, 0, 0))
-            return seen[top[2]] if top[0] >= 0.72 else None
-        row = self._wait_for(window, best, 1.2)
-        self._note(window, to)
-        if row:
-            self._press(window, row[0]())
-        if not row or self._wait_for(window, lambda seen: not self._field(_SWITCHER)(seen), 1.2) is None:
-            self._post(window.NativeWindowHandle, 13)        # its own first result; whose chat that is gets checked below
-        chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 4)
-        if not chat:
-            self._post(window.NativeWindowHandle, 27)
-            raise ValueError(f"no chat opened for {to}." + self._chats(window))
-        who = _COMPOSER.search(chat[1])[1]
-        if likeness(to, who) < 0.5 and not (row and likeness(who, row[2]) >= 0.72):
-            raise ValueError(f"nobody there is called {to}, the nearest is {who}." + self._chats(window))
-        return {"label": chat[1], "who": who}
+        self._sleep(0.8)                                     # it searches while you type
+        self._note(window, query)
+        self._post(window.NativeWindowHandle, 13)
 
     def _chats(self, window):
         """Who he wrote with lately, so that a name the microphone got wrong can be put right."""
         try:
-            names = [re.sub(r"\s*\(direct message\).*$|,? direct message.*$", "", name, flags=re.I) for _m, kind, name in self._named(window)
+            names = [_BARE.sub("", name) for _m, kind, name in self._named(window)
                      if kind in ("ListItem", "Hyperlink", "TreeItem") and re.search("direct message", name, re.I) and not re.match("direct messages", name, re.I)]
         except Exception:
             names = []
