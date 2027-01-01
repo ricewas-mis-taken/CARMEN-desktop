@@ -28,16 +28,18 @@ KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "
 _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
 
 NEVER_APPS = ("cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wsl", "ubuntu", "bash", "mintty", "git-bash",
-              "regedit", "taskmgr", "mmc", "claude", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
+              "regedit", "taskmgr", "mmc", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
               "startmenuexperiencehost", "terminal", "iterm", "iterm2", "warp", "ghostty", "alacritty", "kitty", "keychainaccess", "passwords",
               "activitymonitor", "scripteditor", "automator", "spotlight", "loginwindow", "securityagent", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
 NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu|"
                          r"\biterm|keychain|^passwords$|activity monitor|script editor|^automator$|^(?:warp|ghostty|alacritty|kitty)$", re.I)
 NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
-                          r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
+                          r"verification code|\bbank(ing)?\b|checkout|payment|user account control", re.I)
 # Asked about only when it can't be taken back: it reaches other people, costs money, or is gone
 RISKY = re.compile(r"\b(send|submit|publish|tweet|delete|erase|wipe|empty trash|buy|pay|place order|order now|purchase|donate|transfer|uninstall|"
                    r"factory reset|nuclear|unfriend|turn ?in|hand ?in|shut ?down|deactivate|close account)\b|^(?:start )?(?:a )?(?:voice |video )?call\b", re.I)
+# In the Claude app it may chat and look around. Letting an agent do something is his to press, never its own.
+_GRANTS = re.compile(r"\b(allow|approve|accept|always|bypass|permissions?|trust|grant|authori[sz]e|connect|install|run|yes)\b", re.I)
 _SEARCHY = re.compile(r"search|find|filter|address|url|look for", re.I)
 _PEOPLE = re.compile(r"discord|messages|whatsapp|messenger|slack|telegram|instagram|teams|outlook|gmail|\bmail\b|signal|snapchat|imessage", re.I)
 _TO_PEOPLE = re.compile(r"\b(message|reply|comment|post|email|e-mail|chat|dm|tweet)\b", re.I)
@@ -83,13 +85,30 @@ def never(app, title="", starting=False):
     name = str(app).lower().removesuffix(".exe").replace(" ", "")
     if any(name == n or (len(n) > 5 and n in name) for n in NEVER_APPS) or NEVER_TITLES.search(str(title)) or (
             starting and NEVER_NAMES.search(str(title))):
-        return "terminals, passwords, sign-ins, payments and Claude's own windows are his alone"
+        return "terminals, passwords, sign-ins and payments are his alone"
+    return ""
+
+
+def _claude_app(a, process):
+    return "claude" in f"{a.get('app') or ''} {process}".lower()
+
+
+def not_in_claude(a, label="", process=""):
+    """Why this can't be done in the Claude app, or ""."""
+    if not _claude_app(a, process):
+        return ""
+    if a["do"] == "press" and _GRANTS.search(label):
+        return "allowing or approving anything in the Claude app is his alone"
+    if a["do"] == "key" and {"enter", "space"} & set(str(a.get("keys", "")).lower().split("+")):
+        return "no enter or space in the Claude app, where they can approve things: type with enter true to send a message"
     return ""
 
 
 def asks_first(a, label="", field="", process="", item=False):
     """The question he has to say yes to before this happens, or ""."""
     where = str(a.get("app") or "the window in front")[:60]
+    if a["do"] == "type" and a.get("enter") and _claude_app(a, process):
+        return f"Send this to Claude?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "press":
         if item and len(label) > 25:                         # a row or a card: its words are what it is about, not what it does
             return ""
@@ -172,8 +191,13 @@ def do(a, confirm, on_gui, send=None):
     job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find", "show") if k in a}, "blocked": blocked}
     if what in ("press", "type"):
         about = send({**job, "do": "about"})
+        no = not_in_claude(a, about.get("label", ""), about.get("process", ""))
+        if no:
+            raise ValueError(no)
         question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
     else:
+        if not_in_claude(a):
+            raise ValueError(not_in_claude(a))
         question = "" if what == "key" and keys(a["keys"])[-1] in _ALONE else asks_first(a)
     if question and not confirm(question):
         raise ValueError("he said no")

@@ -1842,3 +1842,8 @@ review ask him first. Sign-ins, tokens, family/guide rules and turning on 'use o
 The Voice window became the Carmen tab. As a window it was excluded from Claude's hands by class; inside the main window the
 exclusion now walks a widget's parents, so it still can't turn on its own microphone or app access. The list is kept in
 private/spoken.json: his words to it and its answers. Overheard speech stays in memory only, as before. Desktop only.
+
+2026-12-31 - Claude's hands may use the Claude app, but not approve anything in it
+He wants to start chats and check usage by voice. Fully open was rejected: an agent that can press Allow could approve its own
+or another session's commands, which undoes the terminal ban. So approval buttons and enter/space are refused there, and every
+message it sends is shown to him first. Desktop only.
