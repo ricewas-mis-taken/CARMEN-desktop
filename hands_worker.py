@@ -107,6 +107,24 @@ class Shallow:
         self.NativeWindowHandle, self.Name, self.ProcessId = handle, name, pid
 
 
+_SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
+_FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
+_COMPOSER = re.compile(r"^message (?:@|#)?\s*(.+)$", re.I)
+
+
+def _letters(text):
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def likeness(heard, name):
+    """0 to 1: how much a name on the screen is the one he said. The microphone writes names its own way."""
+    a, parts = _letters(heard), [_letters(name)] + [_letters(w) for w in re.split(r"[\s,|()@#]+", str(name))]
+    if not a:
+        return 0.0
+    import difflib
+    return max((1.0 if a == p else 0.9 if len(a) > 2 and p.startswith(a) else difflib.SequenceMatcher(None, a, p).ratio() if min(len(a), len(p)) > 3 else 0.0) for p in parts if p) if any(parts) else 0.0
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None, previews=Previews):
         self._make_previews, self._previews = previews, None
@@ -189,6 +207,10 @@ class Worker:
             return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
+        if what == "chat_find":
+            return self._chat_find(str(job["to"]), blocked)
+        if what == "chat_send":
+            return {"said": self._chat_send(str(job["label"]), str(job["text"]), blocked)}
         if what == "start_spotify":
             if self._spotify() is None:
                 self._start_spotify()
@@ -475,6 +497,141 @@ class Worker:
                 self._in_front(window)                       # held keys only count for the window in front: for a moment it is
             self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
+
+    # --- texting somebody on Discord ---
+
+    def _discord(self, blocked):
+        """Its window, started behind everything when it is closed. Its little "updating" window comes first and doesn't count."""
+        if self._user32 is None:
+            raise ValueError("texting only works on Windows so far")
+        for again in (False, True):
+            until = self._clock() + (12 if again else 0.1)
+            while True:
+                for w, title, app, no in self._windows(blocked):
+                    if process_aliases.same_process(app, "discord") and "updater" not in title.lower():
+                        if no:
+                            raise ValueError(no)
+                        return self._whole(w)
+                if self._clock() >= until:
+                    break
+                self._sleep(0.4)
+            if not again:
+                self._open("Discord", blocked)
+        raise ValueError("Discord didn't open")
+
+    def _wait_for(self, window, pick, seconds):
+        """The first thing on it that `pick` wants out of [(make, kind, name)], as soon as it is there."""
+        until = self._clock() + seconds
+        while True:
+            try:
+                found = pick(self._named(window))
+            except Exception:                                # it was drawing itself again
+                found = None
+            if found or self._clock() >= until:
+                return found
+            self._sleep(0.15)
+
+    @staticmethod
+    def _field(pattern):
+        return lambda seen: next(((make, name) for make, kind, name in seen if kind in ("Edit", "ComboBox", "Document") and pattern.search(name)), None)
+
+    def _chat_find(self, to, blocked):
+        """Opens the chat with that person, or that channel. {"label": what its box is called, "who": whose it is}."""
+        window = self._discord(blocked)
+        self._wake(window)
+        if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
+            raise ValueError("Discord is still loading")
+        box = self._wait_for(window, self._field(_SWITCHER), 0)
+        for wanted in (_FIND_CHAT, re.compile(r"^direct messages", re.I), _FIND_CHAT):
+            if box:
+                break
+            button = self._wait_for(window, lambda seen, wanted=wanted: next((make for make, kind, name in seen if kind not in ("Edit", "Text") and wanted.search(name)), None), 0.6)
+            if button:
+                self._press(window, button())
+                box = self._wait_for(window, self._field(_SWITCHER), 1.2)
+        if not box:
+            self._key("ctrl+k", "discord", blocked)
+            box = self._wait_for(window, self._field(_SWITCHER), 2)
+        if not box:
+            self._note(window, to)
+            raise ValueError("Discord's search didn't open")
+        if not self._type_unseen(window, box[0](), to, False):
+            raise ValueError("Discord's search didn't take the name")
+        self._sleep(0.6)                                     # it searches while you type
+
+        def best(seen):
+            rows = [(likeness(to, name), -len(name), i) for i, (_make, kind, name) in enumerate(seen)
+                    if name and kind in ("ListItem", "DataItem", "Hyperlink", "TreeItem") and not _FIND_CHAT.search(name)]
+            top = max(rows, default=(0, 0, 0))
+            return seen[top[2]] if top[0] >= 0.72 else None
+        row = self._wait_for(window, best, 1.2)
+        self._note(window, to)
+        if row:
+            self._press(window, row[0]())
+        if not row or self._wait_for(window, lambda seen: not self._field(_SWITCHER)(seen), 1.2) is None:
+            self._post(window.NativeWindowHandle, 13)        # its own first result; whose chat that is gets checked below
+        chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 4)
+        if not chat:
+            self._post(window.NativeWindowHandle, 27)
+            raise ValueError(f"no chat opened for {to}." + self._chats(window))
+        who = _COMPOSER.search(chat[1])[1]
+        if likeness(to, who) < 0.5 and not (row and likeness(who, row[2]) >= 0.72):
+            raise ValueError(f"nobody there is called {to}, the nearest is {who}." + self._chats(window))
+        return {"label": chat[1], "who": who}
+
+    def _chats(self, window):
+        """Who he wrote with lately, so that a name the microphone got wrong can be put right."""
+        try:
+            names = [re.sub(r"\s*\(direct message\).*$|,? direct message.*$", "", name, flags=re.I) for _m, kind, name in self._named(window)
+                     if kind in ("ListItem", "Hyperlink", "TreeItem") and re.search("direct message", name, re.I) and not re.match("direct messages", name, re.I)]
+        except Exception:
+            names = []
+        return f" His chats: {', '.join(list(dict.fromkeys(n.strip() for n in names if n.strip()))[:25])}" if names else ""
+
+    def _written(self, control, label):
+        """What is in a message box. An empty one may say its own name, or hold an invisible character."""
+        pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
+        value = " ".join(re.sub("[\ufeff\u200b]", "", str(pattern.Value or "")).split()) if pattern else ""
+        return "" if value == " ".join(label.split()) else value
+
+    def _chat_send(self, label, text, blocked):
+        window, text = self._discord(blocked), " ".join(text.split())
+        self._wake(window)
+        box = self._wait_for(window, lambda seen: next((make for make, kind, name in seen if kind in ("Edit", "Document", "ComboBox") and name == label), None), 1.5)
+        if not box:
+            raise ValueError("another chat is open now, so nothing was sent")
+        control = box()
+        if self._written(control, label):
+            raise ValueError("there is something unsent in that chat's box already, so I left it alone")
+        old = self._old_way(control)
+        if not old or not old.Select(1, waitTime=0.05):
+            raise ValueError("the message box didn't take the cursor")
+        units = text.encode("utf-16-le")
+        for i in range(0, len(units), 2):
+            self._user32.PostMessageW(window.NativeWindowHandle, 0x102, int.from_bytes(units[i:i + 2], "little"), 1)
+            self._sleep(0.003)
+        for _ in range(20):
+            self._sleep(0.1)
+            if self._written(control, label) == text:
+                break
+        else:
+            raise ValueError("the text didn't arrive whole in the box, so it isn't sent")
+        for _ in range(2):                                   # the first Enter can go to a list of emoji or names over the box
+            self._post(window.NativeWindowHandle, 13)
+            for _ in range(8):
+                self._sleep(0.15)
+                if not self._written(control, label):
+                    return "Sent"
+        raise ValueError("it is typed but Discord didn't send it")
+
+    def _note(self, window, to):
+        """What Discord showed, for when a name isn't found."""
+        import paths
+        try:
+            with open(paths.private_path("discord_seen.txt"), "w", encoding="utf-8") as f:
+                f.write(f"looked for: {to}\n" + "\n".join(f"{kind}: {name}" for _m, kind, name in self._named(window) if name and kind != "Text")[:12000])
+        except Exception:
+            pass
 
     def _start_spotify(self):
         program = self._spotify_program()

@@ -383,7 +383,11 @@ def cut_off():
 
 def heard(text, reply=None):
     """He said something to Claude: it goes the same way as if he had typed it on the card."""
+    import assistant
     import coach
+    if assistant.answered(text):
+        _remember("you", text)
+        return
     cut_off()
     _remember("you", text)
     if _CHAT.search(text):
@@ -551,6 +555,10 @@ def guessed(text, kind, reply=None, call=None, now=None):
     now = time.monotonic() if now is None else now
     if not settings()["guess"] or _state["teach"]:
         return False
+    import assistant
+    if assistant.answered(text):
+        _wrote(text, "answered")
+        return True
     import wake
     if (_state["asked"] or _state["speaking"]) and wake.cuts_off(text):
         _wrote(text, "stopped")
@@ -633,6 +641,11 @@ def _say(text, expect=False, keep=True):
     if keep:
         _remember("carmen", text)
     return True
+
+
+def asks(question):
+    """A question on the screen, said out loud as well when he is talking to it."""
+    return (settings()["speak"] or _state["asked"]) and _say(question, expect=True)
 
 
 def speaker():
