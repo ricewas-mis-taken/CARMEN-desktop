@@ -48,8 +48,8 @@ def speakable(text):
 
 
 def sentences(text):
-    out = [s for s in re.split(r"(?<=[.!?:])\s+", speakable(text)) if re.search(r"\w", s)]
-    if out and len(out[0]) > 60:                     # a long first one starts sooner from its first comma
+    out = [s for s in re.split(r"(?<=[.!?])\s+", speakable(text)) if re.search(r"\w", s)]
+    if out and len(out[0]) > 160:                    # only a very long first one is cut at a comma: each cut is a pause he hears
         cut = re.match(r"(.{18,}?[,;])\s+(.+)", out[0])
         out[:1] = list(cut.groups()) if cut else out[:1]
     return out
