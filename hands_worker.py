@@ -615,16 +615,8 @@ class Worker:
             self._note(window, query)
             raise ValueError("Discord's search didn't open")
         control = box[0]()
-        for again in (False, True):
-            self._cursor_in(control)
-            for _ in range(len(self._written(control, box[1]))):
-                self._post(window.NativeWindowHandle, 8)
-            self._letters_to(window, query)
-            if self._arrived(control, box[1], query):
-                break
-            if again:
-                raise ValueError("Discord's search didn't take the name")
-            self._sleep(0.3)                                 # right after ctrl+k it can still think ctrl is held
+        if not self._type_in(window, control, box[1], query):
+            raise ValueError("Discord's search didn't take the name")
         self._sleep(0.8)                                     # it searches while you type
         self._note(window, query)
         self._post(window.NativeWindowHandle, 13)
@@ -653,9 +645,7 @@ class Worker:
         control = box()
         if self._written(control, label):
             raise ValueError("there is something unsent in that chat's box already, so I left it alone")
-        self._cursor_in(control)
-        self._letters_to(window, text)
-        if not self._arrived(control, label, text):
+        if not self._type_in(window, control, label, text):
             raise ValueError("the text didn't arrive whole in the box, so it isn't sent")
         for _ in range(2):                                   # the first Enter can go to a list of emoji or names over the box
             self._post(window.NativeWindowHandle, 13)
@@ -665,10 +655,28 @@ class Worker:
                     return "Sent"
         raise ValueError("it is typed but Discord didn't send it")
 
+    def _type_in(self, window, control, label, text):
+        """Real letters in that box, looked at afterwards. A window that came up and was put back takes no letters until the cursor
+        moves, and the cursor only moves when it was somewhere else: so the page gets it in between."""
+        for again in (False, True, True):
+            if again:
+                self._sleep(0.35)
+                page = next((make for make, kind, _name in self._named(window) if kind == "Document"), None)
+                if page:
+                    self._cursor_in(page())
+                    self._sleep(0.15)
+            if not self._cursor_in(control):
+                continue
+            for _ in range(len(self._written(control, label))):
+                self._post(window.NativeWindowHandle, 8)
+            self._letters_to(window, text)
+            if self._arrived(control, label, text):
+                return True
+        return False
+
     def _cursor_in(self, control):
         old = self._old_way(control)
-        if not old or not old.Select(1, waitTime=0.1):
-            raise ValueError("the box didn't take the cursor")
+        return bool(old and old.Select(1, waitTime=0.1))
 
     def _arrived(self, control, label, text):
         for _ in range(8):
