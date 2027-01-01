@@ -7,9 +7,11 @@ from ApplicationServices import (
     AXUIElementCopyActionNames,
     AXUIElementCopyAttributeValue,
     AXUIElementCreateApplication,
+    AXUIElementCreateSystemWide,
     AXUIElementIsAttributeSettable,
     AXUIElementPerformAction,
     AXUIElementSetAttributeValue,
+    AXUIElementGetPid,
     AXUIElementSetMessagingTimeout,
 )
 from Quartz import (
@@ -217,12 +219,13 @@ class Mac:
                 todo += [(c, depth + 1) for c in reversed(control.GetChildren())]
 
     def GetForegroundControl(self):
-        front = NSWorkspace.sharedWorkspace().frontmostApplication()
-        if front is None:
-            return None
-        pid = front.processIdentifier()
-        window = _get(self._app(pid), "AXFocusedWindow")
-        return Control(window, pid, str(front.localizedName() or "")) if window is not None else None
+        app = _get(AXUIElementCreateSystemWide(), "AXFocusedApplication")      # NSWorkspace's answer can be a moment old
+        error, pid = AXUIElementGetPid(app, None) if app is not None else (1, 0)
+        if error:
+            front = NSWorkspace.sharedWorkspace().frontmostApplication()
+            pid = front.processIdentifier() if front is not None else 0
+        window = _get(self._app(pid), "AXFocusedWindow") if pid else None
+        return Control(window, pid, _name(pid)) if window is not None else None
 
     @staticmethod
     def ControlsAreSame(a, b):
