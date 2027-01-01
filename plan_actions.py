@@ -31,6 +31,7 @@ HELP = (
     "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), spotify(what: in his words, an album, playlist, artist, mood, queue, shuffle, like), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
+    "mini_timer() opens Carmen's own small floating timer (he may call it the mini clock; it is not the Windows Clock app), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, notifications, focus, tasks, board, review, "
     "scribe, screentime, history, openings, carmen), teach(topic) which opens a lesson window that teaches him: use it "
     "whenever he wants to learn something, do not teach here, and put what to cover in topic (look it up in "
@@ -413,6 +414,10 @@ def _run(a, confirm, open_page):
             raise ValueError(f"no theme called {name}")
         config.update_config(lambda cfg: cfg.update(theme={"name": name}))
         return f"Theme set to {name} (fully applied after a relaunch)"
+    if do == "mini_timer":
+        from qt_ui import mini_timer
+        mini_timer.open_mini_timer()
+        return "Opened the mini timer"
     if do == "open_page":
         open_page(str(a["page"]))
         return f"Opened {a['page']}"
