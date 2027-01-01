@@ -77,3 +77,12 @@ def test_stop_leaves_the_rest_unsent(monkeypatch):
     plan = json.dumps({"say": "", "send": [{"id": "abc", "text": "one"}, {"id": "abc", "text": "two"}]})
     reply = mission.direct("both", rows=[CHAT], run=fake(calls, answer=lambda command, text: plan if "claude-opus-5-6" in command else "did"))
     assert "Stopped" in reply and [i["state"] for i in mission.items][1] == "left"
+
+
+def test_it_searches_whole_histories_when_it_needs_to(tmp_path, monkeypatch):
+    (tmp_path / "p").mkdir()
+    (tmp_path / "p" / "abc.jsonl").write_text('{"text": "deployed lucastang.dev/parent"}', encoding="utf-8")
+    assert mission.find(["lucastang.dev", "parent"], [CHAT], root=str(tmp_path))[0]["id"] == "abc"
+    plans = iter([json.dumps({"search": ["lucastang.dev"]}), json.dumps({"say": "It's the website one."})])
+    calls = []
+    assert mission.direct("which chat made the page", rows=[CHAT], run=fake(calls, answer=lambda c, t: next(plans) if "claude-opus-5-6" in c else "{}")) == "It's the website one."
