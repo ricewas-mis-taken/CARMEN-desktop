@@ -41,8 +41,6 @@ RISKY = re.compile(r"\b(send|submit|publish|tweet|delete|erase|wipe|empty trash|
 # In the Claude app it may chat and look around. Letting an agent do something is his to press, never its own.
 _GRANTS = re.compile(r"\b(allow|approve|accept|always|bypass|permissions?|trust|grant|authori[sz]e|connect|install|run|yes)\b", re.I)
 _SEARCHY = re.compile(r"search|find|filter|address|url|look for", re.I)
-_PEOPLE = re.compile(r"discord|messages|whatsapp|messenger|slack|telegram|instagram|teams|outlook|gmail|\bmail\b|signal|snapchat|imessage", re.I)
-_TO_PEOPLE = re.compile(r"\b(message|reply|comment|post|email|e-mail|chat|dm|tweet)\b", re.I)
 logger = logging.getLogger(__name__)
 _stop = threading.Event()
 _lock = threading.Lock()
@@ -102,28 +100,26 @@ def not_in_claude(a, label="", process=""):
         return ""
     if a["do"] == "press" and _GRANTS.search(label):
         return "allowing or approving anything in the Claude app is his alone"
-    if a["do"] == "key" and {"enter", "space"} & set(str(a.get("keys", "")).lower().split("+")):
-        return "no enter or space in the Claude app, where they can approve things: type with enter true to send a message"
-    return ""
+    return ""                       # Enter and Space are checked where they are pressed: only a permission question stops them
 
 
 def asks_first(a, label="", field="", process="", item=False):
-    """The question he has to say yes to before this happens, or ""."""
+    """The question he has to say yes to before this happens, or "". Enter, and sending in Discord or the Claude app, he decided
+    need no yes (2026-12-31)."""
     where = str(a.get("app") or "the window in front")[:60]
-    if a["do"] == "type" and a.get("enter") and _claude_app(a, process):
-        return f"Send this to Claude?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "press":
         if item and len(label) > 25:                         # a row or a card: its words are what it is about, not what it does
             return ""
-        return f"Press \"{label[:80]}\" in {where}?" if RISKY.search(label) else ""
+        risky = RISKY.search(label)
+        if not risky or risky.group(0).lower() == "send" and re.search("discord|claude", f"{where} {process}", re.I):
+            return ""
+        return f"Press \"{label[:80]}\" in {where}?"
     if a["do"] == "type" and a.get("enter") and (
-            (_PEOPLE.search(f"{where} {process}") or _TO_PEOPLE.search(field)) and not _SEARCHY.search(field)
-            or process.lower() == "explorer.exe"                                    # its address bar starts programs
+            process.lower() == "explorer.exe"                                       # its address bar starts programs
             or re.match(r"\s*(javascript|vbscript|data|file|shell|chrome|edge|about|ms-[a-z-]+):", str(a.get("text", "")), re.I)):
         return f"Type this in {where} and press Enter?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "key":
-        parts = str(a.get("keys", "")).lower().split("+")
-        if (parts[-1] == "enter" and _PEOPLE.search(where)) or (parts[-1] == "delete" and re.search("explorer|finder", where, re.I)):
+        if str(a.get("keys", "")).lower().split("+")[-1] == "delete" and re.search("explorer|finder", where, re.I):
             return f"Press {a['keys']} in {where}?"
     return ""
 
@@ -205,6 +201,8 @@ def do(a, confirm, on_gui, send=None):
         doing = "Claude is searching in Chrome"
         _stop.wait(2.5)                          # the page needs a moment
         return f"Searched for {a['query']}.\n" + send({"do": "look", "app": "chrome", "blocked": blocked})["said"]
+    if what in ("look", "press", "type", "key") and "chrome" in app.lower() and (what != "key" or keys(a["keys"])[-1] not in _ALONE):
+        raise ValueError("don't work Chrome with look, press, type or key: use browse(task) with the whole task")
     doing = f"Claude is using {app[:40]}" if app else "Claude is looking at what is open"
     job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find", "show") if k in a}, "blocked": blocked}
     if what in ("press", "type"):
@@ -305,7 +303,9 @@ def _message(a, blocked, confirm, send):
         raise ValueError(f"message only knows Discord. For {a['app']} use look, press and type")
     doing = f"Claude is texting {to[:40]}"
     chat = send({"do": "chat_find", "to": to, "blocked": blocked})
-    if not confirm(f"{SEND_TO}{chat['who']}?\n\n{text}"):
+    letters = lambda name: re.sub(r"[^a-z0-9]", "", name.casefold())
+    # the chat he named goes straight out; a near guess ("aiden" for Aidan) could be a stranger, so he sees it first
+    if letters(chat["who"]) != letters(to) and not confirm(f"{SEND_TO}{chat['who']}?\n\n{text}"):
         raise ValueError("he said no, so nothing was sent")
     if _stop.is_set():
         raise ValueError("he said stop, so nothing was sent")
