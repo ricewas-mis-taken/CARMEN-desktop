@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import urllib.request
 from datetime import datetime, timedelta
 
@@ -22,6 +23,8 @@ LINK_PATH = paths.private_path("schedule_link.json")
 CACHE_PATH = paths.private_path("schedule_entries.json")
 MEAL = timedelta(minutes=45)
 POLL_SECONDS = 120        # the free storage tier allows 1000 listings a day
+GLANCE_SECONDS = 10       # asking only whether anything changed costs no listing
+SETTLE_SECONDS = 45       # a listing can trail a change by this much
 _CALL = re.compile(r"\b(vc|voice ?chat|voice ?call|video ?call|discord call|facetime)\b", re.I)
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
@@ -158,6 +161,18 @@ def set_beside(entry, beside):
         _work_lost(entry)
 
 
+def _put(entry, fresh, notify):
+    """Puts a request to him under Notifications."""
+    fresh.append(entry)
+    with _lock:
+        cache = _cache()
+        cache["passed"] = (cache["passed"] + [entry["id"]])[-500:]
+        _write(cache)
+    if notify:
+        notify(f"{who(entry)} asks for {entry['date']} {entry['start']}",
+               f"{entry.get('what', '')} Say yes or no under Notifications.")
+
+
 def check(call=_call, judge=ask_claude, notify=None):
     """Fetches the requests and has Claude read the new ones. Returns the ones newly put to him."""
     entries = call("inbox")["entries"]
@@ -171,25 +186,21 @@ def check(call=_call, judge=ask_claude, notify=None):
         unread = entry.get("status") == "accepted" and entry["id"] not in cache["placed"] and entry["date"] >= today
         if not new and not unread:
             continue
+        told = new and entry.get("from") == "family"     # a parent's request reaches him at once; Claude fits it in after
+        if told:
+            _put(entry, fresh, notify)
         read = judge(entry)
         if isinstance(read, dict):
             _place(entry, read)
             if unread and not placement(entry)["beside"]:
                 _work_lost(entry)
-        if not new:
+        if not new or told:
             continue
         verdict = True if _is_call(entry) else read["let_in"] if isinstance(read, dict) else read
         if verdict is None:
             continue
         if verdict:
-            fresh.append(entry)
-            with _lock:
-                cache = _cache()
-                cache["passed"] = (cache["passed"] + [entry["id"]])[-500:]
-                _write(cache)
-            if notify:
-                notify(f"{who(entry)} asks for {entry['date']} {entry['start']}",
-                       f"{entry.get('what', '')} Say yes or no under Notifications.")
+            _put(entry, fresh, notify)
         else:
             answer(entry["id"], False, call)
             if notify:
@@ -428,14 +439,25 @@ def publish(call=_call, now=None):
 
 def start(stop_event, notify=None):
     def run():
+        seen, looked, again = None, 0.0, 0.0
         while not stop_event.wait(5):
-            if os.path.exists(LINK_PATH):
-                _wake.clear()
-                for step in (lambda: check(notify=notify), lambda: replan(_consider), publish):
-                    try:
-                        step()
-                    except Exception:
-                        logger.warning("could not check schedule requests", exc_info=True)
-            _wake.wait(POLL_SECONDS)
+            if not os.path.exists(LINK_PATH):
+                continue
+            woken = _wake.wait(GLANCE_SECONDS - 5)
+            _wake.clear()
+            try:
+                stamp = _call("changed")["v"]
+            except Exception:
+                stamp = seen                            # an older site, or no connection: the slow check still runs
+            now = time.monotonic()
+            changed = stamp != seen
+            if not (woken or changed or now - looked >= POLL_SECONDS or (again and now >= again)):
+                continue
+            seen, looked, again = stamp, now, now + SETTLE_SECONDS if changed else 0.0
+            for step in (lambda: check(notify=notify), lambda: replan(_consider), publish):
+                try:
+                    step()
+                except Exception:
+                    logger.warning("could not check schedule requests", exc_info=True)
 
     threading.Thread(target=run, daemon=True).start()
