@@ -15,7 +15,7 @@ import wake
 
 RATE = 16000
 GATE_SECONDS = 2.5              # the name comes first, so only this much is written down of what isn't for Claude
-SILENCE = 0.7                   # a stretch of speech is handed over this long after it ended
+SILENCE = 0.55                  # a stretch of speech is handed over this long after it ended
 ECHO = 0.4                      # the room still carries Claude's voice this long after it stops
 AWAKE_SECONDS = 8               # after only the name, or a question from Claude, the next sentence counts too
 ASR = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
@@ -47,7 +47,11 @@ def speakable(text):
 
 
 def sentences(text):
-    return [s for s in re.split(r"(?<=[.!?:])\s+", speakable(text)) if re.search(r"\w", s)]
+    out = [s for s in re.split(r"(?<=[.!?:])\s+", speakable(text)) if re.search(r"\w", s)]
+    if out and len(out[0]) > 60:                     # a long first one starts sooner from its first comma
+        cut = re.match(r"(.{18,}?[,;])\s+(.+)", out[0])
+        out[:1] = list(cut.groups()) if cut else out[:1]
+    return out
 
 
 def _words(text):
@@ -338,7 +342,7 @@ def main(folder):
         nonlocal written
         config = so.VadModelConfig()
         config.silero_vad.model = at("silero_vad.onnx")
-        config.silero_vad.min_silence_duration = 0.7
+        config.silero_vad.min_silence_duration = SILENCE
         config.silero_vad.max_speech_duration = 25
         config.sample_rate = RATE
         while True:

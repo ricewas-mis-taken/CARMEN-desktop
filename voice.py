@@ -116,6 +116,7 @@ def start():
         import quick
         try:
             quick.warm()
+            quick.warm(kind="deep")
         except Exception as e:
             logger.info("no quick Claude: %s", e)
         try:
@@ -276,7 +277,7 @@ _MEANWHILE = (
     (r"^(?:why|how|explain|what does|what is|what's|who|when|where)\b", ("Good question. One second.", "Let me make sure I get that right.", "Thinking it through.")),
     (r"", ("Give me a second, boss.", "Working through it.", "Bear with me.")))
 _CHAT = re.compile(r"^(?:can you )?(?:open|show|bring up)(?: me)?(?: up)? (?:the |your |our |my )?chat\W*$", re.I)
-WAIT_BEFORE_A_WORD = 1.5
+WAIT_BEFORE_A_WORD = 3
 _last = {"said": ""}
 
 

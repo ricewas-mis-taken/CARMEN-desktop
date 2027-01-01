@@ -77,7 +77,6 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
     could not be reached. `heard` gets the answer while it is being written."""
     import coach
     import plan_actions
-    import planner_chat
     import quick
     import screens
     folder = plan_inbox.plan_folder()
@@ -102,8 +101,7 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
     if ok and reply.strip().strip("`.").upper().startswith(quick.IGNORE):
         return coach.IGNORED
     if ok and reply.strip().upper().startswith(quick.PLANNER):
-        ok, reply = planner_chat.ask(folder, text)
-        step, heard = planner_chat.step, None
+        ok, reply = quick.ask(folder, text, kind="deep", heard=heard)
     if not ok:
         logger.warning("assistant: %s", reply[:200])
         return None
