@@ -20,7 +20,7 @@ HELP = (
     "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
     "add_block(title, minutes, start, todo, day 'YYYY-MM-DD' if not today; leave start out and Carmen finds the place, at the end of the "
     "day too: his evening then starts later), remove_block(title) for today's plan, "
-    "open_url(url), search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
+    "open_url(url), search_web(query) which searches in Chrome and shows you the page, to press and type on from there, search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), app_volume(app, to percent or by plus or minus percent) for one program only, later(at 'HH:MM', what) which makes you "
     "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), spotify(what: in his words, an album, playlist, artist, mood, queue, shuffle, like), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
@@ -189,6 +189,18 @@ def _let_through(do, a):
     return f"Let {name} through: {reason}"
 
 
+def _tie_to_review(title):
+    """A session called "... review: X" is timing the problem X, so finishing it logs that review."""
+    import review_store
+    import session_manager
+    found = re.search(r"\breview:\s*(.+)", title, re.I)
+    if found:
+        same = [p for t in review_store.list_topics() for p in review_store.list_problems(t["id"], due_only=False)
+                if p["name"].strip().lower() == found[1].strip().lower()]
+        if len(same) == 1:
+            session_manager.set_review(same[0])
+
+
 def _run(a, confirm, open_page):
     import board_store
     import breaks
@@ -207,6 +219,7 @@ def _run(a, confirm, open_page):
         session_manager.start_session(
             minutes, "hard" if a.get("lock") == "hard" else "soft", own["apps"], own["sites"], event_title=title,
             **({"source": "task", "event_id": task} if task else {}), blocked_browser_profiles=own["profiles"] or None)
+        _tie_to_review(title)
         return f"Started a {minutes:g} minute session"
     if do == "reopen_session":
         status = session_manager.reopen_session(a["name"])

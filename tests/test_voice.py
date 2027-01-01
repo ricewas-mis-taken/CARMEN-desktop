@@ -507,6 +507,7 @@ def test_the_voice_window_shows_what_it_did_and_takes_corrections(qtbot, guessin
 
 
 def test_last_spoken_survives_a_relaunch_and_never_keeps_what_it_overheard(monkeypatch):
+    monkeypatch.setattr(voice, "_lately", [])
     voice._remember("you", "move calc back")
     voice._remember("carmen", "Done.")
     voice._remember("carmen", "It's at six.")

@@ -1861,3 +1861,7 @@ program for its name, and one frozen program cost 10 s each time (0.02 s now), f
 Starting a titled session or problem that already has ended pieces today takes them in (start moves to the first, gaps are
 pauses, the old entries are marked merged). Chosen over grouping only in the History page so timers, goals and sync agree
 without changes. Untitled focus sessions, guide sessions and a problem already logged today stay apart. Desktop only.
+
+2026-12-31 - A blocked window: send him back and notify, not a cover
+The dark cover over the window left him stuck looking at it. Now focus goes straight to the last allowed window and the
+notice pops up; minimizing happens only when Windows refuses the switch. Desktop only.
