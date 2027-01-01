@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 
+import dim
 import wake
 
 RATE = 16000
@@ -298,7 +299,10 @@ def main(folder):
         audio = loaded["voice"].generate(sentence, sid=number, speed=pace["speed"] * PACE)
         return np.array(audio.samples, dtype=np.float32), audio.sample_rate
 
+    dimmer = dim.Dimmer(at("dimmed.json"))
+
     def play(samples, rate, hush):
+        dimmer.down()
         with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as out:
             step = rate // 20
             for i in range(0, len(samples), step):
@@ -327,6 +331,7 @@ def main(folder):
     asked = []
 
     def finished(_text):
+        dimmer.up()
         ears.spoke(asked.pop(0) if asked else False)
         emit(spoke=True)
     mouth = Mouth(make, play, finished, ears.says)
@@ -422,6 +427,7 @@ def main(folder):
         if order.get("say"):
             asked.append(bool(order.get("expect")))
             mouth.say(str(order["say"])[:2000])
+    dimmer.close()
 
 
 if __name__ == "__main__":

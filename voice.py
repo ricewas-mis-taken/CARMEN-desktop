@@ -124,6 +124,11 @@ def start():
             music.prepare()
         except Exception:
             logger.info("no media controls", exc_info=True)
+        try:
+            import dim
+            dim.prepare()
+        except Exception:
+            logger.info("nothing to dim other sound with", exc_info=True)
     threading.Thread(target=wake_up, daemon=True, name="quick-warm").start()
     if settings()["speak"] or settings()["listen"]:
         change()

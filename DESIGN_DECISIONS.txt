@@ -1770,3 +1770,10 @@ with the evening starting later, then a break. That rule stays for what Claude t
 Carmen before Claude is asked (Yahoo's public numbers). The instructions carry examples from his own talks of a bad and a
 good answer. Questions that need working out (why, code, school, screens, planning) go to a second open process with a
 stronger model; the rest stays on the fast one. Rejected: the strong one for everything (slower for "what's next").
+
+2026-12-31 — Everything else gets quiet while Claude talks
+dim.py, in the voice worker, sets every other program to a fifth of its volume before the first word and fades it back 0.7 s
+after the last one. Windows keeps a program's volume for good, so what it was is written to a file first and put back at the
+next start if the worker dies in between; a slider he moves himself meanwhile stays. Checked on a real Windows machine. On the
+Mac only Spotify and Music, which has no volume per program. Rejected: Windows' own lowering for calls (a setting he may have
+off, and it doesn't always reach games) and the master volume (Claude would get quiet too). No extension counterpart.
