@@ -133,6 +133,7 @@ class Worker:
         self._user32 = user32 or getattr(getattr(ctypes, "windll", None), "user32", None)
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
+        self._wants_front = False    # while held keys are sent: then it really has to be in front for a moment
         self._woken = {}             # handle of a window that was minimized -> how it was
 
     # --- finding a window ---
@@ -209,9 +210,13 @@ class Worker:
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
         if what == "chat_find":
-            return self._chat_find(str(job["to"]), blocked)
+            window = self._discord(blocked)
+            with self._unseen(window):
+                return self._chat_find(window, str(job["to"]), blocked)
         if what == "chat_send":
-            return {"said": self._chat_send(str(job["label"]), str(job["text"]), blocked)}
+            window = self._discord(blocked)
+            with self._unseen(window):
+                return {"said": self._chat_send(window, str(job["label"]), str(job["text"]))}
         if what == "start_spotify":
             if self._spotify() is None:
                 self._start_spotify()
@@ -355,20 +360,41 @@ class Worker:
 
     @contextlib.contextmanager
     def _unseen(self, window):
-        """Whatever in here makes that app come up: what he was in gets the front and the keyboard back."""
+        """Whatever in here makes that app come up, also a moment later: what he was in gets the front and the keyboard back at once.
+        Watched from the side, because a page can bring itself up long after the step that caused it."""
         before = self._front()
+        if before is None or before.NativeWindowHandle == window.NativeWindowHandle:
+            yield
+            return
+        over, held = threading.Event(), threading.Lock()
+
+        def check():
+            with held:
+                now = self._front()
+                if not self._wants_front and now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
+                    self._give_back(before, now.NativeWindowHandle)
+                    return True
+            return False
+
+        def watch():
+            while not over.wait(0.01):
+                try:
+                    check()
+                except Exception:                            # a window that just closed
+                    continue
+        watcher = threading.Thread(target=watch, daemon=True, name="front") if self._user32 is not None else None
+        if watcher:
+            watcher.start()
         try:
             yield
         finally:
+            self._wants_front = False
             until = self._clock() + 0.3
-            while before is not None:
-                now = self._front()
-                if now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
-                    self._give_back(before, now.NativeWindowHandle)
-                    break
-                if self._clock() >= until:
-                    break
+            while not check() and self._clock() < until:
                 self._sleep(0.05)
+            over.set()
+            if watcher:
+                watcher.join(1)
 
     def _give_back(self, before, taker):
         user32, his = self._user32, before.NativeWindowHandle
@@ -416,6 +442,7 @@ class Worker:
         raise ValueError("that can't be pressed")
 
     def _in_front(self, window):
+        self._wants_front = True
         quick = {"waitTime": 0.05} if self._user32 is not None else {}
         for bring in (window.SetActive, window.SetFocus):    # Windows often refuses the first from a background program
             bring(**quick)
@@ -536,9 +563,8 @@ class Worker:
     def _field(pattern):
         return lambda seen: next(((make, name) for make, kind, name in seen if kind in ("Edit", "ComboBox", "Document") and pattern.search(name)), None)
 
-    def _chat_find(self, to, blocked):
+    def _chat_find(self, window, to, blocked):
         """Opens the chat with that person, or that channel. {"label": what its box is called, "who": whose it is}."""
-        window = self._discord(blocked)
         self._wake(window)
         if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
             raise ValueError("Discord is still loading")
@@ -588,15 +614,13 @@ class Worker:
         if not box:
             self._note(window, query)
             raise ValueError("Discord's search didn't open")
-        control = box[0]()                                   # the cursor is in it by itself; putting it there brought Discord up
+        control = box[0]()
+        self._cursor_in(control)
         for _ in range(len(self._written(control, box[1]))):
             self._post(window.NativeWindowHandle, 8)
         self._letters_to(window, query)
-        if self._written(control, box[1]) != query:
-            with self._unseen(window):
-                typed = self._type_unseen(window, control, query, False)
-            if not typed:
-                raise ValueError("Discord's search didn't take the name")
+        if not self._arrived(control, box[1], query):
+            raise ValueError("Discord's search didn't take the name")
         self._sleep(0.8)                                     # it searches while you type
         self._note(window, query)
         self._post(window.NativeWindowHandle, 13)
@@ -616,8 +640,8 @@ class Worker:
         value = " ".join(re.sub("[\ufeff\u200b]", "", str(pattern.Value or "")).split()) if pattern else ""
         return "" if value == " ".join(label.split()) else value
 
-    def _chat_send(self, label, text, blocked):
-        window, text = self._discord(blocked), " ".join(text.split())
+    def _chat_send(self, window, label, text):
+        text = " ".join(text.split())
         self._wake(window)
         box = self._wait_for(window, lambda seen: next((make for make, kind, name in seen if kind in ("Edit", "Document", "ComboBox") and name == label), None), 1.5)
         if not box:
@@ -625,17 +649,9 @@ class Worker:
         control = box()
         if self._written(control, label):
             raise ValueError("there is something unsent in that chat's box already, so I left it alone")
-        old = self._old_way(control)
-        with self._unseen(window):
-            there = bool(old and old.Select(1, waitTime=0.05))
-        if not there:
-            raise ValueError("the message box didn't take the cursor")
+        self._cursor_in(control)
         self._letters_to(window, text)
-        for _ in range(20):
-            self._sleep(0.1)
-            if self._written(control, label) == text:
-                break
-        else:
+        if not self._arrived(control, label, text):
             raise ValueError("the text didn't arrive whole in the box, so it isn't sent")
         for _ in range(2):                                   # the first Enter can go to a list of emoji or names over the box
             self._post(window.NativeWindowHandle, 13)
@@ -644,6 +660,18 @@ class Worker:
                 if not self._written(control, label):
                     return "Sent"
         raise ValueError("it is typed but Discord didn't send it")
+
+    def _cursor_in(self, control):
+        old = self._old_way(control)
+        if not old or not old.Select(1, waitTime=0.1):
+            raise ValueError("the box didn't take the cursor")
+
+    def _arrived(self, control, label, text):
+        for _ in range(15):
+            if self._written(control, label) == text:
+                return True
+            self._sleep(0.1)
+        return False
 
     def _letters_to(self, window, text):
         """Real letters, to where the cursor is in a window that isn't in front."""

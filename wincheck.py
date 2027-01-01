@@ -49,9 +49,10 @@ def send(to, text, state):
     except Exception as e: print("--- rest", e)
     time.sleep(.5); go.clear(); th.join()
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
+    b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
     print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
 for st in ("covered","minimized"):
-    send("Ion","yo im running 20 min late", st); send("Aidan","its me \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
+    send("Ion","yo im running 20 min late", st); send("Aidan","its me lol", st); send("ethan","ok \U0001f600 lol", st); send("Marcus","hey: you there?", st); send("zebulon","hi", st)
 # a draft of his own
 b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), 2); print("--- box", b and b[1])
 for l in open("private/discord_seen.txt",encoding="utf-8").read().splitlines()[:25] if os.path.exists("private/discord_seen.txt") else []: print("--- seen", l)
