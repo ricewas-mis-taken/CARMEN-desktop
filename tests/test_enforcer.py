@@ -199,18 +199,23 @@ def test_sweep_disallows_peek_on_minimized_blocked_window(isolate_state, monkeyp
     assert peek_calls == [(555, True)]
 
 
-def test_hard_lock_covers_the_blocked_window_without_minimizing_it(isolate_state, monkeypatch):
+def test_hard_lock_sends_him_back_and_says_why_without_minimizing(isolate_state, monkeypatch):
     session_manager.start_session(25, "hard", ["discord.exe"], [])
-    covered, shown = [], []
-    monkeypatch.setattr(enforcer.win32gui, "GetForegroundWindow", lambda: 555)
+    front, shown, told = [555], [], []
+    monkeypatch.setattr(enforcer.win32gui, "GetForegroundWindow", lambda: front[0])
     monkeypatch.setattr(enforcer.win32process, "GetWindowThreadProcessId", lambda h: (0, 4242))
     monkeypatch.setattr(enforcer.psutil, "Process", lambda p: _FakeProcess("discord.exe"))
     monkeypatch.setattr(enforcer.win32gui, "ShowWindow", lambda h, cmd: shown.append(h))
-    monkeypatch.setattr(enforcer, "show_cover", lambda hwnd, name: covered.append((hwnd, name)))
+    monkeypatch.setattr(enforcer.win32gui, "IsIconic", lambda h: False)
+    monkeypatch.setattr(enforcer.win32gui, "SetForegroundWindow", lambda h: front.__setitem__(0, h))
+    monkeypatch.setattr(enforcer.win32api, "keybd_event", lambda *a: None)
+    monkeypatch.setattr(session_manager, "get_last_acceptable_process", lambda: "code.exe")
+    monkeypatch.setattr(enforcer, "_find_window_by_process_name", lambda name: 777)
+    monkeypatch.setattr(enforcer, "_show_violation_notice", told.append)
 
     enforcer.hard_lock_redirect(offending_process_name="discord.exe")
 
-    assert covered == [(555, "discord.exe")] and shown == []
+    assert front == [777] and shown == [] and told == ["discord.exe"]
 
 
 def test_restore_window_for_process_re_allows_peek(isolate_state, monkeypatch):
