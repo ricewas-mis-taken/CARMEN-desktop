@@ -294,9 +294,10 @@ class at_work:
 def working():
     """Claude is on something for him and isn't talking about it yet."""
     import hands
+    import mission
     import planner_chat
     import work_list
-    return bool(hands.doing) or work_list.active() or ((_state["working"] > 0 or planner_chat.busy()) and not speaking())
+    return bool(hands.doing or mission.doing) or work_list.active() or ((_state["working"] > 0 or planner_chat.busy()) and not speaking())
 
 
 def _event(what):

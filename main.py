@@ -387,6 +387,17 @@ def main():
     from qt_ui import voice_dots
     voice_dots.start()                  # three dots while it works, a bar that moves with his voice
     work_list.listener = show_work      # what he asked for in one go, on the left of the screen
+    import mission
+
+    def show_mission():
+        def go():
+            from qt_ui import hands_strip, mission_tab
+            if mission.doing:
+                hands_strip.show()      # "Directing ... chat", under the dots
+            if mission.items:
+                mission_tab.show()      # the chats it is about, on the right
+        qt_gui_thread.run_on_gui_thread(go)
+    mission.listener = show_mission
     coach.start(stop_event)             # reads what he submits and what is on the screen during a block
 
     # Instant re-minimize on click (hard lock only) -- a WinEvent hook, not

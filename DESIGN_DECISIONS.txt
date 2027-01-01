@@ -1923,3 +1923,13 @@ The director (Opus 5.6) has no tools: it returns who gets what, and mission.py d
 message (SendMessage); closed ones are resumed headless with acceptEdits, never bypass. A chat already set to bypass
 asks him before a risky-worded message. The list comes from the desktop app's session records, read only. This PC only.
 No extension part.
+
+
+2027-01-01 - Talking is Opus at low effort; no canned filler
+Sonnet was the talking model for speed. Timed side by side, Opus at low effort answered about as fast (3-5 s), so the
+reason for Sonnet was gone. The canned "Working through it." lines made it sound like a machine and came on nearly every
+answer; they now wait 8 seconds, and what it is doing is shown as one line under the dots instead.
+
+2027-01-01 - Mission Control has no page; it is a card that comes when he directs
+He did not want a tab to visit. The card is WorkPanel with another list (right side instead of left), and the line under
+the dots is the hands strip moved there, not a second widget: one design, and Stop and Esc twice keep working.
