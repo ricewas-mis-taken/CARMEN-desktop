@@ -46,16 +46,15 @@ def test_the_rest_is_fine(app, title):
 
 def test_what_he_is_asked_about():
     press, write = {"do": "press", "app": "Discord"}, {"do": "type", "app": "Discord", "text": "hey", "enter": True}
-    assert hands.asks_first(press, "Send Message") and hands.asks_first(press, "Delete") and not hands.asks_first(press, "")
+    assert hands.asks_first(press, "Delete") and not hands.asks_first(press, "")
     assert not hands.asks_first(press, "Leave call") and not hands.asks_first(press, "Join") and hands.asks_first(press, "Start video call")
     assert not hands.asks_first({"do": "type", "app": "Notepad", "text": "x", "enter": True}, field="Text editor")
     assert not hands.asks_first(press, "Play") and not hands.asks_first(press, "Settings")
     assert not hands.asks_first(press, "How to send a rocket into orbit, 12 minutes", item=True)
-    assert "hey" in hands.asks_first(write, field="Message #general")
-    assert not hands.asks_first(write, field="Search") and not hands.asks_first({**write, "enter": False}, field="Message")
-    assert hands.asks_first(write, field="Address bar", process="explorer.exe")
     assert hands.asks_first({**write, "text": "javascript:alert(1)"}, field="Address and search bar", process="chrome.exe")
-    assert hands.asks_first({"do": "key", "app": "Discord", "keys": "ctrl+enter"}) and not hands.asks_first({"do": "key", "keys": "ctrl+t"})
+    assert not hands.asks_first({"do": "key", "app": "Discord", "keys": "ctrl+enter"}) and not hands.asks_first({"do": "key", "keys": "ctrl+t"})
+    assert not hands.asks_first(write, field="Message #general") and not hands.asks_first({**press, "app": "Discord"}, "Send Message")
+    assert hands.asks_first(write, field="Address bar", process="explorer.exe")
 
 
 @pytest.mark.parametrize("combo", ["win+r", "super", "ctrl+", "", "abc", "{Win}r", "ctrl+win+d"])
@@ -83,7 +82,7 @@ def test_no_means_no_and_nothing_after_it_happens():
 
     def send(job):
         jobs.append(job["do"])
-        return {"label": "Send"}
+        return {"label": "Delete"}
     go(block({"do": "press", "app": "Discord", "n": 1}, {"do": "press", "app": "Discord", "n": 2}), ["ok, left it"],
        confirm=lambda q: False, send=send, told=told)
     assert jobs == ["about"] and "he said no" in told[0]
@@ -94,7 +93,7 @@ def test_stop_stops_even_while_it_waits_for_his_yes():
 
     def send(job):
         jobs.append(job["do"])
-        return {"label": "Send"}
+        return {"label": "Delete"}
     reply, _ = go(block({"do": "press", "app": "Discord", "n": 1}), [], confirm=lambda q: hands.stop() or True, send=send)
     assert reply == "Stopped." and "press" not in jobs and hands.doing == ""
 
@@ -411,25 +410,28 @@ def test_claude_cannot_use_the_carmen_tab(qtbot):
 def test_claude_app_can_be_used_but_nothing_in_it_approved():
     assert not hands.never("claude.exe", "Claude")
     assert hands.not_in_claude({"do": "press", "app": "Claude"}, "Allow once")
-    assert hands.not_in_claude({"do": "key", "app": "Claude", "keys": "ctrl+enter"})
+    assert not hands.not_in_claude({"do": "key", "app": "Claude", "keys": "enter"})
     assert not hands.not_in_claude({"do": "press", "app": "Claude"}, "New chat")
-    assert hands.asks_first({"do": "type", "app": "Claude", "text": "hi", "enter": True}).startswith("Send this to Claude?")
+    assert not hands.asks_first({"do": "type", "app": "Claude", "text": "hi", "enter": True})
 
 
 # --- texting somebody ---
 
-def test_a_text_goes_out_after_his_yes_with_the_real_name():
+def test_a_text_to_the_very_name_he_said_goes_straight_out_and_a_guess_asks():
     jobs, asked = [], []
 
     def send(job):
         jobs.append(job)
         return {"label": "Message @Ion", "who": "Ion"} if job["do"] == "chat_find" else {"said": "Sent"}
-    reply, lines = go(block({"do": "message", "to": "ion", "text": "im running 20 min late"}) + "\nTold him.", [], send=send,
+    go(block({"do": "message", "to": "ion", "text": "hi"}) + "\nTold him.", [], send=send, confirm=lambda q: asked.append(q) or True)
+    assert asked == [] and [j["do"] for j in jobs] == ["chat_find", "chat_send"]
+    jobs.clear()
+    reply, lines = go(block({"do": "message", "to": "iom", "text": "im running 20 min late"}) + "\nTold him.", [], send=send,
                       confirm=lambda q: asked.append(q) or True)
     assert reply == "Told him." and lines == ["Sent to Ion: im running 20 min late"] and asked == ["Send to Ion?\n\nim running 20 min late"]
     assert [j["do"] for j in jobs] == ["chat_find", "chat_send"] and jobs[1]["label"] == "Message @Ion"
     jobs.clear()
-    go(block({"do": "message", "to": "ion", "text": "x"}), ["left it"], send=send, confirm=lambda q: False)
+    go(block({"do": "message", "to": "iom", "text": "x"}), ["left it"], send=send, confirm=lambda q: False)
     assert [j["do"] for j in jobs] == ["chat_find"]
 
 
@@ -464,3 +466,49 @@ def test_he_can_answer_out_loud(qtbot, monkeypatch, said, result):
                                                ("ethan", "ethan_2009", True), ("Lucas", "general", False)])
 def test_names_the_microphone_wrote(heard, name, same):
     assert (hands_worker.likeness(heard, name) >= 0.72) is same
+
+
+def test_only_a_permission_question_stops_enter_in_the_claude_app():
+    import hands_worker
+    worker = hands_worker.Worker.__new__(hands_worker.Worker)
+    worker._named = lambda window: [(None, "Button", "Send"), (None, "Button", "Run")]
+    worker._no_approving(None, "claude.exe")
+    worker._named = lambda window: [(None, "Button", "Allow once"), (None, "Button", "Deny")]
+    worker._no_approving(None, "Discord.exe")
+    with pytest.raises(ValueError):
+        worker._no_approving(None, "claude.exe")
+
+
+def test_chrome_is_browsed_not_poked_at():
+    told = []
+    go(block({"do": "look", "app": "Chrome"}), ["ok"], send=lambda job: {"said": "x"}, told=told)
+    assert "browse(task)" in told[0]
+
+
+@pytest.mark.parametrize("sends_on_second", [True, False])
+def test_a_dropped_enter_is_pressed_for_real_and_never_called_sent_unseen(sends_on_second):
+    import contextlib
+    import types
+
+    import hands_worker
+    box, presses = ["hi"], []
+    worker = hands_worker.Worker.__new__(hands_worker.Worker)
+    worker._label = lambda c: "Message #general"
+    worker._process = lambda pid: "Discord.exe"
+    worker._sleep = lambda s: None
+    worker._written = lambda c, label: box[0]
+    worker._unseen = lambda w: contextlib.nullcontext()
+    worker._in_front = lambda w: None
+
+    def real(keys, **kw):
+        presses.append(keys)
+        if sends_on_second:
+            box[0] = ""
+    worker._ui = types.SimpleNamespace(SendKeys=real)
+    window, control = types.SimpleNamespace(ProcessId=1), types.SimpleNamespace(SetFocus=lambda: None)
+    if sends_on_second:
+        worker._made_sure(window, control)
+    else:
+        with pytest.raises(ValueError):
+            worker._made_sure(window, control)
+    assert presses == ["{Enter}"]

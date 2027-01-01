@@ -120,6 +120,8 @@ _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
 _BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
 _COMPOSER = re.compile(r"^message (?:@|#)?\s*(.+)$", re.I)
+# The buttons of a permission question in the Claude app
+_ASKING = re.compile(r"^(?:allow\b|always allow|approve|accept\b|deny\b|reject\b|yes\b)", re.I)
 
 
 def _letters(text):
@@ -523,6 +525,11 @@ class Worker:
                 return
         raise ValueError("that window didn't come to the front, so I didn't type")
 
+    def _no_approving(self, window, app):
+        """Enter or Space in the Claude app is fine, except when it is asking him to allow something: that answer is his."""
+        if "claude" in app.lower() and any(kind in PRESSABLE and _ASKING.match(name or "") for _m, kind, name in self._named(window)):
+            raise ValueError("the Claude app is asking him to allow something, so I don't press that: he answers it")
+
     def _type(self, window, control, text, enter):
         if control.IsPassword:
             raise ValueError("I don't type passwords")
@@ -530,10 +537,30 @@ class Worker:
             raise ValueError("I don't type into terminals")
         text = text.replace("\r", "")
         self._wake(window)
+        app = self._process(window.ProcessId) if enter else ""
+        if enter:
+            self._no_approving(window, app)
         if self._user32 is not None and self._type_unseen(window, control, text, enter):
             return
         with self._unseen(window):
             self._type_in_front(window, control, text, enter)
+
+    def _made_sure(self, window, control):
+        """A posted Enter can be dropped by a window that is behind. In a message box, text still there means it was: press
+        a real one, and say so if even that did nothing. Only Enter again, never the text."""
+        label = self._label(control)
+        if not (_COMPOSER.match(label) or "claude" in self._process(window.ProcessId).lower()):
+            return                                               # a search box keeps its words after Enter
+        for again in (True, False):
+            self._sleep(0.5)
+            if not self._written(control, label):
+                return
+            if again:
+                with self._unseen(window):
+                    self._in_front(window)
+                    control.SetFocus()
+                    self._ui.SendKeys("{Enter}", waitTime=0.1)
+        raise ValueError("the text is still in the box, so it didn't send")
 
     def _has(self, control, text):
         pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
@@ -565,9 +592,11 @@ class Worker:
                     return False
             if enter:
                 self._post(handle, 13)
-            return True
         except Exception:
             return False
+        if enter:
+            self._made_sure(window, control)
+        return True
 
     def _type_in_front(self, window, control, text, enter):
         pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
@@ -585,7 +614,10 @@ class Worker:
     def _key(self, combo, app, blocked):
         parts = hands.keys(combo)
         window = self._window(app, blocked) if app else None
-        if window is not None and self._user32 is not None and self._web(window) and parts[-1] not in hands._ALONE and "alt" not in parts:
+        if window is not None and parts[-1] in ("enter", "space"):
+            self._no_approving(window, self._process(window.ProcessId))
+        # Enter goes the real way below: posted to a window behind, it is often dropped
+        if window is not None and self._user32 is not None and self._web(window) and parts[-1] not in (*hands._ALONE, "enter") and "alt" not in parts:
             self._wake(window)
             self._active(window.NativeWindowHandle)
             with self._holding(window, parts[:-1]):
@@ -646,9 +678,9 @@ class Worker:
             (self._ui.WheelUp if clicks > 0 else self._ui.WheelDown)(abs(clicks), interval=0.01, waitTime=0)
         elif name in ("minimize", "maximize"):
             return self._arrange(window, name)
-        elif name == "enter" and "claude" in app.lower():
-            raise ValueError("no Enter in the Claude app, it could approve something")
         else:
+            if name == "enter":
+                self._no_approving(window, app)
             self._ui.SendKeys(FRONT[name], waitTime=0)
         return "Done."
 
