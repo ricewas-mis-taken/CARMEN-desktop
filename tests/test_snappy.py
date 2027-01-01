@@ -251,3 +251,68 @@ def test_the_weather_is_looked_up_too():
     line = facts.look_up("what's the weather like tomorrow?", get)
     assert "Weather in San Diego, now 61 F and cloudy" in line and "Fri Jan 01: heavy snow, 5 to 20 F, 95% chance, 1.2 in water, 11 in snow, gusts 55 mph" in line
     assert "Brian Head, Utah" in facts.look_up("It will it be snowing in Brianhead?", get)
+
+
+def spotify(monkeypatch, search_works=True, running=True):
+    """A stand-in for Windows with Spotify behind his game."""
+    from types import SimpleNamespace as Box
+    log, rows = [], []
+
+    class C:
+        def __init__(self, kind, name, patterns=None, pid=1, handle=0):
+            self.ControlTypeName, self.Name, self.ProcessId, self.NativeWindowHandle, self._p = kind + "Control", name, pid, handle, patterns or {}
+
+        def GetPattern(self, n):
+            return self._p.get(n)
+    button = lambda who: C("Button", f"Play Sweater Weather by {who}", {2: Box(Invoke=lambda: log.append("took the keyboard")), 6: Box(DoDefaultAction=lambda: log.append(f"pressed {who}"))})
+
+    def search(text):
+        log.append(f"searched {text}")
+        if search_works:
+            rows.extend([button("Myles Smith"), button("The Neighbourhood")])
+        return True
+    box = C("ComboBox", "What do you want to play?", {1: Box(IsReadOnly=False, SetValue=lambda t: log.append("took the keyboard")), 6: Box(SetValue=search)})
+    window, game = C("Pane", "Spotify Premium", pid=1, handle=11), C("Window", "Rivals", pid=2, handle=12)
+    windows = [game] + ([window] if running else [])
+    ids = Box(ValuePattern=1, InvokePattern=2, TogglePattern=3, SelectionItemPattern=4, ExpandCollapsePattern=5, LegacyIAccessiblePattern=6, WindowPattern=7)
+    ui = Box(PatternId=ids, GetRootControl=lambda: Box(GetChildren=lambda: windows), GetForegroundControl=lambda: game, WalkControl=lambda w, maxDepth: [(c, 1) for c in [box] + rows],
+             SetForegroundWindow=lambda h: log.append(f"front {h}"), IsIconic=lambda h: True, ShowWindow=lambda h, how: log.append(f"show {h} {how}"))
+
+    def run(command, **k):
+        log.append(command[-1])
+        rows.extend([button("The Neighbourhood")])
+    now = [0.0]
+    worker = hands_worker.Worker(ui, {1: "Spotify.exe", 2: "rivals.exe"}.get, run=run, sleep=lambda s: now.__setitem__(0, now[0] + s), clock=lambda: now[0],
+                                 begin=lambda command: log.append("started " + command[-1]) or windows.append(window))
+    monkeypatch.setattr(worker, "_spotify_program", lambda: "Spotify.exe")
+    monkeypatch.setattr(worker, "_write_down", lambda *a: None)
+    return worker, log
+
+
+def test_a_song_plays_without_spotify_coming_up(monkeypatch):
+    worker, log = spotify(monkeypatch)
+    assert worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"}) == {"said": "Playing Sweater Weather"}
+    assert log == ["searched Sweater Weather The Neighbourhood", "pressed The Neighbourhood"]
+    worker, log = spotify(monkeypatch, running=False)
+    worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
+    assert log[0] == "started --minimized" and "pressed The Neighbourhood" in log and not any("spotify:" in x for x in log)
+
+
+def test_when_it_has_to_open_it_his_game_is_back_at_once(monkeypatch):
+    worker, log = spotify(monkeypatch, search_works=False)
+    worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
+    opened = next(i for i, x in enumerate(log) if x.startswith("spotify:search"))
+    assert log[opened + 1] == "front 12" and "pressed The Neighbourhood" in log and log[-1] == "show 11 7"
+
+
+def test_a_minimized_spotify_is_woken_under_everything_and_put_away_again(monkeypatch):
+    from types import SimpleNamespace as Box
+    worker, log = spotify(monkeypatch)
+
+    def placed(h, place):
+        place[1] = 2          # it was maximized before
+        return 1
+    worker._user32 = Box(ShowWindow=lambda h, how: log.append(f"show {how}"), SetWindowPos=lambda h, after, *a: log.append(f"under {after}"),
+                         GetWindowPlacement=placed, SetWindowPlacement=lambda h, p: log.append(f"as it was {p[1]} {p[2]}"))
+    worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
+    assert log == ["show 4", "under 1", "searched Sweater Weather The Neighbourhood", "pressed The Neighbourhood", "show 7", "as it was 2 7"]
