@@ -1939,3 +1939,5 @@ the dots is the hands strip moved there, not a second widget: one design, and St
 "Tell me when it finishes" looked for a Stop button in whichever chat the Claude app was showing, so switching tabs
 counted as finished. `claude agents --json` says by name which chats are working; the ones working at the time of asking
 are watched, and no window is read or touched. Not being able to ask is never counted as finished.
+
+2027-01-01: Talking runs on Haiku; if nothing at all arrives in 3.5 s the same words go to Sonnet, and the late Haiku process is dropped. Directing moved from Opus to Sonnet (usage).
