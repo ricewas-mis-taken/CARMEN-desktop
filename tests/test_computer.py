@@ -145,3 +145,17 @@ def test_a_picture_goes_with_the_lesson_message(qtbot, tmp_path, monkeypatch):
     win._typed()
     qtbot.waitUntil(lambda: len(asked) == 2 and not win._busy)
     assert "Read them before you answer" in asked[1] and str(tmp_path / "lesson_pictures") in asked[1] and not win._pictures
+
+
+def test_a_lock_popup_never_takes_carmen_away_while_he_is_using_it(monkeypatch):
+    from qt_ui import main_window
+    lowered = []
+    win = Box(isActiveWindow=lambda: True, isVisible=lambda: True, isMinimized=lambda: False, lower=lambda: lowered.append(1))
+    monkeypatch.setattr(main_window, "_win", win)
+    monkeypatch.setattr(main_window, "_used", {"ticks": 0, "at": -1000})
+    main_window.send_to_back()
+    assert lowered == [1]                       # only just in front: Windows put it there
+    main_window._watch_use(win)
+    main_window._watch_use(win)
+    main_window.send_to_back()
+    assert lowered == [1]

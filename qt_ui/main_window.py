@@ -5,6 +5,7 @@ now live in archive/ (see archive/README.md).
 """
 import ctypes
 import sys
+import time
 
 if sys.platform != "darwin":
     # ctypes.wintypes crashes at import time on non-Windows platforms
@@ -140,20 +141,40 @@ def open_main_window():
         _win.activateWindow()
         return
     _win = _MainWindow()
+    watch = QTimer(_win)
+    watch.timeout.connect(lambda window=_win: _watch_use(window))
+    watch.start(1000)
     _win.show()
 
 
 def send_to_back():
     """Puts the main window behind everything else without hiding or activating it. Called when a lock
     popup appears: hiding or minimizing the blocked app makes the OS surface the next window in line,
-    which was Carmen's whole window rather than just the popup."""
-    if _win is None:
+    which was Carmen's whole window rather than just the popup. Never while he is using Carmen: an app that
+    keeps bringing itself up would otherwise take the window away from him again and again."""
+    if _win is None or _in_use():
         return
     try:
         if _win.isVisible() and not _win.isMinimized():
             _win.lower()
     except RuntimeError:
         pass
+
+
+USED_SECONDS = 30
+_used = {"ticks": 0, "at": -USED_SECONDS}
+
+
+def _watch_use(window):
+    """Called once a second. Two in a row in front is him using it; a moment in front (what Windows does when it
+    minimizes the app above) is not."""
+    _used["ticks"] = _used["ticks"] + 1 if window.isActiveWindow() else 0
+    if _used["ticks"] >= 2:
+        _used["at"] = time.monotonic()
+
+
+def _in_use():
+    return time.monotonic() - _used["at"] < USED_SECONDS
 
 
 _PAGE_FOR_TABLE = {
