@@ -865,8 +865,12 @@ class Worker:
             return (name := self._here(seen)) and (not server or likeness(server, name) >= 0.72) and name
         where = self._wait_for(window, there, 0)
         if not where and server:
-            self._search_chat(window, "*" + server, blocked)               # * is servers only
-            where = self._wait_for(window, there, 4)
+            heard = sorted((w for w in re.findall(r"\w+", server) if len(w) > 3 and w.lower() != server.lower()), key=len, reverse=True)
+            for query in (server, *heard[:2]):               # "normal boys" finds nothing, "normal" finds The Normal Bois
+                self._search_chat(window, "*" + query, blocked)            # * is servers only
+                where = self._wait_for(window, there, 2.5)
+                if where:
+                    break
             if not where:
                 if self._wait_for(window, self._field(_SWITCHER), 0):
                     self._post(window.NativeWindowHandle, 27)

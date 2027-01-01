@@ -104,6 +104,38 @@ def say(who, text, now=None, done=False, spoken=False):
             logger.exception("coach listener failed")
 
 
+_SAID = re.compile(r"^say-(\d{4}-\d{2}-\d{2})-(\d{4})\.json$")
+SAY_LENGTH = 400
+SAY_HOURS = 6                    # older than this it is about a day that went on without it
+
+
+def read_said(now=None):
+    """What his scheduled tasks have to tell him. They run on claude.ai and can't reach Carmen, so they leave a file
+    say-YYYY-MM-DD-HHMM.json with {"say": "..."} in the brain folder; each is said here once."""
+    now, folder = now or datetime.now(), plan_inbox.plan_folder()
+    if not folder:
+        return
+    done = _load().get("said", [])
+    for name in sorted(n for n in os.listdir(folder) if _SAID.match(n) and n not in done):
+        try:
+            at = datetime.strptime("".join(_SAID.match(name).groups()), "%Y-%m-%d%H%M")
+        except ValueError:
+            continue
+        text = ""
+        if timedelta(hours=-1) < now - at < timedelta(hours=SAY_HOURS):
+            try:
+                with open(os.path.join(folder, name), encoding="utf-8-sig") as f:
+                    text = " ".join(str(json.load(f)["say"]).split())
+            except (OSError, ValueError, KeyError, TypeError):
+                continue                 # half synced: read on a later look
+        with _lock:
+            data = _load()
+            data["said"] = (data.get("said", []) + [name])[-60:]
+            _save(data)
+        if text:
+            say("claude", text if len(text) <= SAY_LENGTH else text[:SAY_LENGTH].rsplit(" ", 1)[0] + "…", now, done=not text.endswith("?"))
+
+
 def _note(message, now):
     """The same line in the brain, so the planner and the daily check-ins know about it."""
     folder = plan_inbox.plan_folder()
@@ -1079,6 +1111,10 @@ def start(stop_event):
         import session_manager
         lists = ListReader()
         while not stop_event.wait(POLL_SECONDS * EVENTS_EVERY):
+            try:
+                read_said()
+            except Exception:
+                logger.exception("could not read what a scheduled task said")
             try:
                 if plan_inbox.plan_folder() and _claude():     # one computer reads them: they are shared
                     lists.tick(session_manager, datetime.now())
