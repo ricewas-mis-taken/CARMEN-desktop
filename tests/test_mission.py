@@ -58,7 +58,7 @@ def test_the_director_plans_and_only_real_chats_get_messages():
     calls = []
     plan = json.dumps({"say": "On it.", "send": [{"id": "abc", "text": "ship it"}, {"id": "nope", "text": "x"}]})
     reply = mission.direct("ship the site", rows=[CHAT],
-                           run=fake(calls, answer=lambda command, text: plan if "claude-opus-5-6" in command else "shipped"))
+                           run=fake(calls, answer=lambda command, text: plan if "claude-sonnet-5-6" in command else "shipped"))
     assert "On it." in reply and "shipped" in reply and "isn't there" in reply
 
 
@@ -66,7 +66,7 @@ def test_each_chat_it_directs_is_said_and_listed(monkeypatch):
     said = []
     monkeypatch.setattr(mission, "listener", lambda: said.append((mission.doing, [i["state"] for i in mission.items])))
     plan = json.dumps({"say": "On it.", "send": [{"id": "abc", "text": "ship it"}]})
-    mission.direct("ship the site", rows=[CHAT], run=fake([], answer=lambda command, text: plan if "claude-opus-5-6" in command else "shipped"))
+    mission.direct("ship the site", rows=[CHAT], run=fake([], answer=lambda command, text: plan if "claude-sonnet-5-6" in command else "shipped"))
     assert (f"Directing {CHAT['title']} chat", ["doing"]) in said
     assert said[-1] == ("", ["done"])
 
@@ -75,7 +75,7 @@ def test_stop_leaves_the_rest_unsent(monkeypatch):
     calls = []
     monkeypatch.setattr(mission, "listener", lambda: mission.doing.startswith("Directing") and mission.stop())
     plan = json.dumps({"say": "", "send": [{"id": "abc", "text": "one"}, {"id": "abc", "text": "two"}]})
-    reply = mission.direct("both", rows=[CHAT], run=fake(calls, answer=lambda command, text: plan if "claude-opus-5-6" in command else "did"))
+    reply = mission.direct("both", rows=[CHAT], run=fake(calls, answer=lambda command, text: plan if "claude-sonnet-5-6" in command else "did"))
     assert "Stopped" in reply and [i["state"] for i in mission.items][1] == "left"
 
 
@@ -85,4 +85,4 @@ def test_it_searches_whole_histories_when_it_needs_to(tmp_path, monkeypatch):
     assert mission.find(["lucastang.dev", "parent"], [CHAT], root=str(tmp_path))[0]["id"] == "abc"
     plans = iter([json.dumps({"search": ["lucastang.dev"]}), json.dumps({"say": "It's the website one."})])
     calls = []
-    assert mission.direct("which chat made the page", rows=[CHAT], run=fake(calls, answer=lambda c, t: next(plans) if "claude-opus-5-6" in c else "{}")) == "It's the website one."
+    assert mission.direct("which chat made the page", rows=[CHAT], run=fake(calls, answer=lambda c, t: next(plans) if "claude-sonnet-5-6" in c else "{}")) == "It's the website one."

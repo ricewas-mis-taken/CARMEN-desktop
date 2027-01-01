@@ -20,7 +20,7 @@ import paths
 logger = logging.getLogger(__name__)
 CACHE = paths.private_path("mission.json")
 HOME = os.path.expanduser("~")
-DIRECTOR, RELAY = "claude-opus-5-6", "haiku"
+DIRECTOR, RELAY = "claude-sonnet-5-6", "haiku"
 SHOWN = 30
 TAIL = 300_000                   # bytes from the end of a transcript
 _lock = threading.Lock()
