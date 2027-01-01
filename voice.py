@@ -20,6 +20,8 @@ import paths
 
 SETTINGS = paths.private_path("voice.json")
 FOLDER = paths.private_path("voice")
+SPOKEN = paths.private_path("spoken.json")      # the last things said to it and by it, kept over a relaunch
+KEPT = 60
 PACKAGES = ["sherpa-onnx==1.13.8", "sounddevice==0.5.6", "numpy"]        # 2.x of sherpa-onnx can't read text out by itself
 _FROM = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 FILES = (          # (address, bytes, sha256, what is there afterwards)
@@ -381,6 +383,7 @@ def heard(text, reply=None):
     """He said something to Claude: it goes the same way as if he had typed it on the card."""
     import coach
     cut_off()
+    _remember("you", text)
     if _CHAT.search(text):
         import qt_gui_thread
         from qt_ui import coach_card
@@ -415,7 +418,7 @@ def heard(text, reply=None):
 GUESSES_A_DAY = 400
 TALKING = 75                     # seconds after an answer in which nearly anything he says is part of the talk
 _guesses = {"day": "", "count": 0, "answered": -1e9, "last": "", "waiting": None}
-_lately = []                     # [(when, what he said, what was done with it)], newest last, shown in the Voice window
+_lately = []                     # [(when, what he said, what was done with it)], newest last, shown in the Carmen tab
 _thinking = threading.Lock()
 
 
@@ -437,6 +440,40 @@ def learn(text, for_claude):
         data["yes" if for_claude else "no"].append(text[:200])
         with open(os.path.join(FOLDER, "learned.json"), "w", encoding="utf-8") as f:
             json.dump({k: v[-30:] for k, v in data.items()}, f)
+
+
+def _saved():
+    try:
+        with open(SPOKEN, encoding="utf-8") as f:
+            return [x for x in json.load(f) if isinstance(x, dict) and {"day", "at", "who", "text"} <= set(x)]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _remember(who, text):
+    """Only what he said to it and what it said: never what it merely overheard."""
+    with _lock:
+        rows, now = _saved(), time.time()
+        row = {"day": time.strftime("%Y-%m-%d"), "at": time.strftime("%H:%M"), "who": who, "text": text[:600], "stamp": now}
+        if rows and who == rows[-1]["who"] == "carmen" and now - rows[-1].get("stamp", 0) < 20:
+            row["text"] = f"{rows.pop()['text']} {text}"[:600]      # an answer is said a sentence at a time
+        try:
+            with open(SPOKEN, "w", encoding="utf-8") as f:
+                json.dump((rows + [row])[-KEPT:], f)
+        except OSError:
+            logger.warning("could not keep what was said", exc_info=True)
+
+
+def spoken():
+    """[{"at", "who": "you"|"carmen"|"", "text", "what"}], oldest first. "what" is what was done with something heard."""
+    rows = _saved()
+    for when, text, what in lately():
+        match = next((r for r in reversed(rows) if r["who"] == "you" and r["text"] == text and not r.get("what")), None)
+        if match:
+            match["what"] = what
+        else:
+            rows.append({"at": when, "who": "you" if text else "", "text": text, "what": what})
+    return sorted(rows, key=lambda r: (r.get("day", time.strftime("%Y-%m-%d")), r["at"]))
 
 
 def _wrote(text, what):
@@ -584,13 +621,15 @@ def _was_it_me(text, talking, reply, now):
 
 # --- speaking ---
 
-def _say(text, expect=False):
+def _say(text, expect=False, keep=True):
     """`expect`: he is in a talk with it, so what he says next counts as the answer."""
     if _state["teach"]:
         return False
     if not _send(say=text, **({"expect": True} if expect else {})):
         return False
     _state["speaking"] += 1
+    if keep:
+        _remember("carmen", text)
     return True
 
 

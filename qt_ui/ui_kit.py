@@ -491,7 +491,10 @@ def _nav_pixmap(key, color):
     pen = QPen(QColor(color), 1.7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
     p.setPen(pen)
     p.setBrush(Qt.NoBrush)
-    if key == "home":        # a house
+    if key == "carmen":      # a voice: five bars
+        for x, half in ((5, 2.5), (8.5, 5.5), (12, 8), (15.5, 5.5), (19, 2.5)):
+            p.drawLine(QPointF(x, 12 - half), QPointF(x, 12 + half))
+    elif key == "home":        # a house
         roof = QPainterPath(QPointF(4.5, 11.5))
         roof.lineTo(12, 5)
         roof.lineTo(19.5, 11.5)
