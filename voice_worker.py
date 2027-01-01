@@ -292,6 +292,39 @@ class Ears:
             self._hand_over(text, heard=said)
 
 
+class Held:
+    """Hold to talk: the microphone is opened when the key goes down and closed when it comes up, and not otherwise."""
+    SECONDS = 60                                 # a key stuck down doesn't record for ever
+
+    def __init__(self, open_mic, done, failed):
+        self._open, self._done, self._failed = open_mic, done, failed
+        self._stream, self._pieces = None, []
+
+    def press(self):
+        if self._stream is not None:
+            return
+        self._pieces = []
+
+        def took(data, frames, _time, _status):
+            if len(self._pieces) * 512 < self.SECONDS * RATE:
+                self._pieces.append(data[:, 0].copy())
+        try:
+            self._stream = self._open(took)
+            self._stream.start()
+        except Exception as e:
+            self._stream = None
+            self._failed(e)
+
+    def release(self):
+        stream, self._stream = self._stream, None
+        if stream is None:
+            return
+        stream.stop()
+        stream.close()
+        if len(self._pieces) * 512 >= RATE // 3:        # a tap says nothing
+            self._done(self._pieces)
+
+
 class Barge:
     """Hears him start to talk while Claude is talking. The speakers reach the microphone too, so it learns how loud Claude's own
     voice arrives there and only counts what is clearly more than that."""
@@ -576,6 +609,18 @@ def main(folder):
                 emit(error=f"I can't hear the microphone: {e}"[:200])
                 time.sleep(10)
     threading.Thread(target=listen, daemon=True).start()
+
+    def write_held(pieces):
+        nonlocal written
+        written = written or load_ears()
+        text = write(np.concatenate(pieces))
+        if re.search(r"\w", text):
+            emit(**({"stop": True, "said": text} if wake.is_stop(text) else {"heard": text}))
+
+    def open_mic(took):
+        return sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=took)
+    held_key = Held(open_mic, lambda pieces: threading.Thread(target=write_held, args=(pieces,), daemon=True).start(),
+                    lambda error: emit(error=f"I can't hear the microphone: {error}"[:200]))
     emit(ready=True)
 
     def get_voice_ready():                               # loading it at his first question made that one seconds slower
@@ -591,6 +636,10 @@ def main(folder):
         if "listen" in order:
             teaching["was"] = bool(order["listen"])
             listening["on"] = teaching["was"] or teaching["now"] is not None
+        if "ptt" in order:
+            if order["ptt"]:
+                mouth.hush()
+            held_key.press() if order["ptt"] else held_key.release()
         if "guess" in order:
             ears.guess = bool(order["guess"])
         if "teach" in order:

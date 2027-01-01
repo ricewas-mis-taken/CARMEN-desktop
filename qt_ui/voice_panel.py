@@ -1,5 +1,7 @@
 """The Carmen tab: talking to Claude (its voice and the microphone, both off until he turns them on here) and what was
 last said, both ways. Claude's hands can't use anything on this page (see carmen_hands)."""
+import sys
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QVBoxLayout, QWidget
 
@@ -39,6 +41,17 @@ class VoiceTab(QWidget):
         self.listen = self._switch(talking, "Listen for \"Claude\"", "Say the name anywhere in the sentence. Speech becomes text on this computer.")
         self.guess = self._switch(talking, "Answer me without \"Claude\"",
                                   "What you say goes to Claude with the words just before, so it can tell if you meant it.")
+        self.ptt = self.hold = None
+        if sys.platform == "darwin":
+            self.listen.hide()                              # the microphone is never left open on a Mac
+            self.guess.hide()
+            self.ptt = self._switch(talking, "Hold Control Command H to talk", "The microphone is open only while you hold it down.")
+            self.ptt.clicked.connect(lambda on: self._change(ptt=on))
+            self.hold = QPushButton("Hold to talk")
+            self.hold.setObjectName("Primary")
+            self.hold.pressed.connect(lambda: voice.talk(True))
+            self.hold.released.connect(lambda: voice.talk(False))
+            talking.addWidget(self.hold)
         self.apps = self._switch(talking, "Claude may use my other apps",
                                  "It asks before it sends, deletes or buys, and stays out of passwords, sign-ins, payments and terminals.")
         self.speak.clicked.connect(lambda on: self._change(speak=on))
@@ -169,6 +182,9 @@ class VoiceTab(QWidget):
         self.listen.setChecked(now["listen"])
         self.guess.setChecked(now["guess"])
         self.apps.setChecked(hands.allowed())
+        if self.ptt:
+            self.ptt.setChecked(now["ptt"])
+            self.hold.setEnabled(bool(now["ready"]))
         self.guess.setEnabled(now["listen"] and voice.knows_him())
         self.guess.setToolTip("" if voice.knows_him() else "Teach it your voice first, or it would answer everyone in the room")
         self.voices.setCurrentText(now["voice"])
@@ -176,7 +192,7 @@ class VoiceTab(QWidget):
             self.speed.blockSignals(True)
             self.speed.setValue(int(now["speed"] * 100))
             self.speed.blockSignals(False)
-        on = now["speak"] or now["listen"]
+        on = now["speak"] or now["listen"] or (self.ptt is not None and now["ptt"])
         self.note.setText(now["note"] or ("Listening." if now["listening"] else "Starting the microphone..." if now["listen"]
                                           and now["ready"] else "On." if on and now["ready"] else
                                           "The first time, it downloads the voice (about 900 MB)." if not now["ready"] else "Off."))

@@ -37,6 +37,8 @@ VOICES = {"Heart": 3, "Bella": 2, "Sarah": 9, "Nicole (soft)": 6, "Emma (British
 VOICE = "Heart"
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 logger = logging.getLogger(__name__)
+if sys.platform == "darwin":
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac-os"))
 _lock = threading.RLock()
 _worker = None
 _state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0, "hushed": False}
@@ -49,6 +51,7 @@ def settings():
     except (OSError, ValueError):
         data = {}
     return {"speak": bool(data.get("speak")), "listen": bool(data.get("listen")), "guess": bool(data.get("guess")),
+            "ptt": bool(data.get("ptt", sys.platform == "darwin")),      # a Mac's mic is open only while he holds the key
             "speed": float(data.get("speed") or SPEED),
             "voice": data.get("voice") if data.get("voice") in VOICES else VOICE}
 
@@ -99,14 +102,15 @@ def _keep(now):
 def change(**switches):
     """Turns speaking or listening on or off. The first time, it sets itself up in the background."""
     with _lock:
-        now = {**settings(), **{k: bool(v) for k, v in switches.items() if k in ("speak", "listen", "guess")}}
+        now = {**settings(), **{k: bool(v) for k, v in switches.items() if k in ("speak", "listen", "guess", "ptt")}}
         _keep(now)
-        if not (now["speak"] or now["listen"]):
+        _arm(now["ptt"])
+        if not (now["speak"] or now["listen"] or now["ptt"]):
             stop()
             return
         if installed():
             _start()
-            _send(listen=now["listen"], guess=now["guess"])
+            _send(listen=now["listen"] and not now["ptt"], guess=now["guess"])
         elif not _state["busy"]:
             _state["busy"] = True
             threading.Thread(target=_set_up, daemon=True, name="voice-setup").start()
@@ -134,8 +138,30 @@ def start():
         except Exception:
             logger.info("nothing to dim other sound with", exc_info=True)
     threading.Thread(target=wake_up, daemon=True, name="quick-warm").start()
-    if settings()["speak"] or settings()["listen"]:
+    if settings()["speak"] or settings()["listen"] or settings()["ptt"]:
         change()
+
+
+def _arm(on):
+    """The hold-to-talk key, Control Command H. Only a Mac has it."""
+    if sys.platform != "darwin":
+        return
+    try:
+        from mac_os import hotkey_mac
+        hotkey_mac.arm(talk if on else None)
+    except Exception:
+        logger.warning("no hold-to-talk key", exc_info=True)
+
+
+def talk(on):
+    """Held down: the microphone is open. Let go: it closes, and what he said goes to Claude, no name needed."""
+    with _lock:
+        if not installed():
+            return
+        _start()
+        if on:
+            hush()
+        _send(ptt=bool(on))
 
 
 # --- setting up, once ---
@@ -471,6 +497,21 @@ def _remember(who, text):
                 json.dump((rows + [row])[-KEPT:], f)
         except OSError:
             logger.warning("could not keep what was said", exc_info=True)
+
+
+def merge_spoken(rows):
+    """What was said on his other computer, in the Carmen tab's list too."""
+    with _lock:
+        mine = _saved()
+        have = {(r.get("stamp"), r.get("who")) for r in mine}
+        new = [{**r, "far": True} for r in rows if (r.get("stamp"), r.get("who")) not in have]
+        if new:
+            with open(SPOKEN, "w", encoding="utf-8") as f:
+                json.dump(sorted(mine + new, key=lambda r: r.get("stamp", 0))[-KEPT:], f)
+
+
+def kept():
+    return _saved()
 
 
 def spoken():

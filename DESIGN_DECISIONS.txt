@@ -1911,3 +1911,9 @@ Lucas decided Enter, and sending in Discord and the Claude app, are safe without
 Enter-ing a Claude permission question (it would let an agent approve itself), buy/pay/delete, and a Discord text to a chat
 whose name only resembles the one he said. A blocked window is minimized again after he is sent back: left behind, it looked
 untouched. Chrome is only worked through browse (Claude in Chrome), never look/press/type.
+
+2026-12-31 - Mac: hold to talk, and the talk with Claude syncs
+Mac voice is push-to-talk (Control Command H): the mic stream exists only while held. The key state is polled, not hooked,
+so no typing is read. The talk (coach thread and spoken list) syncs line by line in the fast lane as table "chat"; lines
+from the other computer are never popped up or read out. A Mac with no plan folder finds the notes on Google Drive for
+talking only (talk_folder): blocks and coaching still run on the one computer told where the folder is. No extension part.
