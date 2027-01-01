@@ -26,3 +26,15 @@ def test_a_resume_and_a_pomodoro_focus_start_the_grace_too(isolate_state, monkey
     assert sm.in_enforcement_grace()
     sm._grace_until["t"] = 0.0
     assert not sm.in_enforcement_grace()
+
+
+def test_an_app_that_keeps_popping_back_counts_once(monkeypatch):
+    counted, clock = [], [1000.0]
+    enforcer._last_recorded_violation.clear()
+    monkeypatch.setattr(enforcer.session_manager, "record_violation", counted.append)
+    monkeypatch.setattr(enforcer.session_manager, "in_enforcement_grace", lambda: False)
+    monkeypatch.setattr(enforcer.time, "time", lambda: clock[0])
+    for _ in range(20):
+        enforcer.record_violation_deduped("Discord.exe")
+        clock[0] += 6
+    assert counted == ["Discord.exe"]
