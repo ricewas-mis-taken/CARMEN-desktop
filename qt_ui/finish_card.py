@@ -85,6 +85,8 @@ class FinishCard(QWidget):
                 row.addWidget(button)
             layout.addLayout(row)
         self._outer.addWidget(self._body)
+        if self.isVisible():
+            self._body.show()      # a hidden child counts for nothing: the card would shrink to a strip
         bottom = self.y() + self.height()
         self.adjustSize()
         if self.isVisible():

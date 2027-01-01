@@ -1696,3 +1696,9 @@ What he says goes the same way as typing on the card: the coach changes his day,
 conversation (assistant.py), which can now search the web and move blocks. Opening a site out loud obeys the block that is
 running, and deleting still asks in a window. Rejected: a cloud speech service (everything said near him would leave the
 computer), listening in the main process, and simulated clicks and typing into other programs. The extension: no change.
+
+2026-12-31 — A review started again takes its waiting time with it
+A paused review hidden behind the planned block for the same problem looked lost. The waiting session is now filed into
+history, so its minutes stay on the day they were spent, and the running one carries them as carriedSeconds for its clock
+and its review log. Rejected: taking over the old start time (it would move days of work onto today and break the
+block's own end). Extension counterpart: same date, popup elapsed time adds carriedSeconds.
