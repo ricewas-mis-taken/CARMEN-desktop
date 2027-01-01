@@ -669,7 +669,7 @@ class Worker:
                     visible.append((make, kind, name))
             except Exception:
                 continue
-        return visible[0] if len(visible) == 1 or visible and best[0][0] == 3 and len({v[1:] for v in visible}) == 1 and len(visible) < 3 else None
+        return visible[0] if len(visible) == 1 else None
 
     def _selected(self):
         control = self._ui.GetFocusedControl()
