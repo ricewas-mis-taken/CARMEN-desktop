@@ -34,6 +34,7 @@ SNOOZE_MINUTES = 5
 MAX_SNOOZES = 2
 LATER_MINUTES = 30
 MOVED = "block moved"
+SHORT_PUSH = 15                # minutes a paused block can be pushed back and stay the same session
 RAN_OVER = "not finished: something else ran in its place"
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 40
@@ -231,7 +232,12 @@ def _drop_moved(sessions, blocks, now=None, folder=None):
     if any(abs((b["end"] - end).total_seconds()) < 90 for b in same):
         return
     if status.get("isPaused") and not (now and any(b["start"] <= now < b["end"] for b in same)):
-        sessions.end_session("manual", MOVED)
+        # pushed back a few minutes so he can eat: it is still the same block, waiting for him
+        soon = next((b for b in same if now and now < b["start"] <= now + timedelta(minutes=SHORT_PUSH)), None)
+        if soon:
+            sessions.set_end(soon["end"])
+        else:
+            sessions.end_session("manual", MOVED)
         return
     # running: only when the plan was written after it started, so a computer with an older copy leaves it alone
     if now is None or not folder or _newest(folder, now) < f"{datetime.fromisoformat(status['startTime']):%H%M}":
