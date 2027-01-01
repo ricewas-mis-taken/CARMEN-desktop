@@ -75,8 +75,7 @@ class HandsStrip(QWidget):
 
     def refresh(self):
         line = hands.doing or mission.doing or ""
-        self.label.setVisible(bool(line))                # while it only talks, the waves say so: just Stop here
-        if not line and not voice.speaking():
+        if not line:
             self._timer.stop()
             self._keys.stop()
             self.hide()

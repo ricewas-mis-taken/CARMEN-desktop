@@ -125,3 +125,23 @@ def test_ankis_answer_buttons_are_pressed_with_their_number(monkeypatch):
         return {"label": "Again <1m", "process": "anki.exe", "said": "ok"}
     hands.do({"do": "press", "app": "Anki", "n": 3}, lambda q: True, lambda f: f(), send)
     assert sent[-1]["do"] == "key" and sent[-1]["keys"] == "1"
+
+
+def test_a_picture_goes_with_the_lesson_message(qtbot, tmp_path, monkeypatch):
+    import lesson_keeper, paths
+    from PySide6.QtGui import QImage
+    from qt_ui import lesson_window
+    monkeypatch.setattr(paths, "private_path", lambda name: str(tmp_path / name))
+    monkeypatch.setattr(lesson_keeper, "begin", lambda *a: None)
+    monkeypatch.setattr(lesson_keeper, "heard", lambda *a: None)
+    monkeypatch.setattr(lesson_keeper, "let_go", lambda *a, **k: None)
+    asked = []
+    win = lesson_window.LessonWindow(str(tmp_path), "Springs", ask_fn=lambda f, m, s, first: asked.append(m) or (True, "ok"))
+    qtbot.addWidget(win)
+    qtbot.waitUntil(lambda: not win._busy)
+    picture = QImage(4, 4, QImage.Format_RGB32)
+    picture.fill(0)
+    win.attach(picture)
+    win._typed()
+    qtbot.waitUntil(lambda: len(asked) == 2 and not win._busy)
+    assert "Read them before you answer" in asked[1] and str(tmp_path / "lesson_pictures") in asked[1] and not win._pictures

@@ -677,16 +677,6 @@ def _was_it_me(text, talking, reply, now):
 
 # --- speaking ---
 
-def _stop_button():
-    """While it talks there is a Stop under the dots: a word said over the speakers isn't always heard, a click is."""
-    try:
-        import qt_gui_thread
-        from qt_ui import hands_strip
-        qt_gui_thread.run_on_gui_thread(hands_strip.show)
-    except Exception:
-        logger.debug("no stop button", exc_info=True)
-
-
 def _say(text, expect=False, keep=True):
     """`expect`: he is in a talk with it, so what he says next counts as the answer."""
     if _state["teach"] or (_state.get("hushed") and keep):
@@ -695,7 +685,6 @@ def _say(text, expect=False, keep=True):
         return False
     _state["speaking"] += 1
     _watch_escape()
-    _stop_button()
     if keep:
         _remember("carmen", text)
     return True
