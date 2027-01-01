@@ -138,6 +138,7 @@ def test_a_failed_pull_still_reports_the_error_to_the_caller(monkeypatch):
     import update_center
     monkeypatch.setitem(update_center._state, "remote", True)
     monkeypatch.setitem(update_center._state, "busy", False)
+    monkeypatch.setattr(update_center.auto_updater, "problem", lambda: "the update could not be pulled")
     monkeypatch.setattr(auto_updater, "pull_now", lambda: False)
     got, finished = [], threading.Event()
     update_center.apply_async(lambda fn: fn(), lambda result: (got.append(result), finished.set()))
