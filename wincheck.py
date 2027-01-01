@@ -51,7 +51,7 @@ def send(to, text, state):
     gone=sum(h!=N for _,h in seen)/len(seen)*(seen[-1][0]-seen[0][0])
     b=W._wait_for(W._whole(D()), W._field(hands_worker._COMPOSER), .5); print("--- left in box", b and b[1], repr(W._written(b[0](), b[1])) if b else None) if "ERROR" in r else 0
     print("---", state, to, "->", r, "|", round(took,1), "s | keyboard gone", round(gone,2), "| lost in", step[:], "| asked", asked, "| title", D().Name[:170], flush=True)
-for st in ("minimized","minimized","minimized","covered","minimized","noButton","noButton again"):
+for st in ("minimized","noButton","noButton again"):
     if st=="noButton":
         subprocess.run(["taskkill","/f","/im","msedge.exe"],capture_output=True); time.sleep(2)
         subprocess.Popen([edge,"--no-first-run","--force-renderer-accessibility","--user-data-dir="+os.path.abspath("prof2"),"--app=file:///"+os.path.abspath("d.html").replace("\\","/")+"#nofind"]); time.sleep(7)

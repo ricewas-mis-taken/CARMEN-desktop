@@ -547,7 +547,8 @@ class Worker:
         last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
         with self._unseen(window) if window is not None else contextlib.nullcontext():
             if window is not None:
-                self._in_front(window)                       # held keys only count for the window in front: for a moment it is
+                self._in_front(window)
+                self._sleep(0.1)                             # held keys only count for the window in front: for a moment it is
             self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
 
@@ -633,9 +634,10 @@ class Worker:
             if button:
                 self._press(window, button())
                 box = self._wait_for(window, self._field(_SWITCHER), 1.2)
-        if not box:
-            self._key("ctrl+k", "discord", blocked)
-            box = self._wait_for(window, self._field(_SWITCHER), 2)
+        for _ in range(3):                                   # no such button on this page of Discord
+            if not box:
+                self._key("ctrl+k", "discord", blocked)
+                box = self._wait_for(window, self._field(_SWITCHER), 1.2)
         if not box:
             self._note(window, query)
             raise ValueError("Discord's search didn't open")
