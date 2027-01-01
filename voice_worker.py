@@ -16,7 +16,7 @@ import wake
 
 RATE = 16000
 GATE_SECONDS = 2.5              # the name comes first, so only this much is written down of what isn't for Claude
-SILENCE = 0.55                  # a stretch of speech is handed over this long after it ended
+SILENCE = 0.45                  # a stretch of speech is handed over this long after it ended
 ECHO = 0.4                      # the room still carries Claude's voice this long after it stops
 AWAKE_SECONDS = 8               # after only the name, or a question from Claude, the next sentence counts too
 ASR = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
@@ -170,6 +170,7 @@ class Ears:
         self.also = ()                          # ways the name is written down when he says it
         self._awake_until, self.speaking = 0, False
         self._ended, self._saying, self.fresh = -1e9, set(), False
+        self.cut = None                         # while Claude is held because somebody talked over it: what to do with what was said
 
     def says(self, text):
         """Claude starts talking: the microphone hears that too."""
@@ -180,6 +181,25 @@ class Ears:
         self.speaking, self.fresh, self._ended = False, True, self._clock()
         if asked or self._awake_until:
             self.expect()
+
+    def over_it(self, samples):
+        """Said while Claude was talking, which is quiet now. True if it stays quiet."""
+        text = self._write(samples).strip()
+        words = _words(text)
+        own = bool(words) and words <= self._saying
+        short = len(samples) < 1.6 * RATE
+        his = self.like_him(samples) or (short and getattr(self.like_him, "last", 0) >= 0.2)     # a word or two is hard to tell
+        # a short burst over its voice means "stop", also when the word itself came out wrong
+        if not own and (wake.cuts_off(text) or (his and short and 0 < len(words) <= 2 and not wake.request(text))):
+            self.expect()
+            self._tell(stop=True, said=text, over=True)
+            return True
+        if not words or own or not his:
+            return False
+        said = wake.meant(text, self.also)
+        said = wake.called(text) if said is None else said
+        self._tell(heard=said or text)
+        return True
 
     def _maybe(self, samples, text):
         """Nobody was named. Only his own voice, and only a question or an order, goes on to be judged."""
@@ -205,6 +225,9 @@ class Ears:
         self._awake_until = self._clock() + AWAKE_SECONDS
 
     def hear(self, samples):
+        if self.cut:                            # he talked over it
+            then, self.cut = self.cut, None
+            return then(self.over_it(samples))
         began = self._clock() - len(samples) / RATE - SILENCE
         echo = self.speaking or began < self._ended + ECHO
         awake = bool(self._awake_until) and began < self._awake_until and not echo
@@ -213,12 +236,15 @@ class Ears:
         gate = int(GATE_SECONDS * RATE)
         text = None
         if not awake:
-            text = self._write(samples[:gate])
+            known = getattr(self.like_him, "known", False)
+            if known and not echo and len(samples) >= 1.3 * RATE and not self.like_him(samples):
+                return self._tell(other=round(getattr(self.like_him, "last", 0), 2)) if self.guess else None     # cheaper than writing it down
+            text = self._write(samples if known and not echo else samples[:gate])
             if wake.meant(text, self.also) is None and not echo and (self.guess or getattr(self.like_him, "known", False)):
-                return self._maybe(samples, text if len(samples) <= gate else None)
+                return self._maybe(samples, text if known or len(samples) <= gate else None)
             if wake.meant(text, self.also) is None or (echo and _words(text) <= self._saying):
                 return
-        if text is None or len(samples) > gate:
+        if text is None or (len(samples) > gate and not (not awake and known and not echo)):
             text = self._write(samples)
         said = wake.meant(text, self.also)
         if said is None:
@@ -240,12 +266,52 @@ class Ears:
             self._tell(heard=said)
 
 
+class Barge:
+    """Hears him start to talk while Claude is talking. The speakers reach the microphone too, so it learns how loud Claude's own
+    voice arrives there and only counts what is clearly more than that."""
+    OVER, NEEDED, WINDOW = 2.2, 6, 8             # times louder than expected, in 6 of 8 pieces of 32 ms
+
+    def __init__(self):
+        self._played, self._noise, self._share, self._loud = [], 0.004, None, []
+        self._wrong = 0
+
+    def played(self, when, level):
+        """`when` this piece leaves the speakers, and how loud it is."""
+        self._played.append((when, level))
+        del self._played[:-400]
+
+    def silence(self, level):
+        """What the room sounds like when Claude is quiet."""
+        self._noise += (min(level, 4 * self._noise + 0.002) - self._noise) * 0.02
+        self._loud = []
+
+    def heard(self, now, level):
+        own = max((v for t, v in self._played if now - 0.45 <= t <= now + 0.05), default=0.0)
+        first = self._played[0][0] if self._played else now
+        learning = self._share is None or now - first <= 0.5
+        expected = (self._share or 0) * own
+        loud = level > 0.006 and level > (self.OVER + 0.8 * self._wrong) * expected + 3 * self._noise
+        if own > 0.03 and (learning or not loud):        # what is clearly more than its own voice is his: nothing to learn from
+            share = level / own
+            old = self._share or 0.0
+            self._share = max(old, share) if learning else old + (share - old) * (0.15 if share > old else 0.004)
+        self._loud = [] if learning else (self._loud + [loud])[-self.WINDOW:]
+        return sum(self._loud) >= self.NEEDED
+
+    def was(self, him):
+        """Whether the last time it thought so it was right."""
+        self._wrong = 0 if him else min(4, self._wrong + 1)
+        self._loud, self._played = [], []
+
+
 class Mouth:
-    """Says things one after another, a sentence at a time so it starts quickly and can be cut off."""
+    """Says things one after another, a sentence at a time so it starts quickly and can be cut off, or held and gone on with."""
 
     def __init__(self, make, play, done=lambda text: None, start=lambda text: None):
         self._make, self._play, self._done, self._start = make, play, done, start
-        self._todo, self._hush = queue.Queue(), threading.Event()
+        self._todo, self._hush, self._go = queue.Queue(), threading.Event(), threading.Event()
+        self._held = False
+        self._go.set()
         threading.Thread(target=self._run, daemon=True).start()
 
     def say(self, text):
@@ -257,18 +323,41 @@ class Mouth:
                 self._todo.get_nowait()
             except queue.Empty:
                 break
+        self._held = False
         self._hush.set()
+        self._go.set()
+
+    def hold(self):
+        """Quiet at once, but not over: he may be saying something."""
+        self._held = True
+        self._go.clear()
+        self._hush.set()
+
+    def go_on(self):
+        """It was nothing. The sentence it was in is said again."""
+        if self._held:
+            self._held = False
+            self._hush.clear()
+            self._go.set()
 
     def _run(self):
         while True:
             text = self._todo.get()
+            self._go.wait()
             self._hush.clear()
             self._start(text)
             for sentence in sentences(text):
+                while True:
+                    if self._hush.is_set() and not self._held:
+                        break
+                    samples, rate = self._make(sentence)
+                    self._play(samples, rate, self._hush)
+                    if not self._held and self._go.is_set():
+                        break
+                    self._go.wait()
+                    self._start(text)
                 if self._hush.is_set():
                     break
-                samples, rate = self._make(sentence)
-                self._play(samples, rate, self._hush)
             self._done(text)
 
 
@@ -291,6 +380,8 @@ def main(folder):
             lexicon=at(TTS, f"lexicon-{'gb' if british else 'us'}-en.txt")), num_threads=max(threads, min(6, os.cpu_count() or 2)))))
     pace, loaded = {"speed": 1.3, "voice": 3}, {"british": None, "voice": None}
 
+    speaking = threading.Lock()
+
     def make(sentence):
         number = pace["voice"]
         british = 20 <= number <= 27                        # each accent has its own way of saying words
@@ -301,14 +392,21 @@ def main(folder):
 
     dimmer = dim.Dimmer(at("dimmed.json"))
 
+    barge, first_sound = Barge(), {"emit": False}
+
     def play(samples, rate, hush):
         dimmer.down()
-        with sd.OutputStream(samplerate=rate, channels=1, dtype="float32") as out:
+        with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="low") as out:
+            if first_sound["emit"]:
+                first_sound["emit"] = False
+                emit(sound=True)
             step = rate // 20
             for i in range(0, len(samples), step):
                 if hush.is_set():
                     return
-                out.write(samples[i:i + step].reshape(-1, 1))
+                piece = samples[i:i + step]
+                barge.played(time.monotonic() + float(out.latency), float(np.sqrt(np.mean(piece ** 2))))
+                out.write(piece.reshape(-1, 1))
 
     def write(samples):
         stream = written.create_stream()
@@ -334,7 +432,10 @@ def main(folder):
         dimmer.up()
         ears.spoke(asked.pop(0) if asked else False)
         emit(spoke=True)
-    mouth = Mouth(make, play, finished, ears.says)
+    def made(sentence):
+        with speaking:
+            return make(sentence)
+    mouth = Mouth(made, play, finished, ears.says)
 
     def load_ears():
         return so.OfflineRecognizer.from_transducer(
@@ -367,7 +468,7 @@ def main(folder):
                         pass
                 with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=took):
                     emit(listening=True)
-                    quiet, fed, lately = time.monotonic(), 0, np.zeros(0, dtype=np.float32)
+                    quiet, fed, lately, held = time.monotonic(), 0, np.zeros(0, dtype=np.float32), 0.0
                     while listening["on"]:
                         try:
                             chunk = heard.get(timeout=1)
@@ -378,6 +479,25 @@ def main(folder):
                             if ears.fresh:                   # Claude just stopped: what it said is not the start of his answer
                                 ears.fresh = False
                                 vad, fed, lately = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), 0, lately[:0]
+                            level = float(np.sqrt(np.mean(chunk ** 2)))
+                            if not ears.speaking:
+                                barge.silence(level)
+                            elif teaching["now"] is None and ears.cut is None and barge.heard(quiet, level):
+                                mouth.hold()                 # quiet within a third of a second, then see what it was
+                                dimmer.up()
+                                vad, before = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), lately[-RATE // 2:]
+                                for k in range(0, len(before) - 511, 512):
+                                    vad.accept_waveform(before[k:k + 512])
+                                fed, lately, held = len(before) // 512 * 512, before[:len(before) // 512 * 512], quiet
+
+                                def decided(stays):
+                                    barge.was(stays)
+                                    mouth.hush() if stays else mouth.go_on()
+                                ears.cut = decided
+                            if ears.cut is not None and quiet - held > 1.4 and not vad.is_speech_detected() and vad.empty():
+                                ears.cut = None              # a noise, a chair
+                                barge.was(False)
+                                mouth.go_on()
                         except queue.Empty:
                             if time.monotonic() - quiet > 5:
                                 raise RuntimeError("the microphone went away") from None
@@ -389,6 +509,7 @@ def main(folder):
                                 samples = np.concatenate((lately[max(0, first - RATE // 4):first], samples))
                             teacher = teaching["now"]
                             if teacher is None:
+                                ears.heard_at = time.monotonic()
                                 ears.hear(samples)
                                 continue
                             teacher.hear(samples)
@@ -403,6 +524,12 @@ def main(folder):
                 time.sleep(10)
     threading.Thread(target=listen, daemon=True).start()
     emit(ready=True)
+
+    def get_voice_ready():                               # loading it at his first question made that one seconds slower
+        time.sleep(1)                                    # which voice he picked arrives first
+        with speaking:
+            make("Ready.")
+    threading.Thread(target=get_voice_ready, daemon=True).start()
     for line in sys.stdin:
         try:
             order = json.loads(line)
@@ -426,6 +553,7 @@ def main(folder):
             mouth.hush()
         if order.get("say"):
             asked.append(bool(order.get("expect")))
+            first_sound["emit"] = True
             mouth.say(str(order["say"])[:2000])
     dimmer.close()
 

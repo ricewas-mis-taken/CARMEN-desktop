@@ -44,6 +44,13 @@ def song_button(named, title, artist):
     return best if not who or most >= 5 else None
 
 
+def song_row(named, title, artist):
+    """The row of that song: it has both its name and its artist."""
+    import music
+    song, who = music._plain(title), music._plain(artist)
+    return next((control for control, name in named if who and song in music._plain(name) and who in music._plain(name)), None)
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic):
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
@@ -92,7 +99,7 @@ class Worker:
         if what == "open_app":
             return {"said": self._open(str(app), blocked)}
         if what == "play_song":
-            return {"said": self._play_song(job["title"], job.get("artist") or "")}
+            return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
         if what == "close_app":
             window = self._window(app, blocked)
             pattern = window.GetPattern(self._ui.PatternId.WindowPattern)
@@ -215,32 +222,69 @@ class Worker:
         self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last)
         return f"Pressed {combo}"
 
-    def _play_song(self, title, artist):
+    def _play_song(self, title, artist, code=""):
         """Spotify's own search, then the play button of exactly that song. His window comes back to the front."""
         import urllib.parse
-        before = self._ui.GetForegroundControl()
-        self._run(["explorer.exe", "spotify:search:" + urllib.parse.quote(f"{title} {artist}".strip())], timeout=15)
-        until, best = self._clock() + 9, None
+        before, seen = self._ui.GetForegroundControl(), []
+        searches = [urllib.parse.quote(f"{title} {artist}".strip())] + ([f"isrc:{code}"] if code else [])
         try:
-            while self._clock() < until:
-                self._sleep(0.5)
-                windows = [w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")]
-                if not windows:
-                    continue
-                best = song_button(((c, self._label(c)) for c, _ in self._ui.WalkControl(windows[0], maxDepth=40)
-                                    if c.ControlTypeName in ("ButtonControl", "HyperlinkControl", "DataItemControl", "ListItemControl")), title, artist)
-                if best is not None:
-                    break
-            if best is None:
-                raise ValueError(f"Spotify didn't show {title}" + (f" by {artist}" if artist else ""))
-            self._press(best)
-            return f"Playing {title}"
+            for search in searches:
+                self._run(["explorer.exe", "spotify:search:" + search], timeout=15)
+                until = self._clock() + 5
+                while self._clock() < until:
+                    self._sleep(0.3)
+                    window = next((w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")), None)
+                    if window is None:
+                        continue
+                    seen = [(make, kind, name) for make, kind, name in self._named(window) if name]
+                    best = song_button(((make, name) for make, kind, name in seen if kind in ("Button", "Hyperlink", "DataItem", "ListItem", "Custom", "Group")),
+                                       title, artist)
+                    if best is not None:
+                        self._press(best())
+                        return f"Playing {title}"
+                    row = self._clock() > until - 2.5 and song_row(((make, name) for make, kind, name in seen if kind in ("DataItem", "ListItem", "Custom")), title, artist)
+                    if row:                                  # no button on it: a row plays on Enter
+                        control = row()
+                        self._in_front(window)
+                        control.SetFocus()
+                        self._ui.SendKeys("{Enter}")
+                        return f"Playing {title}"
+            self._write_down(title, artist, seen)
+            raise ValueError(f"Spotify didn't show a play button for {title}" + (f" by {artist}" if artist else ""))
         finally:
-            if before is not None and before.ControlTypeName and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
+            if before is not None and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
                 try:
                     self._ui.SetForegroundWindow(before.NativeWindowHandle)
                 except Exception:
                     pass
+
+    @staticmethod
+    def _write_down(title, artist, seen):
+        """What Spotify did show, so the next version knows its names."""
+        import paths
+        try:
+            with open(paths.private_path("spotify_seen.txt"), "w", encoding="utf-8") as f:
+                f.write(f"looked for: {title} | {artist}\n" + "\n".join(f"{kind}: {name}" for _make, kind, name in seen[:400]))
+        except OSError:
+            pass
+
+    def _named(self, window):
+        """[(function that gives the control, kind, name)] of everything in a window. Asked for in one go: one by one, a page of
+        Spotify took longer than the song."""
+        whole = getattr(self._ui, "uiautomation", self._ui)
+        if not hasattr(whole, "_AutomationClient"):
+            return [((lambda c=c: c), c.ControlTypeName.removesuffix("Control"), self._label(c)) for c, _ in self._ui.WalkControl(window, maxDepth=40)]
+        client = whole._AutomationClient.instance().IUIAutomation
+        cache = client.CreateCacheRequest()
+        for prop in (30003, 30005):                          # kind and name
+            cache.AddProperty(prop)
+        found = window.Element.FindAllBuildCache(4, client.ControlViewCondition, cache)
+        out = []
+        for i in range(found.Length):
+            element = found.GetElement(i)
+            kind = whole.ControlTypeNames.get(element.CachedControlType, "").removesuffix("Control")
+            out.append(((lambda e=element: whole.Control.CreateControlFromElement(e)), kind, " ".join((element.CachedName or "").split())[:160]))
+        return out
 
     def _open(self, name, blocked):
         done = self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command",

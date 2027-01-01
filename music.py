@@ -122,11 +122,29 @@ def control(what, amount=None):
     return SAID[what]
 
 
+def step(what, percent):
+    """Louder or quieter by that much."""
+    if sys.platform == "darwin":
+        _script(f"set volume output volume ((output volume of (get volume settings)) {'+' if what == 'louder' else '-'} {percent})")
+    else:
+        _key(_KEYS[what], max(1, round(percent / 2)))
+    return f"{'Up' if what == 'louder' else 'Down'} {percent}."
+
+
 # --- a song by name ---
 
 def _get(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Carmen"}), timeout=4) as r:
         return json.load(r)
+
+
+codes = {}                       # (title, artist): the recording's own code, by which Spotify finds exactly that one
+
+
+def _codes(found):
+    for t in found:
+        codes.setdefault((_plain(t["title"]), _plain(t["artist"]["name"])), t.get("isrc") or "")
+    return found
 
 
 def find(query, get=_get):
@@ -137,7 +155,7 @@ def find(query, get=_get):
     term = urllib.parse.quote(f"{wanted} {by}".strip())
     songs = []
     try:
-        songs = [(t["title"], t["artist"]["name"], int(t.get("rank") or 0)) for t in get(f"https://api.deezer.com/search?limit=40&q={term}")["data"]]
+        songs = [(t["title"], t["artist"]["name"], int(t.get("rank") or 0)) for t in _codes(get(f"https://api.deezer.com/search?limit=40&q={term}")["data"])]
     except Exception:
         logger.info("deezer did not answer", exc_info=True)
     if not songs:
@@ -170,7 +188,7 @@ def play_song(query, artist="", order=None, get=_get, playing=now_playing, sleep
     import hands
     if sys.platform == "darwin":
         raise ValueError("playing a song by name only works on Windows so far")
-    (order or hands.order)({"do": "play_song", "title": title, "artist": who, "blocked": []})
+    (order or hands.order)({"do": "play_song", "title": title, "artist": who, "code": codes.get((_plain(title), _plain(who)), ""), "blocked": []})
     for _ in range(8):
         now = playing()
         if now is None:
