@@ -14,7 +14,7 @@ _MORE = re.compile(r"\b(search|look(?:ing)? up|google|youtube|video|website|open
                    r"what does|how do(?:es)?|explain|teach|lesson|end (?:the|this|my)|book|break for|days off|"
                    r"play|music|song|volume|mute|skip|spotify|discord|app|window|screen|tab|button|click|press|type|switch to|settings|"
                    r"unblock|allow|let me|blocked|turn (?:on|off)|block(?:list)?|allow ?list|list|group|review|problem|history|"
-                   r"screen ?time|score|vacation|notes?|requests?|voice)\b", re.I)
+                   r"screen ?time|score|vacation|notes?|requests?|voice|canvas|chrome|brows\w*|site|assignments?|grades?)\b", re.I)
 WAIT_SECONDS = 180
 logger = logging.getLogger(__name__)
 
