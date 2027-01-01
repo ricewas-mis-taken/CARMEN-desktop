@@ -480,6 +480,22 @@ def _reopen_lesson(session, entry):
     _on_gui(show)
 
 
+_reviews_planned = {"day": None}
+
+
+def plan_reviews_once(now):
+    """Once a day, reviews that are due or coming up and have no block get one."""
+    if _reviews_planned["day"] == now.date() or not plan_folder():
+        return
+    _reviews_planned["day"] = now.date()
+    try:
+        import plan_brain
+        for line in plan_brain.plan_reviews(plan_folder(), now):
+            logger.info("%s", line)
+    except Exception:
+        logger.exception("could not plan the reviews")
+
+
 def start(stop_event):
     import schedule_inbox
     schedule_inbox.start(stop_event, notify=_toast)
@@ -489,6 +505,7 @@ def start(stop_event):
         while not stop_event.is_set():
             try:
                 tick(notify=_toast, ask=_ask, started=_started)
+                plan_reviews_once(datetime.now())
                 import block_end
                 import session_manager
                 block_end.start_review(session_manager)

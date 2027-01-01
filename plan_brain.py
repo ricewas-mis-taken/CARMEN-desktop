@@ -74,9 +74,40 @@ def board_text(board, tasks, quick, reviews=()):
               for t in tasks if not t.get("archived")]
     lines += ["", "## Quick notes"] + [f"- {item}" for item in quick if item.strip()]
     if reviews:
-        lines += ["", "## Review problems due (plan each for exactly these minutes)"]
+        lines += ["", "## Review problems due (plan each for exactly these minutes, most overdue first: they matter most)"]
         lines += [f"- {name} ({subject}): {minutes} min" for name, subject, minutes in reviews]
     return "\n".join(lines) + "\n"
+
+
+def plan_reviews(folder, now, ahead=7, days=14):
+    """Every review due within a week gets a block of its own, one a day, the most overdue first. Returns what it added."""
+    import breaks
+    import plan_actions
+    import plan_inbox
+    import review_store
+    today = now.date()
+    coming = [today + timedelta(days=n) for n in range(1, days + 1)]
+    blocks = {d: plan_inbox.load_blocks(folder, datetime.combine(d, datetime.min.time())) for d in coming}
+    planned, taken = set(), set()
+    for d, on_day in blocks.items():
+        for b in on_day:
+            found = re.search(r"\breview:\s*(.+)", plan_inbox.plain_title(b["title"]), re.I)
+            if found:
+                planned.add(found[1].strip().lower())
+                taken.add(d)
+    added = []
+    for problem in review_store.problems_between(today, today + timedelta(days=ahead)):
+        if problem["name"].strip().lower() in planned:
+            continue
+        minutes = review_store.estimate_minutes(review_store.list_sessions(problem["id"]))
+        for day in [d for d in coming if d not in taken and blocks[d] and not breaks.on_break(d)]:
+            said = plan_actions.execute([{"do": "add_block", "title": f"USACO review: {problem['name']}", "minutes": minutes,
+                                          "day": day.isoformat()}])[0]
+            if said.startswith("Added"):
+                taken.add(day)
+                added.append(said)
+                break
+    return added
 
 
 def export_board(folder):
