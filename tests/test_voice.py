@@ -562,3 +562,11 @@ def test_after_shut_up_nothing_is_said_until_he_talks_to_it(monkeypatch):
     assert not voice._say("And another thing.") and not any("say" in o for o in sent)
     voice._event({"woke": True})
     assert any("say" in o for o in sent)
+
+
+def test_skipping_a_song_says_nothing(monkeypatch):
+    import coach, instant
+    said = []
+    monkeypatch.setattr(coach, "say", lambda who, text, *a, **k: said.append(who))
+    monkeypatch.setattr(instant, "find", lambda text: ("music", lambda: ""))
+    assert coach._quick_reply("next song", None, None) is True and said == ["me"]

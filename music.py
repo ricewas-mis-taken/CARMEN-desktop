@@ -12,7 +12,7 @@ import urllib.request
 
 logger = logging.getLogger(__name__)
 _KEYS = {"play": 0xB3, "pause": 0xB3, "next": 0xB0, "previous": 0xB1, "louder": 0xAF, "quieter": 0xAE, "mute": 0xAD}
-SAID = {"play": "Playing.", "pause": "Paused.", "next": "Next one.", "previous": "Going back.", "louder": "Louder.", "quieter": "Quieter.", "mute": "Done."}
+SAID = {"play": "Playing.", "pause": "Paused.", "next": "", "previous": "Going back.", "louder": "Louder.", "quieter": "Quieter.", "mute": "Done."}
 # Versions nobody means unless they say so
 _NOT_IT = re.compile(r"karaoke|tribute|cover|made famous|originally performed|in the style of|instrumental|lullaby|8.?bit|nightcore|sped up|slowed|"
                      r"remix|acoustic|live\b|piano version|workout", re.I)

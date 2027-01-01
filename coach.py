@@ -864,7 +864,8 @@ def _quick_reply(text, overheard, now):
         try:
             with voice.at_work():
                 done = found[1]()
-            say("claude", done, done=True)
+            if done:                          # a skip says itself: the next song starts
+                say("claude", done, done=True)
             return True
         except Exception as e:
             logger.warning("instant: %s", e)
