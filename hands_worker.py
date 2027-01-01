@@ -120,6 +120,9 @@ _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
 _BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
 _COMPOSER = re.compile(r"^message (?:@|#)?\s*(.+)$", re.I)
+_SERVER = re.compile(r"^(.+) \(server\)$", re.I)
+_CHANNEL = re.compile(r"^(?:(?:unread|\d+ (?:new |unread )?mentions?), )*(.+?) \((text|announcements?|rules|voice|stage) channel\)(.*)$", re.I)
+_SEND_NOW = re.compile(r"^(?:send|send now|send anyway|send message|mention everyone|continue)$", re.I)     # its "are you sure" before @everyone
 
 
 def _letters(text):
@@ -234,11 +237,11 @@ class Worker:
         if what == "chat_find":
             window = self._discord(blocked)
             with self._unseen(window):
-                return self._chat_find(window, str(job["to"]), blocked)
+                return self._chat_find(window, str(job["to"]), blocked, str(job.get("server") or ""), bool(job.get("voice")), bool(job.get("channel")))
         if what == "chat_send":
             window = self._discord(blocked)
             with self._unseen(window):
-                return {"said": self._chat_send(window, str(job["label"]), str(job["text"]))}
+                return {"said": self._chat_send(window, str(job["label"]), str(job["text"]), str(job.get("server") or ""))}
         if what == "start_spotify":
             if self._spotify() is None:
                 self._start_spotify()
@@ -807,11 +810,13 @@ class Worker:
     def _field(pattern):
         return lambda seen: next(((make, name) for make, kind, name in seen if kind in ("Edit", "ComboBox", "Document") and pattern.search(name)), None)
 
-    def _chat_find(self, window, to, blocked):
-        """Opens the chat with that person, or that channel. {"label": what its box is called, "who": whose it is}."""
+    def _chat_find(self, window, to, blocked, server="", voice=False, channel=False):
+        """Opens the chat with that person, or that channel. {"label": what its box is called, "who": whose it is, "server"}."""
         self._wake(window)
         if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
             raise ValueError("Discord is still loading")
+        if server or voice or channel or to.startswith("#"):
+            return self._channel_find(window, to.lstrip("# "), blocked, server, voice)
         def direct(seen, like=0.9):                                    # his list of chats, when it is on the screen
             rows = [(likeness(to, _BARE.sub("", name)), -len(name), i) for i, (_m, kind, name) in enumerate(seen) if kind in ("Hyperlink", "ListItem", "TreeItem") and _BARE.search(name)]
             top = max(rows, default=(0, 0, 0))
@@ -823,15 +828,17 @@ class Worker:
             chat = self._wait_for(window, lambda seen: (c := self._field(_COMPOSER)(seen)) and likeness(who, _COMPOSER.search(c[1])[1]) >= 0.72 and c, 2.5)
             return chat and {"label": chat[1], "who": _COMPOSER.search(chat[1])[1]}
         row = self._wait_for(window, direct, 0)
+        if not row and any(_letters(name) == _letters(to) for _m, name, _k, _rest, _i in self._channels(self._named(window))):
+            return self._channel_find(window, to, blocked, "", False)      # a channel of the server he is in, not a stranger of that name
         if row and (chat := click(row)):
             return chat
         nearest = ""
-        for query in [to] if to.startswith("#") else ["@" + to, to]:       # @ leaves out channels and servers
+        for query in ("@" + to, to):                         # @ leaves out channels and servers
             self._search_chat(window, query, blocked)
             chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 1.5)
             if chat:
                 who = _COMPOSER.search(chat[1])[1]
-                if likeness(to, who) >= 0.72:
+                if likeness(to, who) >= 0.72 and not re.match(r"message\s+#", chat[1], re.I):
                     return {"label": chat[1], "who": who}
                 nearest = who
         if self._wait_for(window, self._field(_SWITCHER), 0):
@@ -841,6 +848,66 @@ class Worker:
             return chat
         self._note(window, to)
         raise ValueError(f"nobody there is called {to}" + (f", the nearest is {nearest}" if nearest else "") + "." + self._chats(window))
+
+    @staticmethod
+    def _here(seen):
+        """The server that is open, or "" in his own chats."""
+        return next((m[1] for _make, kind, name in seen if kind == "Group" and (m := _SERVER.match(name))), "")
+
+    @staticmethod
+    def _channels(seen):
+        """[(make, name, kind, what it says behind it, where)] of the channels in the list on the left."""
+        return [(make, m[1], m[2].lower(), m[3], i) for i, (make, _kind, name) in enumerate(seen) if (m := _CHANNEL.match(name))]
+
+    def _channel_find(self, window, to, blocked, server, voice):
+        """A channel of a server. What is open afterwards has to be that channel in that server, or nothing is sent."""
+        def there(seen):
+            return (name := self._here(seen)) and (not server or likeness(server, name) >= 0.72) and name
+        where = self._wait_for(window, there, 0)
+        if not where and server:
+            self._search_chat(window, "*" + server, blocked)               # * is servers only
+            where = self._wait_for(window, there, 4)
+            if not where:
+                if self._wait_for(window, self._field(_SWITCHER), 0):
+                    self._post(window.NativeWindowHandle, 27)
+                raise ValueError(f"he is in no server called {server}")
+        if not where:
+            raise ValueError(f"say which server {to} is in: message(to, text, server)")
+        fits = ("voice", "stage") if voice else ("text", "announcement", "announcements", "rules")
+        found = lambda seen: [c for c in self._channels(seen) if c[2] in fits]
+        self._wait_for(window, found, 2)                     # the list fills a moment after the server opens
+        seen = self._named(window)
+        rows = found(seen)
+        best = max(rows, key=lambda c: (_letters(c[1]) == _letters(to), likeness(to, c[1])), default=None)
+        if best and likeness(to, best[1]) < 0.72:
+            best = None
+        free = [c for c in rows if "locked" not in c[3]]
+        if best is None and voice and len(free) == 1:        # "the voice channel", and there is one: he sees its name before it goes out
+            best = free[0]
+        names = ", ".join(c[1] for c in rows)[:400] or "none"
+        if best is None and voice:
+            raise ValueError(f"{where} has no voice channel called {to}. It has: {names}")
+        if best is None:                                     # not in the part of the list that is drawn
+            self._search_chat(window, "#" + to, blocked)
+        elif voice:                                          # pressing the channel itself would join the call
+            chat = next((make for make, _k, name in seen[best[4]:best[4] + 8] if re.match("open chat$", name, re.I)), None)
+            if chat is None:
+                self._note(window, to)
+                raise ValueError(f"the chat of {best[1]} doesn't open without joining the call")
+            self._press(window, chat())
+        else:
+            self._press(window, best[0]())
+        name = best[1] if best else to
+
+        def open_now(seen):
+            return there(seen) == where and next((n for _m, k, n in seen if k in ("Edit", "ComboBox", "Document") and (m := _COMPOSER.match(n))
+                                                  and not re.match(r"message\s+@", n, re.I) and likeness(name, m[1]) >= 0.72), None)
+        label = self._wait_for(window, open_now, 4)
+        if not label:
+            self._note(window, to)
+            raise ValueError(f"{name} didn't open in {where}, so nothing was sent. Its channels: {names}")
+        real = _COMPOSER.match(label)[1]
+        return {"label": label, "server": where, "who": f"the {real} voice chat in {where}" if voice else f"#{real} in {where}"}
 
     def _search_chat(self, window, query, blocked):
         """Discord's own search for a chat: types the name and takes the first one, like he would."""
@@ -881,24 +948,55 @@ class Worker:
         value = " ".join(re.sub("[\ufeff\u200b]", "", str(pattern.Value or "")).split()) if pattern else ""
         return "" if value == " ".join(label.split()) else value
 
-    def _chat_send(self, window, label, text):
+    def _chat_send(self, window, label, text, server=""):
         text = " ".join(text.split())
         self._wake(window)
+        if server and self._here(self._named(window)) != server:           # every server has a #general
+            raise ValueError("another server is open now, so nothing was sent")
         box = self._wait_for(window, lambda seen: next((make for make, kind, name in seen if kind in ("Edit", "Document", "ComboBox") and name == label), None), 1.5)
         if not box:
             raise ValueError("another chat is open now, so nothing was sent")
         control = box()
-        if self._written(control, label):
+        draft = self._written(control, label)
+        if draft and _letters(draft) != _letters(text):
             raise ValueError("there is something unsent in that chat's box already, so I left it alone")
-        if not self._type_in(window, control, label, text):
+        if not draft and not self._type_in(window, control, label, text):      # the same text still there from before only needs its Enter
             raise ValueError("the text didn't arrive whole in the box, so it isn't sent")
-        for _ in range(2):                                   # the first Enter can go to a list of emoji or names over the box
-            self._post(window.NativeWindowHandle, 13)
-            for _ in range(8):
+        def sent(seconds):
+            until, pressed = self._clock() + seconds, False
+            while self._clock() < until:
                 self._sleep(0.15)
                 if not self._written(control, label):
-                    return "Sent"
-        raise ValueError("it is typed but Discord didn't send it")
+                    return True
+                sure = None if pressed or "@" not in text else next((make for make, kind, name in self._named(window) if kind == "Button" and _SEND_NOW.match(name)), None)
+                if sure:                                     # "you are about to mention 40 people": he said yes to that already
+                    self._press(window, sure())
+                    pressed = True
+            return False
+        for again in (False, True, True):                    # the first Enter can go to a list of emoji or names over the box
+            if again:
+                self._rouse()
+                self._cursor_in(window, control)
+            self._post(window.NativeWindowHandle, 13)
+            if sent(1.2):
+                return self._seen_in_chat(window, text)
+        try:                                                 # it takes no keys behind the others: up for a moment, and back
+            self._in_front(window)
+            control.SetFocus()
+            if self._written(control, label):
+                self._ui.SendKeys("{Enter}", **({"waitTime": 0.1} if self._user32 is not None else {}))
+        finally:
+            done = sent(1.5)
+            self._wants_front = False
+        if done:
+            return self._seen_in_chat(window, text)
+        raise ValueError("it is typed in the box but Discord took no Enter, so it is NOT sent")
+
+    def _seen_in_chat(self, window, text):
+        """The box is empty. Whether it really shows up in the chat is worth knowing before he is told so."""
+        piece = max((_letters(p) for p in re.split(r"[@#:]\S+", text)), key=len)[:40]
+        shown = lambda seen: any(piece in _letters(name) for _m, kind, name in seen[-250:] if kind in ("Text", "ListItem", "Group"))
+        return "Sent" if not piece or self._wait_for(window, shown, 2.5) else "Left the box, but it doesn't show in the chat yet"
 
     def _type_in(self, window, control, label, text):
         """Real letters in that box, looked at afterwards, and once more when they didn't land."""
