@@ -1,9 +1,9 @@
 """Small always-on-top timer window, opened from the tray menu.
 
 Counts down inside a ring for timed sessions; for count-up sessions (until
-burnout, reviews) it shows a plain stopwatch with no ring. A long Pause /
-Resume button with a small End beside it, like the task cards, and arrows at
-the bottom corners to switch between the timers there are (the running
+burnout, reviews) it shows a plain stopwatch with no ring. The name and what
+state it is in sit at the top, Pause (and Finish) in the middle, and under them
+a quiet End with arrows to switch between the timers there are (the running
 session, sessions waiting behind it, reviews). It wears the chosen colour
 theme. Frameless: drag anywhere to move, drag any edge or corner to resize,
 the small x (top right) closes it. Position and size are remembered.
@@ -30,9 +30,11 @@ RING_TRACK = QColor(255, 255, 255, 38)
 TEXT = QColor("#F7F8FA")
 RESIZE_MARGIN = 6
 MAX_SIZE = (480, 540)     # a runaway drag can never make it huge
-DEFAULT_SIZE = (250, 270)
-END_SIZE = QSize(40, 18)
-MIN_SIZE = (230, 200)
+DEFAULT_SIZE = (260, 300)
+END_SIZE = QSize(64, 24)
+MIN_SIZE = (230, 220)
+HEADER = 38
+FOOTER = 32          # End, with the arrows at its sides
 SAVE_DELAY_MS = 400
 TASK_HEIGHT = 84    # room under the ring for a planned block's to-do
 CLICK_SLOP = 5     # pixels of movement that still count as a click, not a drag
@@ -504,46 +506,46 @@ class MiniTimer(QWidget):
         self._colours = key
         accent = colours["accent"]
         long_style = (
-            "QPushButton{background:%s;color:#FFFFFF;border:none;border-radius:13px;padding:0 8px;"
-            "font-size:14px;font-weight:600;}QPushButton:hover{background:%s;}"
+            "QPushButton{background:%s;color:#FFFFFF;border:none;border-radius:17px;padding:0 6px;"
+            "font-size:14px;font-weight:700;}QPushButton:hover{background:%s;}"
             "QPushButton:disabled{background:rgba(255,255,255,0.08);color:rgba(255,255,255,0.35);}")
         if primary:
             self._button.setStyleSheet(long_style % (accent, theme.darken(accent, 0.12)))
         else:
-            self._button.setStyleSheet(long_style % ("rgba(255,255,255,0.16)", "rgba(255,255,255,0.26)"))
+            self._button.setStyleSheet(long_style % ("rgba(255,255,255,0.13)", "rgba(255,255,255,0.22)"))
         self._finish.setStyleSheet(long_style % (accent, theme.darken(accent, 0.12)))
         self._end.setStyleSheet(
-            "QPushButton{background:rgba(255,92,100,0.20);color:#FFB3B8;border:none;border-radius:9px;"
-            "padding:0;font-size:14px;font-weight:600;}QPushButton:hover{background:rgba(255,92,100,0.34);}"
-            "QPushButton:disabled{background:rgba(255,255,255,0.06);color:rgba(255,255,255,0.3);}")
-        arrow = ("QPushButton{background:transparent;color:rgba(255,255,255,0.55);border:none;font-size:24px;"
-                 "padding-bottom:3px;}QPushButton:hover{color:#FFFFFF;}")
-        self._prev.setStyleSheet(arrow)
-        self._next.setStyleSheet(arrow)
+            "QPushButton{background:transparent;color:#FF9AA2;border:none;border-radius:12px;padding:0;"
+            "font-size:14px;font-weight:600;}QPushButton:hover{background:rgba(255,92,100,0.18);}"
+            "QPushButton:disabled{color:rgba(255,255,255,0.3);background:transparent;}")
+        round_style = ("QPushButton{background:rgba(255,255,255,0.07);color:rgba(255,255,255,0.75);border:none;"
+                       "border-radius:12px;font-size:18px;padding-bottom:3px;}"
+                       "QPushButton:hover{background:rgba(255,255,255,0.18);color:#FFFFFF;}")
+        self._prev.setStyleSheet(round_style)
+        self._next.setStyleSheet(round_style)
         self._close.setStyleSheet(
-            "QPushButton{background:transparent;color:rgba(255,255,255,0.5);border:none;font-size:14px;}"
-            "QPushButton:hover{color:#FFFFFF;}")
+            "QPushButton{background:transparent;color:rgba(255,255,255,0.5);border:none;border-radius:11px;font-size:14px;}"
+            "QPushButton:hover{background:rgba(255,255,255,0.14);color:#FFFFFF;}")
 
     def _place_buttons(self):
-        height = 32
-        y = self.height() - height - 12
-        many = len(self._items) > 1
-        left = 10 + (24 + 4 if many else 4)
-        right = self.width() - 10 - (24 + 4 if many else 4)
+        height = 34
+        y = self.height() - height - FOOTER - 8
+        left, right = 16, self.width() - 16
         middle = self.width() / 2
         if self._show_finish:                                   # Pause and Finish side by side
-            gap = 6
-            each = int(min(76, (right - left - gap) / 2))
+            gap = 8
+            each = int(min(104, (right - left - gap) / 2))
             x = int(middle - (each * 2 + gap) / 2)
             self._button.setGeometry(x, y, each, height)
             self._finish.setGeometry(x + each + gap, y, each, height)
         else:
-            half = min(52, (right - left) / 2)                  # a smaller Pause, in the middle
+            half = min(70, (right - left) / 2)
             self._button.setGeometry(int(middle - half), y, int(half * 2), height)
-        self._end.move(8, 6)
-        self._prev.move(10, y + (height - self._prev.height()) // 2)
-        self._next.move(self.width() - 10 - self._next.width(), y + (height - self._next.height()) // 2)
-        self._close.move(self.width() - self._close.width() - 8, 6)
+        foot = self.height() - FOOTER - 2
+        self._end.move(int(middle - self._end.width() / 2), foot)
+        self._prev.move(16, foot)
+        self._next.move(self.width() - 16 - self._next.width(), foot)
+        self._close.move(self.width() - self._close.width() - 10, 8)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -558,22 +560,29 @@ class MiniTimer(QWidget):
         painter.setBrush(QColor(colours["sidebar"]))
         painter.drawRoundedRect(self.rect(), 16, 16)
 
-        top = 8
-        label_height = 26
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 16, 16)
+
         box = self._clock_rect()
         side = box.width()
 
-        painter.setPen(QColor(colours["faint"]))
+        # what it is: a dot for running or stopped, then the name
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(colours["faint"]) if self._paused or not self._items else QColor(colours["accent"]))
+        painter.drawEllipse(QPointF(20, 19), 4, 4)
         font = QFont(self.font())
         font.setPixelSize(14)
+        font.setWeight(QFont.DemiBold)
         painter.setFont(font)
-        label_width = self.width() - 2 * (END_SIZE.width() + 14)
+        painter.setPen(TEXT)
+        room = self.width() - 32 - 40
         shown = "Double-click to end" if self._hint else self._label
-        painter.drawText(QRectF((self.width() - label_width) / 2, top, label_width, label_height), Qt.AlignCenter,
-                         painter.fontMetrics().elidedText(shown, Qt.ElideRight, int(label_width)))
+        painter.drawText(QRectF(32, 8, room, 22), Qt.AlignVCenter | Qt.AlignLeft,
+                         painter.fontMetrics().elidedText(shown, Qt.ElideRight, int(room)))
 
         if self._fraction is not None:
-            width = max(4.0, side * 0.06)
+            width = max(4.0, side * 0.045)
             ring = box.adjusted(width / 2, width / 2, -width / 2, -width / 2)
             painter.setBrush(Qt.NoBrush)
             painter.setPen(QPen(RING_TRACK, width))
@@ -581,11 +590,20 @@ class MiniTimer(QWidget):
             painter.setPen(QPen(QColor(colours["accent"]), width, Qt.SolidLine, Qt.RoundCap))
             painter.drawArc(ring, 90 * 16, -int(self._fraction * 360 * 16))
 
-        font.setPixelSize(max(16, int(side * (0.28 if self._fraction is not None else 0.34))))
-        font.setWeight(QFont.Light)
+        word = ("" if not self._items else "Paused" if self._paused
+                else "Time left" if self._fraction is not None else "Time spent")
+        word = word if side >= 110 else ""
+        font.setPixelSize(max(16, int(side * (0.24 if self._fraction is not None else 0.34))))
+        font.setWeight(QFont.DemiBold)
         painter.setFont(font)
         painter.setPen(TEXT)
-        painter.drawText(box, Qt.AlignCenter, self._clock)
+        painter.drawText(box.translated(0, -8 if word else 0), Qt.AlignCenter, self._clock)
+        if word:
+            font.setPixelSize(14)
+            font.setWeight(QFont.Normal)
+            painter.setFont(font)
+            painter.setPen(QColor(255, 255, 255, 165))
+            painter.drawText(box.adjusted(0, side * 0.62, 0, 0), Qt.AlignHCenter | Qt.AlignTop, word)
 
         if self._task:
             card = QRectF(14, box.bottom() + 8, self.width() - 28, TASK_HEIGHT - 10)
@@ -606,7 +624,7 @@ class MiniTimer(QWidget):
             dot, gap = 5.0, 7.0
             total = len(self._items) * dot + (len(self._items) - 1) * gap
             x = (self.width() - total) / 2
-            y = self._button.y() - 11
+            y = self._button.y() - 10
             painter.setPen(Qt.NoPen)
             for i in range(len(self._items)):
                 painter.setBrush(TEXT if i == self._index else QColor(255, 255, 255, 70))
@@ -615,11 +633,9 @@ class MiniTimer(QWidget):
 
     def _clock_rect(self):
         """The square holding the ring and the time (also what opens QuickNote)."""
-        top = 8
-        label_height = 26
-        bottom = self._button.y() - 6 - self._task_room - (14 if len(self._items) > 1 else 0)
-        side = max(1.0, min(self.width() - 28, bottom - top - label_height))
-        return QRectF((self.width() - side) / 2, top + label_height, side, side)
+        bottom = self._button.y() - 8 - self._task_room - (14 if len(self._items) > 1 else 0)
+        side = max(1.0, min(self.width() - 32, bottom - HEADER))
+        return QRectF((self.width() - side) / 2, HEADER + max(0.0, (bottom - HEADER - side) / 2), side, side)
 
     # --- drag to move, drag an edge or corner to resize ---
 
