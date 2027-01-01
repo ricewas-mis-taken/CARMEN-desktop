@@ -37,3 +37,9 @@ def test_time_already_carried_forward_is_counted_once():
     _go("Hoofball")
     assert sm.get_status()["carriedSeconds"] == 0 and sm.get_status()["startTime"] > at(1)[:11]
     assert session_history.load_all() == []
+
+
+def test_history_page_shows_carried_time():
+    from qt_ui import history_viewer
+    entry = {"startTime": "2026-01-05T10:00:00", "endTime": "2026-01-05T10:10:00", "carriedSeconds": 600}
+    assert history_viewer.worked_seconds(entry) == 1200

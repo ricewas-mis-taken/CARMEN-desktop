@@ -105,7 +105,8 @@ def worked_seconds(session):
     start, end = _parse(session.get("startTime")), _parse(session.get("endTime"))
     if not start or not end:
         return 0
-    return tasks_store.worked_seconds(session["startTime"], session["endTime"], session.get("violationLog"))
+    return (tasks_store.worked_seconds(session["startTime"], session["endTime"], session.get("violationLog"))
+            + session.get("carriedSeconds", 0))      # time brought along from an earlier piece of it
 
 
 def _counted(sessions):

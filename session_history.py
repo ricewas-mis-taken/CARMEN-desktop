@@ -143,7 +143,7 @@ def load_all(include_beside=False, include_merged=False):
     with _lock:
         everything = _load_all_locked()
     if not include_merged:       # brought back and joined into one session: only the sync still carries these
-        everything = [e for e in everything if not e.get("merged")]
+        everything = [e for e in everything if not e.get("merged") and e.get("reason") != "carried into the same review"]
     return everything if include_beside else [e for e in everything if not e.get("beside")]
 
 
