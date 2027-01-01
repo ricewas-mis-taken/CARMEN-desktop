@@ -19,7 +19,8 @@ HELP = (
     "add_block(title, minutes, start, todo, day 'YYYY-MM-DD' if not today; leave start out and Carmen finds the place, at the end of the "
     "day too: his evening then starts later), remove_block(title) for today's plan, "
     "open_url(url), search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
-    "louder, quieter, mute), play_song(title, artist: the original one unless he names another), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
+    "louder, quieter, mute), app_volume(app, to percent or by plus or minus percent) for one program only, later(at 'HH:MM', what) which makes you "
+    "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, focus, tasks, board, review, "
@@ -128,6 +129,31 @@ def _open_site(url):
         raise ValueError(f"{host.removeprefix('www.')} isn't allowed until {status.get('eventTitle') or 'this session'} is over")
     webbrowser.open(url)
     return host.removeprefix("www.")
+
+
+def _renew(update, wait=4):
+    """Starts Carmen again, with the newest version if `update`. A moment later, so that he still hears that it does. The
+    running session is on disk and comes back with its time."""
+    import threading
+
+    def work():
+        import time
+        import auto_updater
+        import coach
+        import qt_gui_thread
+        import update_center
+        time.sleep(wait)
+        again = lambda: qt_gui_thread.run_on_gui_thread(update_center.request_relaunch)
+        if not update:
+            return again()
+        if not auto_updater.update_waiting() and not update_center.available():
+            return coach.say("claude", "You're already on the newest version.", done=True)
+        with update_center._lock:
+            update_center._state["remote"] = True
+        update_center.apply_async(qt_gui_thread.run_on_gui_thread, lambda result: coach.say(
+            "claude", f"The update didn't work: {result['error']}.", done=True) if "error" in result else update_center.request_relaunch())
+    threading.Thread(target=work, daemon=True, name="renew").start()
+    return "Updating and relaunching Carmen, your session stays" if update else "Relaunching Carmen, your session stays"
 
 
 def _let_through(do, a):
@@ -288,6 +314,14 @@ def _run(a, confirm, open_page):
         if not memory.change(plan_inbox.plan_folder(), str(a["text"]), ""):
             raise ValueError("that is not in there word for word")
         return f"Forgot: {a['text']}"
+    if do == "app_volume":
+        import dim
+        return f"{a['app']} is at {dim.set_app(str(a['app']), int(a['to']) if a.get('to') is not None else None, int(a.get('by') or 0))} percent"
+    if do == "later":
+        import later
+        return f"Will do at {later.add(str(a['at']), str(a['what'])):%H:%M}: {a['what']}"
+    if do in ("relaunch_carmen", "update_carmen"):
+        return _renew(do == "update_carmen")
     if do == "set_theme":
         import config
         import theme

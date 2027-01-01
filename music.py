@@ -169,7 +169,8 @@ def find(query, get=_get):
         if _NOT_IT.search(f"{title} {artist}") and not _NOT_IT.search(query):
             continue
         name = _plain(re.sub(r"\s*[(\[].*", "", title))
-        fits = (2 if name == _plain(wanted) else 1 if _plain(wanted) in _plain(title) else 0) + (
+        tight = _plain(wanted).replace(" ", "")              # the microphone writes "Sweaterweather"
+        fits = (2 if name.replace(" ", "") == tight else 1 if tight in _plain(title).replace(" ", "") else 0) + (
             3 if by and _plain(by) in _plain(artist) else -3 if by else 0)
         score = (fits, rank)
         if best is None or score > best[0]:

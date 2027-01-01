@@ -1803,3 +1803,11 @@ qt_ui/voice_dots.py is one small window at the bottom of the screen he is on: al
 keyboard. The dots show from when he is done talking until Claude talks, and through a list. The bar shows only for his own
 voice (checked after half a second, at once when it is waiting for him) and not in a call. On a dark pill, because white dots
 are gone on a white page. No extension counterpart.
+
+2026-12-31 — Half sentences, kept promises, one program's volume, and relaunching by voice
+From his log of the evening: sentences were cut at a pause ("received my notes up to"), it promised to check his mail at 7:28
+with no way to do so, refused to relaunch Carmen although the session survives that, and couldn't turn down Spotify alone. A
+sentence that breaks off on a word like "to" or has no end is waited for (1.6 or 0.5 s) and joined with the rest; finished ones
+aren't delayed. later.py does at its time what it said it would. update_carmen and relaunch_carmen are actions, and work
+without Claude too. It says no once at most, and it knows that the folder it is in is his Obsidian brain. Rejected: a longer
+pause for every sentence (everything gets slower). No extension counterpart.

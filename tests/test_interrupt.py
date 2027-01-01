@@ -103,7 +103,7 @@ def ears(text, him=True):
 def test_what_was_said_over_it_decides():
     assert ears("No.") == ([{"stop": True, "said": "No.", "over": True}], [True])
     assert ears("shut up", him=False)[1] == [True] and ears("Jennifer.")[0][0]["stop"]
-    assert ears("no, I meant the weather in Utah") == ([{"heard": "no, I meant the weather in Utah"}], [True])
+    assert ears("no, I meant the weather in Utah.") == ([{"heard": "no, I meant the weather in Utah."}], [True])
     assert ears("a storm with") == ([], [False])                          # only itself
     assert ears("did you see that", him=False) == ([], [False])           # somebody else
     assert ears("") == ([], [False])

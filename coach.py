@@ -1021,6 +1021,10 @@ def start(stop_event):
                 if plan_inbox.plan_folder() and _claude():
                     strategist.tick()
                     memory.learn(plan_inbox.plan_folder())
+                if plan_inbox.plan_folder():
+                    import assistant
+                    import later
+                    later.tick(lambda text: (assistant.handle(text) or (None,))[0], lambda text: say("claude", text))
             except Exception:
                 logger.exception("strategist failed")
 

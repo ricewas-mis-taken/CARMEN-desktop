@@ -16,7 +16,7 @@ import wake
 
 RATE = 16000
 GATE_SECONDS = 2.5              # the name comes first, so only this much is written down of what isn't for Claude
-SILENCE = 0.45                  # a stretch of speech is handed over this long after it ended
+SILENCE = 0.5                   # a stretch of speech is handed over this long after it ended
 ECHO = 0.4                      # the room still carries Claude's voice this long after it stops
 AWAKE_SECONDS = 8               # after only the name, or a question from Claude, the next sentence counts too
 ASR = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
@@ -170,6 +170,7 @@ class Ears:
         self.also = ()                          # ways the name is written down when he says it
         self._awake_until, self.speaking = 0, False
         self._ended, self._saying, self.fresh = -1e9, set(), False
+        self._half = None                       # a sentence he hasn't finished
         self.cut = None                         # while Claude is held because somebody talked over it: what to do with what was said
 
     def says(self, text):
@@ -181,6 +182,31 @@ class Ears:
         self.speaking, self.fresh, self._ended = False, True, self._clock()
         if asked or self._awake_until:
             self.expect()
+
+    def _hand_over(self, written, **what):
+        """Something for Claude. `written` is all that was written down: whether it ended is in there.
+        When it breaks off in the middle of a sentence, the rest is waited for and put behind it."""
+        kind = "heard" if "heard" in what else "guess"
+        if self._half:
+            first = self._half
+            what[kind] = f"{first['text'].rstrip(' .,')} {what[kind]}"
+            kind = "heard" if "heard" in (kind, first["kind"]) else "guess"
+        text = what.get("heard") or what.get("guess")
+        end = written.strip()[-1:]
+        seconds = wake.waits(text + end if end in (".", "?", "!") and text[-1:] not in ".?!" else text)
+        if seconds < 1 and kind == "guess" and not self._half and not wake.request(text):
+            seconds = 0                          # just talk, not the start of a question
+        if seconds and (not self._half or self._half["parts"] < 4):
+            self._half = {"text": text, "kind": kind, "until": self._clock() + seconds, "parts": self._half["parts"] + 1 if self._half else 1}
+            return
+        self._half = None
+        self._tell(**({"heard": text} if kind == "heard" else {"guess": text, "kind": wake.request(text)}))
+
+    def tick(self, talking):
+        """Nothing came after the half sentence: then that was it."""
+        if self._half and not talking and self._clock() > self._half["until"]:
+            half, self._half = self._half, None
+            self._tell(**({"heard": half["text"]} if half["kind"] == "heard" else {"guess": half["text"], "kind": wake.request(half["text"])}))
 
     def over_it(self, samples):
         """Said while Claude was talking, which is quiet now. True if it stays quiet."""
@@ -198,7 +224,7 @@ class Ears:
             return False
         said = wake.meant(text, self.also)
         said = wake.called(text) if said is None else said
-        self._tell(heard=said or text)
+        self._hand_over(text, heard=said or text)
         return True
 
     def _maybe(self, samples, text):
@@ -214,11 +240,11 @@ class Ears:
             return
         named = wake.called(text)
         if named is not None and not wake.is_stop(named):
-            self._tell(**({"heard": named} if named else {"woke": True}))
+            self._hand_over(text, heard=named) if named else self._tell(woke=True)
         elif named is not None or (wake.is_stop(text) and len(text.split()) > 1):
             self._tell(stop=True, said=text)
-        elif self.guess:
-            self._tell(guess=text, kind=wake.request(text))
+        elif self.guess or self._half:
+            self._hand_over(text, guess=text)
 
     def expect(self):
         """What he says next is for Claude, without the name."""
@@ -263,7 +289,7 @@ class Ears:
             self._tell(woke=True)
         else:
             self._awake_until = 0
-            self._tell(heard=said)
+            self._hand_over(text, heard=said)
 
 
 class Barge:
@@ -502,6 +528,7 @@ def main(folder):
                             if ears.fresh:                   # Claude just stopped: what it said is not the start of his answer
                                 ears.fresh = False
                                 vad, fed, lately = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), 0, lately[:0]
+                            ears.tick(vad.is_speech_detected())
                             level = float(np.sqrt(np.mean(chunk ** 2)))
                             if teaching["now"] is None:
                                 meter.piece(vad.is_speech_detected() and (not ears.speaking or ears.cut is not None), level,
