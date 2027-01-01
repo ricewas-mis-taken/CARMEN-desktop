@@ -38,6 +38,13 @@ def job(label, **j):
     print("---", label, "->", r.replace("\n"," / ")[:110], "|", round(took,1), "s | keyboard gone", round(gone,2), "s", sorted({cls(h) for _,h in seen if h!=N}), "| his again", u.GetForegroundWindow()==N, "| title", title(), flush=True)
     return r
 def n(listing, name): return int(re.search(r"\[(\d+)\] [a-z]+: "+name, listing)[1])
+open("hung.py","w").write("import ctypes,time\nctypes.windll.user32.CreateWindowExW.restype=ctypes.c_void_p\nh=ctypes.windll.user32.CreateWindowExW(0,'STATIC','Hung Thing',0x10CF0000,50,50,300,200,None,None,None,None)\ntime.sleep(900)")
+subprocess.Popen([sys.executable,"hung.py"]); time.sleep(8)
+def old():
+    t=time.time(); names=[(c.Name,c.ControlTypeName) for c in ui.GetRootControl().GetChildren()]; return round(time.time()-t,2), len(names)
+if "nothing"=="": pass
+t=time.time(); got=W.do({"do":"look"})["said"]; print("--- list with a frozen program open", round(time.time()-t,3), "s", got.replace("\n"," / ")[:400], flush=True)
+r=[]; th=threading.Thread(target=lambda: r.append(old()), daemon=True); th.start(); th.join(60); print("--- the old way", r or "more than 60 s", flush=True)
 for state in ("plain","covered","minimized and covered"):
     print("--- ===", state, flush=True)
     if state=="covered": u.ShowWindow(N,3); time.sleep(1)

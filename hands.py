@@ -14,29 +14,32 @@ import subprocess
 import sys
 import threading
 
+import carmen_access
 import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("music", "play_song", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
-ENOUGH = {"music", "play_song", "open_app", "close_app"}      # nothing to look at afterwards: done is done
+DO = ("music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
+ENOUGH = {"music", "play_song", "spotify", "open_app", "close_app"}      # nothing to look at afterwards: done is done
 STEPS = 20                       # rounds with Claude for one thing he asked
-ANSWER_SECONDS = 45
+ANSWER_SECONDS = 20
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
         "volume_up", "volume_down", "volume_mute", "media_play_pause", "media_next_track", "media_prev_track", "media_stop"}
 _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
 
 NEVER_APPS = ("cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wsl", "ubuntu", "bash", "mintty", "git-bash",
-              "regedit", "taskmgr", "mmc", "claude", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
+              "regedit", "taskmgr", "mmc", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
               "startmenuexperiencehost", "terminal", "iterm", "iterm2", "warp", "ghostty", "alacritty", "kitty", "keychainaccess", "passwords",
               "activitymonitor", "scripteditor", "automator", "spotlight", "loginwindow", "securityagent", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
 NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu|"
                          r"\biterm|keychain|^passwords$|activity monitor|script editor|^automator$|^(?:warp|ghostty|alacritty|kitty)$", re.I)
 NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
-                          r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
+                          r"verification code|\bbank(ing)?\b|checkout|payment|user account control", re.I)
 # Asked about only when it can't be taken back: it reaches other people, costs money, or is gone
 RISKY = re.compile(r"\b(send|submit|publish|tweet|delete|erase|wipe|empty trash|buy|pay|place order|order now|purchase|donate|transfer|uninstall|"
                    r"factory reset|nuclear|unfriend|turn ?in|hand ?in|shut ?down|deactivate|close account)\b|^(?:start )?(?:a )?(?:voice |video )?call\b", re.I)
+# In the Claude app it may chat and look around. Letting an agent do something is his to press, never its own.
+_GRANTS = re.compile(r"\b(allow|approve|accept|always|bypass|permissions?|trust|grant|authori[sz]e|connect|install|run|yes)\b", re.I)
 _SEARCHY = re.compile(r"search|find|filter|address|url|look for", re.I)
 _PEOPLE = re.compile(r"discord|messages|whatsapp|messenger|slack|telegram|instagram|teams|outlook|gmail|\bmail\b|signal|snapchat|imessage", re.I)
 _TO_PEOPLE = re.compile(r"\b(message|reply|comment|post|email|e-mail|chat|dm|tweet)\b", re.I)
@@ -66,7 +69,8 @@ def allow(on):
 
 
 def wanted(actions):
-    return any(a.get("do") in DO for a in actions)
+    """Whether Claude has to be shown what came of it: using a window, or reading something in Carmen."""
+    return any(a.get("do") in DO + carmen_access.READS for a in actions)
 
 
 def stop():
@@ -81,13 +85,30 @@ def never(app, title="", starting=False):
     name = str(app).lower().removesuffix(".exe").replace(" ", "")
     if any(name == n or (len(n) > 5 and n in name) for n in NEVER_APPS) or NEVER_TITLES.search(str(title)) or (
             starting and NEVER_NAMES.search(str(title))):
-        return "terminals, passwords, sign-ins, payments and Claude's own windows are his alone"
+        return "terminals, passwords, sign-ins and payments are his alone"
+    return ""
+
+
+def _claude_app(a, process):
+    return "claude" in f"{a.get('app') or ''} {process}".lower()
+
+
+def not_in_claude(a, label="", process=""):
+    """Why this can't be done in the Claude app, or ""."""
+    if not _claude_app(a, process):
+        return ""
+    if a["do"] == "press" and _GRANTS.search(label):
+        return "allowing or approving anything in the Claude app is his alone"
+    if a["do"] == "key" and {"enter", "space"} & set(str(a.get("keys", "")).lower().split("+")):
+        return "no enter or space in the Claude app, where they can approve things: type with enter true to send a message"
     return ""
 
 
 def asks_first(a, label="", field="", process="", item=False):
     """The question he has to say yes to before this happens, or ""."""
     where = str(a.get("app") or "the window in front")[:60]
+    if a["do"] == "type" and a.get("enter") and _claude_app(a, process):
+        return f"Send this to Claude?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "press":
         if item and len(label) > 25:                         # a row or a card: its words are what it is about, not what it does
             return ""
@@ -128,6 +149,10 @@ def do(a, confirm, on_gui, send=None):
     import process_aliases
     import session_manager
     what, app = a["do"], str(a.get("app") or "")
+    if what == "spotify":
+        import music
+        doing = "Claude is on the music"
+        return music.ask_spotify(str(a.get("what") or a.get("query")), order=send)
     if what in ("music", "play_song"):
         import music
         doing = "Claude is on the music"
@@ -152,7 +177,7 @@ def do(a, confirm, on_gui, send=None):
             on_gui(lambda: carmen_hands.write(int(a["n"]), str(a.get("text", "")), bool(a.get("enter"))))
         return f"{'Pressed' if what == 'press' else 'Typed into'} {label or field or 'it'}"
     if not allowed():
-        raise ValueError("he switched off using other apps (Today, Voice)")
+        raise ValueError("he switched off using other apps (Carmen tab)")
     if never(app, app, starting=True):
         raise ValueError(never(app, app, starting=True))
     status = session_manager.get_status()
@@ -170,8 +195,13 @@ def do(a, confirm, on_gui, send=None):
     job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find", "show") if k in a}, "blocked": blocked}
     if what in ("press", "type"):
         about = send({**job, "do": "about"})
+        no = not_in_claude(a, about.get("label", ""), about.get("process", ""))
+        if no:
+            raise ValueError(no)
         question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
     else:
+        if not_in_claude(a):
+            raise ValueError(not_in_claude(a))
         question = "" if what == "key" and keys(a["keys"])[-1] in _ALONE else asks_first(a)
     if question and not confirm(question):
         raise ValueError("he said no")
@@ -193,7 +223,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
         for _ in range(STEPS * 3 if work_list.active() else STEPS):
             said, actions = plan_actions.split(reply)
             listed = next((a for a in actions if a.get("do") == "list" and isinstance(a.get("items"), list)), None)
-            if listed is None and not work_list.active() and len([a for a in actions if a.get("do") not in ("look", "see_screens", "press", "type", "key")]) >= 3:
+            if listed is None and not work_list.active() and len([a for a in actions if a.get("do") not in ("look", "see_screens", "press", "type", "key", *carmen_access.READS)]) >= 3:
                 listed = {"do": "list", "items": [work_list.label(a) for a in actions]}       # it forgot: made from what it does
                 actions = [listed] + [{**a, "item": n} for n, a in enumerate(actions, 1)]
             if listed and work_list.active() and not mine:
@@ -216,14 +246,14 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
                 told = ["The list is on his screen. Start with the first thing." if listed else "You stopped, but these are still open."]
             else:
                 told = None
-            if not mine and any(x.get("do") in DO and x["do"] not in ("music", "play_song") for x in actions):      # nothing to see with music
+            if not mine and any(x.get("do") in DO and x["do"] not in ("music", "play_song", "spotify") for x in actions):      # nothing to see with music
                 _strip(on_gui)
             stopped, pictures, told = _round(actions, told, lines, on_gui, confirm, send)
             if stopped:
                 return "Stopped.", lines
             left = work_list.open_items() if mine else []
             plain = [a for a in actions if a.get("do") not in ("list", "tick")]
-            if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO for a in plain) and not any(t.startswith("Could not") for t in told):
+            if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO + carmen_access.READS for a in plain) and not any(t.startswith("Could not") for t in told):
                 if said and not (mine and listed):
                     return said, lines
                 if not mine:
@@ -281,6 +311,8 @@ def _round(actions, told, lines, on_gui, confirm, send):
             else:
                 import assistant
                 told += on_gui(lambda a=a: plan_actions.execute([a], confirm=assistant.ask_him, open_page=assistant.open_page))
+                if what in carmen_access.READS and not told[-1].startswith("Could not"):
+                    continue                                 # for Claude to read, not to show him
                 lines.append(told[-1])
                 if told[-1].startswith(("Could not", "Kept")):
                     raise ValueError(told.pop().split(": ", 1)[-1])
@@ -338,7 +370,7 @@ def _ready():
     importlib.invalidate_caches()
 
 
-def order(job):
+def order(job, seconds=None):
     """One job for the worker, and its answer. A worker that hangs on a frozen app is replaced."""
     global _worker, _answers
     with _lock:
@@ -353,7 +385,7 @@ def order(job):
         try:
             _worker.stdin.write(json.dumps(job) + "\n")
             _worker.stdin.flush()
-            answer = _answers.get(timeout=ANSWER_SECONDS)
+            answer = _answers.get(timeout=seconds or (40 if job.get("do") == "open_app" else ANSWER_SECONDS))
         except (OSError, queue.Empty):
             answer = None
         if answer is None:
