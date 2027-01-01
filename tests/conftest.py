@@ -51,6 +51,8 @@ def isolate_planner_chat(tmp_path, monkeypatch):
     monkeypatch.setattr(facts, "_get", no_claude)
     monkeypatch.setattr(quick, "RULES_PATH", str(tmp_path / "planner_chat" / "quick_rules.txt"))
     monkeypatch.setattr(quick, "warm", no_claude)
+    import later
+    monkeypatch.setattr(later, "STATE_PATH", str(tmp_path / "planner_chat" / "later.json"))
     import voice
     monkeypatch.setattr(voice, "SETTINGS", str(tmp_path / "planner_chat" / "voice.json"))
     monkeypatch.setattr(voice, "FOLDER", str(tmp_path / "planner_chat" / "voice"))

@@ -34,7 +34,7 @@ def test_the_song_people_mean():
                       {"title": "Sweater Weather", "artist": {"name": "The Neighbourhood"}, "rank": 950000},
                       {"title": "Sweater Weather at Night", "artist": {"name": "X"}, "rank": 990000}]}
     get = lambda url: songs
-    assert music.find("sweater weather", get) == ("Sweater Weather", "The Neighbourhood")
+    assert music.find("sweater weather", get) == music.find("Sweaterweather", get) == ("Sweater Weather", "The Neighbourhood")
     assert music.find("sweater weather by Myles Smith", get) == ("Sweater Weather", "Myles Smith")
 
     def offline(url):

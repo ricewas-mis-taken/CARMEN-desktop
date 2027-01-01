@@ -85,6 +85,21 @@ def request(text):
     return "maybe" if asks or _SAYS.match(" ".join(bare)) or re.search(r"\b(?:remind me|look up|search for|google)\b", text, re.I) else ""
 
 
+_HANGS = re.compile(r"\b(?:to|and|or|but|for|the|a|an|of|in|on|at|with|from|my|your|his|her|our|their|this|that|is|are|was|were|be|if|when|because|about|into|up to|so|than|as|"
+                    r"between|after|before|something for|can you|could you|i want|i need|like|um|uh)\W*$", re.I)
+
+
+def waits(text):
+    """Seconds to wait for the rest: he stops in the middle of a sentence to think, and that is not the end of it."""
+    import instant
+    text = str(text or "").strip()
+    if not text or is_stop(text) or is_there(text) or instant.find(text):
+        return 0.0
+    if _HANGS.search(text) and not text.endswith("?"):
+        return 1.6
+    return 0.0 if text[-1] in ".?!" or len(text.split()) < 4 else 0.5
+
+
 _CUT = re.compile(r"^(?:no+|nope|nah|stop|shut|quiet|wait|hold|hang|okay|ok|enough|never ?mind|be quiet|shush|dude|bro|bruh|hey|yo|claude|hush|listen|whoa|chill|alright)\b", re.I)
 
 

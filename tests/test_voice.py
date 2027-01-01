@@ -47,12 +47,12 @@ def test_what_isnt_for_claude_is_only_written_down_far_enough_to_know_that():
 
 
 def test_the_name_alone_opens_a_short_window():
-    e, told, _, now = ears("Claude.", "move it back an hour", "and another thing")
+    e, told, _, now = ears("Claude.", "move it back an hour.", "and another thing")
     e.hear([0] * 8000)
     now[0] = 5
     e.hear([0] * 32000)
     e.hear([0] * 32000)                       # used up: the next sentence needs the name again
-    assert told == [{"woke": True}, {"heard": "move it back an hour"}]
+    assert told == [{"woke": True}, {"heard": "move it back an hour."}]
 
 
 def test_it_can_be_interrupted_and_does_not_answer_itself():
@@ -404,7 +404,7 @@ def test_without_the_name_only_his_own_questions_get_through():
     e.like_him = Him()
     long = [0] * 32000
     e.hear(long)                                 # switched off: nothing
-    e._write = lambda s: "help me out here, Claude"
+    e._write = lambda s: "help me out here, Claude."
     e.hear(long)                                 # unless he names it at the end
     assert told == [{"heard": "help me out here"}]
     texts = ["so that was fun", "x"]

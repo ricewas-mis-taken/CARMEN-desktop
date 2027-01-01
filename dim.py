@@ -149,3 +149,23 @@ class Dimmer:
             self._was = {name: tuple(was) for name, was in json.load(f).items()}
         with self._lock:
             self._restore(steps=1)
+
+
+def set_app(app, to=None, by=0):
+    """Turns one program to `to` percent, or by `by`, and leaves the rest alone. Returns what it is at now."""
+    if sys.platform == "darwin":
+        found = [s for s in _sounds() if s.name.lower() == app.lower()]
+    elif sys.platform == "win32":
+        import comtypes
+        import process_aliases
+        from pycaw.utils import AudioUtilities
+        comtypes.CoInitialize()
+        found = [_WindowsSound(s) for s in AudioUtilities.GetAllSessions() if s.Process and process_aliases.same_process(s.Process.name(), app)]
+    else:
+        found = []
+    if not found:
+        raise ValueError(f"{app} isn't making any sound right now")
+    level = max(0.0, min(1.0, to / 100 if to is not None else max(s.get() for s in found) + by / 100))
+    for sound in found:
+        sound.set(level)
+    return round(level * 100)
