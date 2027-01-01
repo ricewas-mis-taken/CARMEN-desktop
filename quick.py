@@ -16,7 +16,8 @@ import paths
 
 RULES_PATH = paths.private_path("quick_rules.txt")
 DEEP_RULES_PATH = paths.private_path("quick_rules_deep.txt")
-MODELS = {"quick": ("opus", "low"), "deep": ("opus", "medium")}
+MODELS = {"quick": ("haiku", "low"), "backup": ("sonnet", "low"), "deep": ("opus", "medium")}
+PATIENCE = 3.5                   # seconds with nothing at all from the quick one before the same words go to the backup
 ANSWER_SECONDS = 75
 TURNS = 80                       # then a fresh one: a long talk makes every answer slower
 IGNORE, PLANNER = "IGNORE", "PLANNER"
@@ -88,6 +89,10 @@ def hard(text):
     return bool(_HARD.search(str(text or "")))
 
 
+class Slow(Exception):
+    """Nothing at all came in time."""
+
+
 class Cut(Exception):
     """He talked over it, so nobody needs the rest of that answer."""
 
@@ -103,11 +108,11 @@ class Live:
         import plan_actions
         import plan_brain
         os.makedirs(os.path.dirname(RULES_PATH), exist_ok=True)
-        rules = _STYLE + (_HANDS_ON if kind == "quick" else "\n") + plan_brain._RULES + "\n\n" + plan_actions.HELP
-        rules_path = RULES_PATH if kind == "quick" else DEEP_RULES_PATH
+        rules = _STYLE + (_HANDS_ON if kind != "deep" else "\n") + plan_brain._RULES + "\n\n" + plan_actions.HELP
+        rules_path = RULES_PATH if kind != "deep" else DEEP_RULES_PATH
         with open(rules_path, "w", encoding="utf-8") as f:
             f.write(rules)
-        command = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "Read,Glob,Grep,WebSearch,WebFetch" + ("" if kind == "quick" else ",Write"), "--permission-mode", "acceptEdits",
+        command = [exe, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "Read,Glob,Grep,WebSearch,WebFetch" + ("" if kind != "deep" else ",Write"), "--permission-mode", "acceptEdits",
                    "--allowedTools", "WebSearch,WebFetch", "--strict-mcp-config", "--model", MODELS[kind][0]]
         if not plain:                    # an older Claude Code doesn't know some of these
             command += ["--include-partial-messages", "--effort", MODELS[kind][1], "--setting-sources", "", "--disable-slash-commands", "--system-prompt-file", rules_path]
@@ -136,7 +141,7 @@ class Live:
     def alive(self):
         return self._process.poll() is None
 
-    def ask(self, text, pictures=(), heard=None, seconds=ANSWER_SECONDS):
+    def ask(self, text, pictures=(), heard=None, seconds=ANSWER_SECONDS, patience=None):
         """The whole answer. `heard` gets the text so far as it comes in."""
         content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": p}} for p in pictures]
         content.append({"type": "text", "text": self.first + text})
@@ -145,10 +150,16 @@ class Live:
         self._process.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n")
         self._process.stdin.flush()
         until, so_far = time.monotonic() + seconds, ""
+        first = time.monotonic() + patience if patience else None      # gone once anything of an answer arrives
         while True:
             try:
-                event = self._lines.get(timeout=max(0.1, until - time.monotonic()))
+                wait = min(until, first or until) - time.monotonic()
+                event = self._lines.get(timeout=max(0.05, wait))
             except queue.Empty:
+                if first and time.monotonic() >= first and not self.cut:
+                    raise Slow() from None
+                if time.monotonic() < until:
+                    continue
                 raise TimeoutError("Claude took too long") from None
             if event is None:
                 raise RuntimeError("Claude Code stopped")
@@ -156,6 +167,8 @@ class Live:
             if kind == "system" and event.get("subtype") == "init":
                 self.tools, self.servers = list(event.get("tools") or []), list(event.get("mcp_servers") or [])
             inner = event.get("event") or {}
+            if inner.get("type") in ("content_block_start", "content_block_delta") or kind == "result":
+                first = None                                    # it is writing, or looking something up
             if kind == "stream_event" and inner.get("type") == "message_start":
                 so_far = ""                                     # what it wrote before a search is not the answer
             elif kind == "stream_event" and (inner.get("delta") or {}).get("type") == "text_delta":
@@ -256,11 +269,29 @@ def ask(folder, text, pictures=None, heard=None, note="", kind=None):
                     parts = {}
                 changed = {k: v for k, v in parts.items() if live.sent.get(k) != v}
                 message = f"Now: {now:%A %Y-%m-%d %H:%M}\n" + "".join(f"{k}: {v}\n" for k, v in changed.items()) + (f"{note}\n" if note else "") + f"\nLucas: {text}"
-                answer = live.ask(message, _pictures(pictures), heard)
+                answer = live.ask(message, _pictures(pictures), heard, patience=PATIENCE if kind == "quick" else None)
                 live.sent.update(changed)
                 return True, answer
             except Cut:
                 return True, IGNORE
+            except Slow:
+                logger.warning("quick: nothing after %s s, asking the backup", PATIENCE)
+                close("quick")                              # its late answer must not turn up as the next one
+                warm(folder, "quick")
+                kind = _last = "backup"
+                try:
+                    live = warm(folder, kind)
+                    parts = _situation(folder, datetime.now(), 40)
+                    message = f"Now: {datetime.now():%A %Y-%m-%d %H:%M}\n" + "".join(f"{k}: {v}\n" for k, v in parts.items()) + (f"{note}\n" if note else "") + f"\nLucas: {text}"
+                    answer = live.ask(message, _pictures(pictures), heard)
+                    live.sent.update(parts)
+                    return True, answer
+                except Cut:
+                    return True, IGNORE
+                except Exception as e2:
+                    logger.warning("quick backup: %s", e2)
+                    close(kind)
+                    return False, str(e2)
             except Exception as e:
                 logger.warning("quick: %s", e)
                 if isinstance(e, TimeoutError):
