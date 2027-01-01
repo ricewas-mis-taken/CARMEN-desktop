@@ -11,8 +11,8 @@ function dms(){document.getElementById('dms').innerHTML='';for(const p of P){con
 function open_(p){to=p;document.getElementById('modal').innerHTML='';chat.innerHTML='';const e=document.createElement('div');e.contentEditable=true;e.setAttribute('role','textbox');e.setAttribute('aria-label','Message @'+p);e.style='border:1px solid;min-height:30px';
  let model='';const draw=()=>{e.textContent=model||'\\ufeff';const r=document.createRange();r.selectNodeContents(e);r.collapse(false);const s=getSelection();s.removeAllRanges();s.addRange(r)};
  e.addEventListener('beforeinput',ev=>{ev.preventDefault();if(ev.inputType=='insertText'){model+=ev.data;draw()}});
- e.addEventListener('keydown',ev=>{if(ev.key=='Enter'){ev.preventDefault();if(model){sent.push(to+': '+model);document.title='@'+to+' - Discord | '+sent.join(' | ');model='';draw()}}});
- draw();chat.append(e);document.title='@'+p+' - Discord'+(sent.length?' | '+sent.join(' | '):'')}
+ e.addEventListener('keydown',ev=>{if(ev.key=='Enter'){ev.preventDefault();if(model){sent.push(to+': '+model);document.title='@'+to+' - Discord | n'+sent.length+' | '+sent.slice(-3).join(' | ');model='';draw()}}});
+ draw();chat.append(e);document.title='@'+p+' - Discord'+(sent.length?' | n'+sent.length+' | '+sent.slice(-3).join(' | '):'')}
 function sw(){const m=document.getElementById('modal');m.innerHTML='<div role=dialog aria-label="Quick Switcher"><input id=q role=combobox aria-label="Quick switcher" placeholder="Where would you like to go?"><div role=listbox id=o></div></div>';
  const q=document.getElementById('q'),o=document.getElementById('o');const show=()=>setTimeout(()=>{o.innerHTML='';for(const p of P.concat(H).filter(x=>x.toLowerCase().includes(q.value.toLowerCase().replace('@',''))).slice(0,5)){const d=document.createElement('div');d.setAttribute('role','option');d.setAttribute('aria-label',p+', Direct Message');d.textContent=p;d.onclick=()=>open_(p);o.append(d)}},250);
  q.oninput=show;q.onkeydown=e=>{if(e.key=='Enter'&&o.firstChild)o.firstChild.click();if(e.key=='Escape')m.innerHTML=''};q.focus();show()}
