@@ -1880,3 +1880,16 @@ notice pops up; minimizing happens only when Windows refuses the switch. Desktop
 Clicking Chrome through Windows accessibility could not find its way round a site. The bot now starts `claude -p --chrome` with
 no file or shell tools, no page scripts or uploads. The no-send/no-sign-in rule there is only an instruction: a headless run
 has no confirm box. Claude's tabs are exempt from the extension's blocking, as for any Claude in Chrome use.
+
+2026-12-31 — What ChatGPT's Skydive does, in Carmen's own way
+Looked at the open Skydive lookalikes he may use (OpenSky, Mikuda, Freefall, all MIT). Not taken over as a whole: they need an API key
+per step or take his mouse and the front, and Carmen already works behind his windows on his Claude plan. Taken from OpenSky: the table
+of everyday commands (commands.py, notice in THIRD_PARTY.txt), and as ideas: pointing at things on the screen, what he has selected, Esc
+twice to stop. Commands for the window in front count without the name only in the middle of a talk. A real click (click_at) is for what
+Windows lists no button for; it asks first when the spot is called Send and the like, and puts the mouse back. Not built: working while he is
+still talking, and live video.
+Volume mixer, speakers, microphone and languages go through Windows' own interfaces (computer.py), never through the settings
+window. A program that is silent has no slider, so its volume is kept and set when it first makes a sound. Reminders (later.py) are
+said as they are, without asking Claude, so they can't be refused; "when this chat is finished" looks every 8 s whether Claude's window
+still has a Stop button, and only that. Adding to playlists needs more permission from his Spotify connection: Carmen opens that page.
+All of it checked on a real Windows machine with a virtual sound card. No extension counterpart.

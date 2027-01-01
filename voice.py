@@ -570,7 +570,7 @@ def guessed(text, kind, reply=None, call=None, now=None):
     talking = now - _guesses["answered"] < TALKING and len(text.split()) > 1
     import instant
     quick_one = instant.find(text)
-    if quick_one and (quick_one[0] != "song" or talking or "spotify" in text.lower()):
+    if quick_one and (quick_one[0] not in ("song", "window") or talking or "spotify" in text.lower()):
         kind = "sure"                                    # "pause the music": nobody else can do that
     if not kind and not talking:
         _wrote(text, "left alone: not a question or an order")

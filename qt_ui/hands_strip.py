@@ -1,4 +1,7 @@
-"""The strip at the top of the screen while Claude uses a window: what it is using, and Stop."""
+"""The strip at the top of the screen while Claude uses a window: what it is using, and Stop. Esc twice stops it too."""
+import sys
+import time
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
@@ -28,6 +31,22 @@ class HandsStrip(QWidget):
         row.addWidget(self.stop)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
+        self._keys, self._esc, self._held = QTimer(self), 0.0, False
+        self._keys.timeout.connect(self._escape)
+
+    def _escape(self):
+        if sys.platform != "win32":
+            return
+        import ctypes
+        self.escape(bool(ctypes.windll.user32.GetAsyncKeyState(0x1B) & 0x8000), time.monotonic())
+
+    def escape(self, down, now):
+        """Two presses within a second."""
+        if down and not self._held:
+            if now - self._esc < 1:
+                self._stop()
+            self._esc = now
+        self._held = down
 
     def _stop(self):
         hands.stop()
@@ -36,6 +55,7 @@ class HandsStrip(QWidget):
     def refresh(self):
         if not hands.doing:
             self._timer.stop()
+            self._keys.stop()
             self.hide()
             return
         if not hands._stop.is_set():
@@ -54,3 +74,4 @@ def show():
     _window.refresh()
     _window.show()
     _window._timer.start(300)
+    _window._keys.start(30)

@@ -67,8 +67,9 @@ def test_later_is_really_done():
     ("Raise the volume on Spotify.", "Spotify", None, 20), ("only lower the volume on Spotify specifically", None, None, None), ("lower the volume on Spotify specifically", "Spotify", None, -20),
     ("turn spotify down", "spotify", None, -20), ("turn Discord up by 10", "Discord", None, 10), ("lower the volume of spotify to 30", "spotify", 30, None)])
 def test_one_program_alone(said, app, to, by, monkeypatch):
+    import computer
     asked = []
-    monkeypatch.setattr(dim, "set_app", lambda *a: asked.append(a) or 40)
+    monkeypatch.setattr(computer, "set_app", lambda *a: asked.append(a) or f"{a[0]} is at 40 percent")
     found = instant.find(said)
     if app is None:
         return

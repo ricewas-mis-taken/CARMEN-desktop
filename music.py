@@ -194,6 +194,10 @@ def ask_spotify(words, order=None, line=None, press=None):
     start = (lambda: order({"do": "start_spotify"})) if order else dj.start_spotify
     try:
         return (line or dj.do)(words, start)
+    except dj.Permission as e:
+        import webbrowser
+        webbrowser.open("https://claude.ai/customize/connectors")
+        raise ValueError("Spotify only lets me play, not change playlists. I opened the page: disconnect Spotify there, connect it again and allow everything, then ask me again") from e
     except dj.Away as e:
         if press:
             return press()

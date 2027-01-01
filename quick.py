@@ -69,6 +69,8 @@ _STYLE = (
     "person, his tone: 'tell Ion I'm running late' is 'yo im running late'. If nobody has that name you are told who his chats are with: take the one that sounds like "
     "it and try again. A quick text to somebody is always fine, also during a block: put allow_app('Discord', his reason, 3) before it in the same block. What he asks "
     "now counts more than an older 'stop using Discord'.\n"
+    "'Remind me' and 'tell me when' always work: remind(...), also for something that isn't on his computer, and during any block. Volume of any program, languages, "
+    "speakers and moving windows are actions too; never say you can't change a Windows setting before trying them.\n"
     "Opening an app is never the end when he wanted something done in it.\n"
     f"If you are told that he may not have been talking to you and he wasn't, answer only {IGNORE}.\n")
 _HANDS_ON = f"If he asks for a new plan for the day or week, or a big change to several blocks, answer only {PLANNER}: a slower, stronger Claude takes it.\n\n"

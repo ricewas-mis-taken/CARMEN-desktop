@@ -79,6 +79,16 @@ def test_no_connection_is_not_tried_at_every_sentence():
     assert asked.count("new") == 1
 
 
+def test_a_missing_permission_opens_the_page_that_gives_it(monkeypatch):
+    import webbrowser
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    make, _ = player('{"no": "permission"}')
+    with pytest.raises(ValueError, match="connect it again"):
+        music.ask_spotify("add this to my gym playlist", line=lambda words, start: go(make, words))
+    assert opened == ["https://claude.ai/customize/connectors"]
+
+
 def test_what_is_not_music_goes_back_to_claude():
     make, _ = player('{"no": "not music"}')
     with pytest.raises(dj.NotMusic):
@@ -113,7 +123,8 @@ def test_it_reads_from_claude_code_which_tools_there_are():
 
 @pytest.mark.parametrize("said", ["can you go to my smiley face number two playlist and start playing that one?", "play the album Blonde", "change the album",
                                   "switch to my party playlist", "play something by Drake", "shuffle my liked songs", "add Starboy to the queue",
-                                  "can you change the album to 1989 by Taylor Swift", "My playlist, play Smiley Face Part 2", "play something else"])
+                                  "can you change the album to 1989 by Taylor Swift", "My playlist, play Smiley Face Part 2", "play something else",
+                                  "add this song to my gym playlist", "save this to my playlist called Instrumentos"])
 def test_albums_and_playlists_need_no_second_claude(said, monkeypatch):
     monkeypatch.setattr(music, "ask_spotify", lambda words: words)
     kind, do = instant.find(said)
