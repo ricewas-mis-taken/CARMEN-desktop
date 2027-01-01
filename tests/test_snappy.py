@@ -21,8 +21,8 @@ import voice
     ("turn it up", "music"), ("make it quieter", "music"), ("play my music", "music"), ("volume 40", "volume"), ("set the volume to 30 percent", "volume"), ("mute", "music"),
     ("play sweater weather", "song"), ("can you play sweater weather?", "song"), ("put on Blinding Lights by The Weeknd", "song"), ("change the song to Yellow", "song"),
     ("play Yellow on Spotify", "song"), ("what's this song", "music"), ("lower my volume by ten", "volume"), ("Increase the volume by two steps.", "volume"), ("paused by music", "music"),
-    ("pause my session", None), ("stop", None), ("play a game with me", None), ("play the video", None), ("play it", None), ("play my playlist for studying", None),
-    ("what do I have next", None), ("move calc to five", None), ("play something chill", None), ("", None)])
+    ("pause my session", None), ("stop", None), ("play a game with me", None), ("play the video", None), ("play it", None), ("play my playlist for studying", "song"),
+    ("what do I have next", None), ("move calc to five", None), ("play something chill", "song"), ("", None)])
 def test_what_needs_no_thinking(said, kind):
     found = instant.find(said)
     assert (found[0] if found else None) == kind
@@ -48,7 +48,9 @@ def test_it_presses_play_on_that_one_and_no_other():
     assert hands_worker.song_button(rows[:2], "Sweater Weather", "The Neighbourhood") is None
 
 
-def test_it_checks_that_the_right_song_is_on(isolate_state):
+def test_it_checks_that_the_right_song_is_on(isolate_state, monkeypatch):
+    import dj
+    monkeypatch.setattr(dj, "do", lambda *a: (_ for _ in ()).throw(dj.Away("not connected")))
     jobs = []
     on = lambda title: lambda: {"title": title, "artist": "The Neighbourhood", "playing": True}
     play = lambda title: music.play_song("Sweater Weather", "The Neighbourhood", order=jobs.append, playing=on(title), sleep=lambda s: None)
@@ -298,11 +300,11 @@ def test_a_song_plays_without_spotify_coming_up(monkeypatch):
     assert log[0] == "started --minimized" and "pressed The Neighbourhood" in log and not any("spotify:" in x for x in log)
 
 
-def test_when_it_has_to_open_it_his_game_is_back_at_once(monkeypatch):
+def test_spotify_never_comes_up_when_the_song_cannot_be_played(monkeypatch):
     worker, log = spotify(monkeypatch, search_works=False)
-    worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
-    opened = next(i for i, x in enumerate(log) if x.startswith("spotify:search"))
-    assert log[opened + 1] == "front 12" and "pressed The Neighbourhood" in log and log[-1] == "show 11 7"
+    with pytest.raises(ValueError, match="play button"):
+        worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
+    assert log == ["searched Sweater Weather The Neighbourhood"]
 
 
 def test_a_minimized_spotify_is_woken_under_everything_and_put_away_again(monkeypatch):

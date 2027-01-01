@@ -1847,3 +1847,12 @@ private/spoken.json: his words to it and its answers. Overheard speech stays in 
 He wants to start chats and check usage by voice. Fully open was rejected: an agent that can press Allow could approve its own
 or another session's commands, which undoes the terminal ban. So approval buttons and enter/space are refused there, and every
 message it sends is shown to him first. Desktop only.
+
+2026-12-31 — Spotify goes through his Claude account, not through its window
+Albums and playlists were done by Claude reading and pressing Spotify's window: up to three minutes, often nothing, and his playlist
+":)  pt.2" can't be found by typing "smiley face part 2". dj.py keeps one small Claude ready that has only the Spotify connector of his
+claude.ai account (Claude Code loads those; the other connections are denied by name after the first start, and so are the tools
+that remove things). Spotify's own Web API would be faster, but needs a developer app he has to register and a second sign-in.
+Without the connector single songs are still pressed behind his windows; spotify: addresses, which brought it up, are gone, and a
+failure is said instead of handed to Claude to try by hand. Windows are now listed by Windows itself: UI Automation asks every
+program for its name, and one frozen program cost 10 s each time (0.02 s now), for all apps. No extension counterpart.

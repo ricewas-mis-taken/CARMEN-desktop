@@ -25,6 +25,19 @@ _NOT_A_SONG = re.compile(r"^(?:a |the |some |my |something|anything|it|that|this
                          r"\b(?:game|video|youtube|playlist|album|podcast|episode|match|round|music|songs)\b", re.I)
 
 
+# More than one song: his playlists, albums, and everything said with "on Spotify" in it
+_MORE = re.compile(r"\b(?:playlists?|albums?|ep|mixtape|liked songs|discography|on (?:my )?spotify|to (?:the |my )?queue|shuffle|(?:like|heart|save) this (?:song|track)|"
+                   r"(?:songs?|music|something|anything|some) (?:by|from|like)|something (?:else|chill|calm|upbeat|hype|sad))\b", re.I)
+_DO_IT = re.compile(r"\b(?:play|put|start|switch|change|go to|go on|shuffle|throw|queue|add|like|heart|save|turn)\b", re.I)
+_NOT_MUSIC = re.compile(r"\b(?:youtube|videos?|movies?|game|photos?|pictures?|task|block|volume|louder|quieter|delete|remove|rename|share)\b", re.I)
+
+
+def _more(said):
+    first = re.sub(_WANT, "", said, flags=re.I)
+    return (len(said) <= 160 and _MORE.search(said) and _DO_IT.search(said) and not _NOT_MUSIC.search(said)
+            and not re.match(r"(?:what|which|how|why|who|when|where|is|are|did|does|do you|have|should)\b", first, re.I))
+
+
 def find(text):
     """(what it is, function that does it and returns what to say), or None if it takes thinking."""
     said = " ".join(str(text or "").split())
@@ -52,6 +65,8 @@ def find(text):
             return "music", lambda what=what: music.control(what)
     if re.match(r"^what(?:'s| is) (?:this song|playing|the song|this song called)" + _END, said, re.I):
         return "music", _what_plays
+    if _more(said):
+        return "song", lambda: music.ask_spotify(said)
     match = _SONG.match(said)
     if match and not _NOT_A_SONG.search(match[1]) and len(match[1]) > 1:
         return "song", lambda: music.play_song(match[1].strip(" .,?!"))
