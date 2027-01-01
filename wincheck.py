@@ -24,31 +24,17 @@ def watch(label, act):
     print("---", label, "| before", a, "| after", list(dict.fromkeys(seen)), flush=True)
 w=hands_worker.Worker(ui, name, run=lambda *a,**k: print("--- HAD TO OPEN IT", a[0][-1], flush=True))
 import threading
-I=ui.PatternId
 h=w._spotify().NativeWindowHandle
-V=lambda t: find("want to play").GetPattern(I.ValuePattern).SetValue(t)
-P=lambda: find("by The Neigh").GetPattern(I.InvokePattern).Invoke()
-LV=lambda t: find("want to play").GetPattern(I.LegacyIAccessiblePattern).SetValue(t)
-LP=lambda: find("by The Neigh").GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction()
-def noact(fn):
-    old=u.GetWindowLongW(h,-20); u.SetWindowLongW(h,-20,old|0x08000000)
-    try: fn(); time.sleep(.3)
-    finally: u.SetWindowLongW(h,-20,old)
-def under(fn):
-    u.ShowWindow(h,4); u.SetWindowPos(h,1,0,0,0,0,0x13); time.sleep(.3)
-    try: fn(); time.sleep(.3)
-    finally: u.ShowWindow(h,7)
-def watch(label, act):
-    u.ShowWindow(h,7); time.sleep(1); reset(); seen=[]; go=[1]; was=w._spotify().Name
+w=hands_worker.Worker(ui, name, run=lambda *a,**k: print("--- HAD TO OPEN IT", a[0][-1], flush=True))
+for state in ("behind","minimized","minimized again","maximized then minimized"):
+    if "maximized" in state: u.ShowWindow(h,3); time.sleep(1)
+    if "minimized" in state: u.ShowWindow(h,7); time.sleep(2)
+    reset(); seen=[]; go=[1]
     def look():
         while go: seen.append(u.GetForegroundWindow()); time.sleep(.003)
-    th=threading.Thread(target=look); th.start(); r="ok"
-    try: act()
-    except Exception as e: r=repr(e)[:80]
-    time.sleep(1); go.clear(); th.join()
-    print("---", label, r, "| only his in front", set(seen)=={note.NativeWindowHandle}, "| minimized", bool(u.IsIconic(h)), "| box", find("want to play").GetPattern(I.ValuePattern).Value, "|", was, "->", w._spotify().Name, flush=True)
-for n in (1,2):
-    watch("noactivate set", lambda: noact(lambda: V("a%d"%n)))
-    watch("noactivate press", lambda: noact(P))
-    watch("under set", lambda: under(lambda: LV("b%d"%n)))
-    watch("under press", lambda: under(LP))
+    th=threading.Thread(target=look); th.start(); t=time.time()
+    try: r=w._play_song("Sweater Weather","The Neighbourhood")
+    except Exception as e: r="Error "+repr(e)[:200]
+    took=round(time.time()-t,1); time.sleep(1); go.clear(); th.join()
+    print("---", state, r, took, "s | title", w._spotify().Name, "| minimized", bool(u.IsIconic(h)), "| only his window in front", set(seen)=={note.NativeWindowHandle}, flush=True)
+u.ShowWindow(h,9); time.sleep(1); print("--- comes back maximized", bool(u.IsZoomed(h)))

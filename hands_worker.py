@@ -1,5 +1,7 @@
 """Uses other Windows apps for hands.py, in its own process: one JSON job per line in, one answer per line out. It goes
 through UI Automation, the list of buttons and fields Windows gives screen readers, so nothing moves the mouse."""
+import ctypes
+import contextlib
 import json
 import re
 import subprocess
@@ -49,8 +51,9 @@ def song_button(named, title, artist):
 
 
 class Worker:
-    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen):
+    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None):
         self._begin = begin
+        self._user32 = user32 or getattr(getattr(ctypes, "windll", None), "user32", None)
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
 
@@ -233,12 +236,16 @@ class Worker:
                 self._sleep(0.4)
                 window = self._spotify()
         if window is not None:
-            boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
-            box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
-            if box and self._quietly(box(), f"{title} {artist}".strip()):
-                seen = self._press_song(window, title, artist, 4.5)
-                if seen is None:
-                    return f"Playing {title}"
+            try:
+                with self._awake(window):
+                    boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
+                    box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
+                    if box and self._quietly(box(), f"{title} {artist}".strip()):
+                        seen = self._press_song(window, title, artist, 4.5)
+                        if seen is None:
+                            return f"Playing {title}"
+            except Exception:
+                seen = []          # it went away or wouldn't be filled in: opened with the song instead
         before = self._ui.GetForegroundControl()
         small = window is None or self._minimized(window)
         try:
@@ -272,6 +279,28 @@ class Worker:
         import os
         path = os.path.join(os.environ.get("APPDATA", ""), "Spotify", "Spotify.exe")
         return path if os.path.exists(path) else ""
+
+    @contextlib.contextmanager
+    def _awake(self, window):
+        """A minimized window can't be pressed without giving it the keyboard. So it is put under every other window for that
+        moment and then minimized again, as large as it was."""
+        user32, handle = self._user32, window.NativeWindowHandle
+        if user32 is None or not self._minimized(window):
+            yield
+            return
+        place = (ctypes.c_uint32 * 11)(44)           # WINDOWPLACEMENT: length, flags, how it is shown, then where
+        known = user32.GetWindowPlacement(handle, place)
+        user32.ShowWindow(handle, 4)                                # shown, without the keyboard
+        user32.SetWindowPos(handle, 1, 0, 0, 0, 0, 0x13)            # at the bottom, not moved, sized or activated
+        try:
+            self._sleep(0.3)
+            yield
+        finally:
+            self._sleep(0.2)
+            user32.ShowWindow(handle, 7)
+            if known:
+                place[2] = 7
+                user32.SetWindowPlacement(handle, place)
 
     def _minimized(self, window):
         try:
