@@ -104,7 +104,7 @@ def words(*parts):
 def live(monkeypatch, tmp_path, isolate_state):
     made = []
 
-    def warm(folder=None):
+    def warm(folder=None, kind="quick"):
         return made[0]
     monkeypatch.setattr(quick, "warm", warm)
     monkeypatch.setattr(quick.shutil, "which", lambda name: "claude")
@@ -165,7 +165,7 @@ def test_an_old_claude_code_gets_the_plain_start(monkeypatch, tmp_path):
     monkeypatch.undo()
     monkeypatch.setattr(quick, "RULES_PATH", str(tmp_path / "r.txt"))
     monkeypatch.setattr(quick.shutil, "which", lambda name: "claude")
-    monkeypatch.setattr(quick, "_live", None)
+    monkeypatch.setattr(quick, "_live", {})
     started = []
 
     class Dead:
@@ -176,8 +176,59 @@ def test_an_old_claude_code_gets_the_plain_start(monkeypatch, tmp_path):
 
         def kill(self):
             pass
-    monkeypatch.setattr(quick, "Live", lambda folder, plain=False: started.append(plain) or type("L", (), {
+    monkeypatch.setattr(quick, "Live", lambda folder, plain=False, kind="quick": started.append(plain) or type("L", (), {
         "alive": False, "turns": 0, "folder": folder, "day": quick.datetime.now().date(), "close": lambda self: None})())
     quick.warm(str(tmp_path))
     quick.warm(str(tmp_path))
     assert started == [False, True]
+
+
+def test_hard_questions_go_to_the_stronger_one():
+    for text in ("why does my binary search loop forever", "explain SHM energy", "should I do physics or calc first"):
+        assert quick.hard(text)
+    for text in ("what do I have next", "how is the Qualcomm stock today", "push that back ten minutes", "how old is LeBron"):
+        assert not quick.hard(text)
+
+
+def test_a_price_is_looked_up_before_claude_is_asked():
+    import facts
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if "search" in url:
+            return {"quotes": [{"symbol": "QCOM", "shortname": "QUALCOMM", "quoteType": "EQUITY"}]}
+        return {"chart": {"result": [{"meta": {"regularMarketPrice": 99.0, "chartPreviousClose": 100.0, "currency": "USD", "regularMarketTime": 1798750800}}]}}
+    assert "QUALCOMM: 99.00 USD, -1.00% on the day" in facts.look_up("how is the Qualcomm stock today?", get)
+    assert "q=Qualcomm" in asked[0]
+    asked.clear()
+    facts.look_up("How how was the stock market today?", get)
+    assert len(asked) == 3 and not any("search" in u for u in asked)
+    assert facts.look_up("How's NASDAQ today ?", get).count("99.00") == 1
+    assert facts.look_up("what do I have next", get) == "" and facts.look_up("how is the market", lambda u: 1 / 0) == ""
+
+
+# --- what he asks for goes in ---
+
+def at(hour, minute=0):
+    from datetime import datetime
+    return datetime(2026, 12, 31, hour, minute)
+
+
+def full_evening():
+    b = lambda i, title, start, end: {"id": i, "title": title, "todo": "", "start": start, "end": end, "sites": [], "apps": []}
+    return [b("t", "Three Logos", at(18, 25), at(18, 48)), b("p", "Physics", at(18, 48), at(19, 28)), b("h", "Hoofball", at(19, 28), at(20, 18)), b("x", "BREAK", at(20, 18), at(20, 28)),
+            b("k", "Kayaking", at(20, 28), at(21, 33)), b("s", "TypeSense", at(21, 33), at(22, 55)), b("f", "Free time: New Year's Eve", at(22, 55), at(23, 59))]
+
+
+def test_anki_goes_in_even_on_a_full_evening():
+    now = at(18, 34)
+    new, anki = coach.make_room(full_evening(), "Chinese Anki", "", 15, None, now)
+    times = {b["title"]: (f"{b['start']:%H:%M}", f"{b['end']:%H:%M}") for b in new}
+    assert times["Chinese Anki"] == ("22:55", "23:10") and times["Free time: New Year's Eve"] == ("23:10", "23:59") and times["Physics"] == ("18:48", "19:28")
+    assert coach.make_room(full_evening(), "Anki", "", 15, at(23, 0), now)[1]["start"] == at(22, 55)
+    gap = [b for b in full_evening() if b["id"] != "k"]
+    assert coach.make_room(gap, "Anki", "", 15, None, now)[1]["start"] == at(20, 28)
+    late = full_evening()[:-1] + [{**full_evening()[-1], "id": "w", "title": "More work", "end": at(23, 59)}]
+    late[3]["end"] = late[3]["start"] + (at(1, 20) - at(1))
+    assert coach.make_room(late, "Anki", "", 15, None, now)[1]["start"] == at(20, 18)

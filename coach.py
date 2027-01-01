@@ -284,6 +284,66 @@ def change_plan(blocks, changes, now, running_id=None):
     return new
 
 
+def make_room(blocks, title, todo, minutes, wish, now):
+    """(new plan, the block) for something he asked for himself: at the time he wants if that works, else in the first gap, else
+    between the last work and his evening, which then starts later, else out of the longest break. None only when nothing is left."""
+    length = timedelta(minutes=minutes)
+    soon = (now + timedelta(minutes=2)).replace(second=0, microsecond=0)
+    left = sorted((b for b in blocks if b["end"] > now), key=lambda b: b["start"])
+    evening = left[-1] if left and plan_inbox.is_rest(left[-1]) and not _is_break(left[-1]) and left[-1]["start"] > now else None
+    starts = [max(wish, soon)] if wish else []
+    at = max([b["end"] for b in left if b["start"] <= now] + [soon])
+    for b in left:
+        if b["start"] > now:
+            if b["start"] - at >= length:
+                starts.append(at)
+            at = max(at, b["end"])
+
+    def add(start):
+        return change_plan(blocks, [{"do": "add", "title": title, "todo": todo, "start": f"{start:%H:%M}", "minutes": minutes}], now)
+
+    def mine(new):
+        return next(b for b in new if str(b["id"]).startswith(f"coach-{now:%H%M%S}"))
+    late = bool(wish and evening and wish >= evening["start"])
+    for start in [] if late else starts:
+        new = add(start)
+        if new is not None:
+            return new, mine(new)
+    block = {"id": f"coach-{now:%H%M%S}-{len(blocks)}", "title": title[:80], "todo": todo[:500], "sites": [], "apps": []}
+    last = max([b["end"] for b in left if b is not evening] + [soon])
+    start = max(last, evening["start"]) if evening else last
+    if start + length <= now.replace(hour=23, minute=59, second=0, microsecond=0):
+        block.update(start=start, end=start + length)
+        rest = [dict(b) for b in blocks]
+        for b in list(rest):
+            if evening and str(b["id"]) == str(evening["id"]):
+                b["start"] = block["end"]
+                if b["end"] - b["start"] < timedelta(minutes=10):
+                    rest.remove(b)
+        return sorted(rest + [block], key=lambda b: b["start"]), block
+    breaks = [b for b in left if _is_break(b) and b["start"] > now and b["end"] - b["start"] >= length]
+    if breaks:
+        taken = max(breaks, key=lambda b: b["end"] - b["start"])
+        block.update(start=taken["start"], end=taken["start"] + length)
+        rest = [dict(b) for b in blocks if str(b["id"]) != str(taken["id"])]
+        if taken["end"] - block["end"] >= timedelta(minutes=5):
+            rest.append({**taken, "start": block["end"]})
+        return sorted(rest + [block], key=lambda b: b["start"]), block
+    return None
+
+
+def put_in(title, todo, minutes, wish=None):
+    """Adds it to today wherever it goes and saves the plan. Returns when it starts, or None."""
+    import plan_brain
+    folder, now = plan_inbox.plan_folder(), datetime.now()
+    with plan_inbox.CHANGING:
+        found = make_room(plan_inbox.load_blocks(folder, now), title, todo, minutes, wish, now)
+        if found is None:
+            return None
+        plan_brain.save_plan(folder, found[0], now)
+    return found[1]["start"]
+
+
 # (gap kept between two blocks, shortest break) in minutes: a full day gives up gaps first, then break time
 _ROOM = ((10, None), (5, None), (5, 10), (0, 10))
 

@@ -46,7 +46,9 @@ def isolate_planner_chat(tmp_path, monkeypatch):
 
     def no_claude(*a, **k):
         raise RuntimeError("no Claude in tests")
-    monkeypatch.setattr(quick, "_live", None)
+    monkeypatch.setattr(quick, "_live", {})
+    import facts
+    monkeypatch.setattr(facts, "_get", no_claude)
     monkeypatch.setattr(quick, "RULES_PATH", str(tmp_path / "planner_chat" / "quick_rules.txt"))
     monkeypatch.setattr(quick, "warm", no_claude)
     import voice

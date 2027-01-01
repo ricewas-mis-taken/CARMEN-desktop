@@ -1762,3 +1762,11 @@ playing. Questions are answered by silent web search; pages open only when he sa
 It asks first only for what reaches other people, costs money or can't be undone. Before, "Join", "Accept", "Yes" and every
 Enter asked. Rejected: Spotify's own API (he would have to register an app) and a hidden browser for pages that need his
 sign-in (it would not be signed in); the extension could read those in a background tab, which is not built yet.
+
+2026-12-31 — Smarter answers: decide, fetch the numbers first, and two awake Claudes
+From his log: it sent him to Yahoo Finance for a price, and took four tries to add 15 minutes of Anki because nothing new may
+land after his evening. What he asks for himself now always goes in (coach.make_room): his time, a gap, the end of the day
+with the evening starting later, then a break. That rule stays for what Claude thinks of by itself. Prices are fetched in
+Carmen before Claude is asked (Yahoo's public numbers). The instructions carry examples from his own talks of a bad and a
+good answer. Questions that need working out (why, code, school, screens, planning) go to a second open process with a
+stronger model; the rest stays on the fast one. Rejected: the strong one for everything (slower for "what's next").

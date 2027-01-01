@@ -16,7 +16,8 @@ HELP = (
     "add_board(name, importance 1-10), finish_board(name), set_importance(name, importance), delete_board(name), "
     "rename_board(name, to), add_note(text), edit_note(text, to), remove_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
     "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
-    "add_block(title, start, minutes, todo, day 'YYYY-MM-DD' if not today), remove_block(title) for today's plan, "
+    "add_block(title, minutes, start, todo, day 'YYYY-MM-DD' if not today; leave start out and Carmen finds the place, at the end of the "
+    "day too: his evening then starts later), remove_block(title) for today's plan, "
     "open_url(url), search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), play_song(title, artist: the original one unless he names another), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something about him in the brain, "
@@ -78,7 +79,15 @@ def _block(do, a, confirm):
     if not folder:
         raise ValueError("this computer has no plan folder")
     if do == "add_block":
-        title = str(a["title"])[:80]
+        title, minutes = str(a["title"])[:80], int(a["minutes"])
+        if not a.get("day") or str(a["day"]) == f"{now:%Y-%m-%d}":
+            if not 1 <= minutes <= plan_inbox.MAX_BLOCK_MINUTES:
+                raise ValueError(f"{minutes} minutes is no block")
+            wish = datetime.combine(now.date(), datetime.strptime(str(a["start"]), "%H:%M").time()) if a.get("start") else None
+            start = coach.put_in(title, str(a.get("todo") or ""), minutes, wish)
+            if start is None:
+                raise ValueError(f"there is no {minutes} minutes left today for {title}")
+            return f"Added {title} at {start:%H:%M}"
         change = {"do": "add", "title": title, "todo": str(a.get("todo") or ""), "start": str(a["start"]), "minutes": int(a["minutes"])}
         if a.get("day"):
             change["day"] = str(a["day"])
