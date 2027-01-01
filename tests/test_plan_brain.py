@@ -54,3 +54,16 @@ def test_reviews_coming_up_get_a_block_one_a_day_most_overdue_first(monkeypatch)
     monkeypatch.setattr(plan_actions, "execute", lambda actions: asked.append(actions[0]) or ["Added it"])
     plan_brain.plan_reviews("folder", now)
     assert [(a["title"], a["day"]) for a in asked] == [("USACO review: Old", "2027-01-03"), ("USACO review: Soon", "2027-01-04")]
+
+
+def test_the_parents_get_times_and_names_only_and_only_when_they_change(monkeypatch):
+    from datetime import datetime, timedelta
+    import plan_inbox, schedule_inbox
+    now = datetime(2027, 1, 1, 12)
+    block = {"title": "Physics", "todo": "secret", "start": now, "end": now + timedelta(minutes=50)}
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: "f")
+    monkeypatch.setattr(plan_inbox, "load_blocks", lambda folder, day: [block] if day.date() == now.date() else [])
+    monkeypatch.setattr(schedule_inbox, "_published", {"days": None})
+    sent = []
+    assert schedule_inbox.publish(lambda path, body: sent.append((path, body)), now) and not schedule_inbox.publish(lambda *a: 1 / 0, now)
+    assert sent == [("plan", {"days": {"2027-01-01": [{"s": "12:00", "e": "12:50", "t": "Physics"}]}})]

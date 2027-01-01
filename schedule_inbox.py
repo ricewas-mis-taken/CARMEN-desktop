@@ -403,12 +403,35 @@ def _consider(what):
     return coach._consider(what, session_manager, datetime.now(), coach.ask)
 
 
+_published = {"days": None}
+SHOWN_DAYS = 14
+
+
+def publish(call=_call, now=None):
+    """The real plan, for the parents' page: times and block names, nothing else. Sent only when it changed."""
+    import plan_inbox
+    folder = plan_inbox.plan_folder()
+    if not folder:
+        return False
+    midnight = (now or datetime.now()).replace(hour=0, minute=0, second=0, microsecond=0)
+    days = {}
+    for day in (midnight + timedelta(days=n) for n in range(SHOWN_DAYS)):
+        blocks = plan_inbox.load_blocks(folder, day)
+        if blocks:
+            days[f"{day:%Y-%m-%d}"] = [{"s": f"{b['start']:%H:%M}", "e": f"{b['end']:%H:%M}", "t": b["title"][:80]} for b in blocks]
+    if days == _published["days"]:
+        return False
+    call("plan", {"days": days})
+    _published["days"] = days
+    return True
+
+
 def start(stop_event, notify=None):
     def run():
         while not stop_event.wait(5):
             if os.path.exists(LINK_PATH):
                 _wake.clear()
-                for step in (lambda: check(notify=notify), lambda: replan(_consider)):
+                for step in (lambda: check(notify=notify), lambda: replan(_consider), publish):
                     try:
                         step()
                     except Exception:
