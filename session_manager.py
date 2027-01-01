@@ -546,6 +546,11 @@ def is_review_block(session):
     return session.get("reviewProblemId") is not None and session.get("source") in BLOCK_SOURCES
 
 
+def is_block(session):
+    """True for a session that is a block of work of its own: End asks how it went, and its time counts as the block's."""
+    return session.get("source") == "plan" or is_review_block(session)
+
+
 def set_review(problem):
     """Marks the running planned block as the review of this problem, so the Review page times and finishes it."""
     with _lock:

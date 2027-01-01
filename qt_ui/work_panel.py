@@ -23,6 +23,8 @@ def _ease(x):
 
 
 class WorkPanel(QWidget):
+    linger = None            # seconds, when not the usual
+
     def __init__(self):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
@@ -43,7 +45,7 @@ class WorkPanel(QWidget):
     # --- what it shows ---
 
     def refresh(self):
-        now, items = time.monotonic(), work_list.items()
+        now, items = time.monotonic(), self._read()
         if not items:
             return self._leave()
         if [i["text"] for i in items][:1] != [i["text"] for i in self._items][:1]:
@@ -61,6 +63,18 @@ class WorkPanel(QWidget):
             self._come()
         self._timer.start()
         self.update()
+
+    # what another card of this kind changes
+    def _read(self):
+        return work_list.items()
+
+    def _halt(self):
+        hands.stop()
+
+    def _heading(self):
+        if self._finished and all(i["state"] == "done" for i in self._items):
+            return "All done"
+        return "Finished" if self._finished else "Working on it"
 
     def _font(self, size, bold=False):
         font = self.font()
@@ -131,7 +145,7 @@ class WorkPanel(QWidget):
     def _tick(self):
         done = sum(i["state"] in ("done", "failed", "left") for i in self._items) / max(1, len(self._items))
         self._bar += (done - self._bar) * 0.16
-        if self._finished and time.monotonic() - self._finished > LINGER and not self.underMouse():
+        if self._finished and time.monotonic() - self._finished > (self.linger or LINGER) and not self.underMouse():
             self._leave()
         self._fit()
         self.update()
@@ -151,8 +165,7 @@ class WorkPanel(QWidget):
         finished = [i for i in self._items if i["state"] in ("done", "failed", "left")]
         p.setPen(QColor(INK))
         p.setFont(self._font(16, True))
-        p.drawText(QRectF(PAD, 16, 190, 28), Qt.AlignVCenter, "All done" if self._finished and all(i["state"] == "done" for i in self._items) else
-                   "Finished" if self._finished else "Working on it")
+        p.drawText(QRectF(PAD, 16, 190, 28), Qt.AlignVCenter, self._heading())
         p.setFont(self._font(14))
         p.setPen(QColor(INK if self._over_button else SOFT))
         p.drawText(self._button(), Qt.AlignRight | Qt.AlignVCenter, "Close" if self._finished else "Stop")
@@ -239,7 +252,7 @@ class WorkPanel(QWidget):
         if self._finished:
             self._leave()
         else:
-            hands.stop()
+            self._halt()
 
 
 def show():

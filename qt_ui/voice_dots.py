@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QWidget
 
 import voice
 
-WIDTH, HEIGHT, MARGIN = 132, 64, 26
+WIDTH, HEIGHT, MARGIN = 132, 64, 74          # room under it for the line of what it is doing
 BARS = 9
 SHAPE = (0.35, 0.55, 0.78, 0.95, 1.0, 0.95, 0.78, 0.55, 0.35)        # the middle moves most
 LOOK_MS, DRAW_MS = 90, 16

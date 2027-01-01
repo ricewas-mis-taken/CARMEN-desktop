@@ -1,13 +1,17 @@
-"""The strip at the top of the screen while Claude uses a window: what it is using, and Stop. Esc twice stops it too."""
+"""The strip right under the three dots while Claude uses a window or directs his chats: one line of what, and Stop.
+Esc twice stops it too."""
 import sys
 import time
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 import hands
+import mission
 
+BOTTOM = 14                      # from the bottom of the screen; the dots sit just above
+WORDS = 520                      # a longer line is cut with an ellipsis
 _window = None
 
 
@@ -32,7 +36,16 @@ class HandsStrip(QWidget):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
         self._keys, self._esc, self._held = QTimer(self), 0.0, False
+        self._screen = None
         self._keys.timeout.connect(self._escape)
+
+    def paintEvent(self, _event):
+        p = QPainter(self)                       # a see-through window paints no stylesheet background of its own
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#231B52"))
+        p.drawRoundedRect(self.rect(), 12, 12)
+        p.end()
 
     def _escape(self):
         if sys.platform != "win32":
@@ -49,27 +62,34 @@ class HandsStrip(QWidget):
         self._held = down
 
     def _stop(self):
-        hands.stop()
+        if mission.doing:
+            mission.stop()
+        if hands.doing or not mission.doing:
+            hands.stop()
         self.label.setText("Stopping")
 
     def refresh(self):
-        if not hands.doing:
+        line = hands.doing or mission.doing
+        if not line:
             self._timer.stop()
             self._keys.stop()
             self.hide()
             return
-        if not hands._stop.is_set():
-            self.label.setText(hands.doing)
+        if not (hands.doing and hands._stop.is_set()):
+            self.label.setText(self.label.fontMetrics().elidedText(" ".join(line.split()), Qt.ElideRight, WORDS))
         self.adjustSize()
-        area = QGuiApplication.primaryScreen().availableGeometry()
-        self.move(area.center().x() - self.width() // 2, area.top() + 12)
+        if not self.isVisible() or self._screen is None:          # where the dots came up, and it stays there
+            self._screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
+        area = self._screen.availableGeometry()
+        self.move(area.center().x() - self.width() // 2, area.bottom() - self.height() - BOTTOM)
 
 
 def show():
     global _window
     if _window is None:
         _window = HandsStrip()
-    hands.doing = hands.doing or "Claude is on it"
+    if not mission.doing:
+        hands.doing = hands.doing or "Claude is on it"
     _window.stop.setEnabled(True)
     _window.refresh()
     _window.show()

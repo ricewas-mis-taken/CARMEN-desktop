@@ -127,6 +127,11 @@ def start_review(sessions=None):
     return bool(problem) and sessions.set_review(problem)
 
 
+def _was_block(entry):
+    """A finished session that was a block: the plan's, or a review however it was started."""
+    return entry.get("source") == "plan" or (entry.get("source") in ("task", "manual") and bool(entry.get("reviewProblemName")))
+
+
 def seconds_before(title, start, day=None):
     """Time already put into the same block earlier today (it was cut in two, or got more minutes)."""
     import session_history
@@ -134,7 +139,7 @@ def seconds_before(title, start, day=None):
     day = day or start[:10]
     return sum(tasks_store.worked_seconds(e["startTime"], e["endTime"], e.get("violationLog")) + e.get("carriedSeconds", 0)
                for e in session_history.load_all()
-               if e.get("source") == "plan" and e.get("eventTitle") == title and e.get("endTime")
+               if _was_block(e) and e.get("eventTitle") == title and e.get("endTime")
                and str(e.get("startTime", "")).startswith(day) and e["startTime"] < start)
 
 
@@ -161,5 +166,5 @@ def log_review(problem, entry, alone):
 
 def last_session():
     import session_history
-    plans = [e for e in session_history.load_all() if e.get("source") == "plan" and e.get("endTime")]
+    plans = [e for e in session_history.load_all() if _was_block(e) and e.get("endTime")]
     return max(plans, key=lambda e: e["endTime"]) if plans else None

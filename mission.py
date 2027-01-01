@@ -25,6 +25,45 @@ SHOWN = 30
 TAIL = 300_000                   # bytes from the end of a transcript
 _lock = threading.Lock()
 
+# what the order in hand shows: one line under the dots, and the chats it touches in the card
+doing = ""
+items = []                       # [{"text": chat title, "state": "waiting" | "doing" | "done" | "failed" | "left", "note"}]
+listener = None                  # called without arguments after every change
+_halt = threading.Event()
+_mine = threading.local()        # this thread is working on an order, so Stop may end its Claude
+_running = set()
+
+
+def _show(line=None):
+    global doing
+    if line is not None:
+        doing = line
+    if listener:
+        try:
+            listener()
+        except Exception:
+            logger.warning("mission could not be shown", exc_info=True)
+
+
+def stop():
+    """Stop on the strip or the card: what is not sent yet is not sent."""
+    _halt.set()
+    for process in list(_running):
+        process.kill()
+
+
+def _stoppable(command, input, timeout, **options):
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
+    _running.add(process)
+    try:
+        out, err = process.communicate(input, timeout)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise
+    finally:
+        _running.discard(process)
+    return subprocess.CompletedProcess(command, process.returncode, out, err)
+
 
 def _records():
     """The desktop app's own notes on its chats. Only read."""
@@ -46,9 +85,13 @@ def _claude(args, text="", cwd=None, seconds=120, run=subprocess.run):
     if not exe:
         raise ValueError("Claude Code is not on this computer")
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    options = {"cwd": cwd, "env": env, "text": True, "encoding": "utf-8", "errors": "replace",
+               "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
     try:
-        done = run([exe, *args], input=text, cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8",
-                   errors="replace", timeout=seconds, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if run is subprocess.run and getattr(_mine, "order", False):
+            done = _stoppable([exe, *args], text, seconds, **options)
+        else:
+            done = run([exe, *args], input=text, capture_output=True, timeout=seconds, **options)
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ValueError(f"Claude did not answer: {type(e).__name__}") from None
     if done.returncode != 0:
@@ -201,28 +244,57 @@ _RULES = (
 
 def direct(order, confirm=None, run=subprocess.run, rows=None):
     """Does his order. Returns what to tell him."""
-    rows = chats(run) if rows is None else rows
-    seen = []
-    for i, c in enumerate(rows):
-        asked, said = tail(c["id"]) if i < 12 else ("", "")
-        seen.append({"id": c["id"], "title": c["title"], "folder": c["cwd"], "status": c["status"], "he_asked": asked, "it_said": said})
-    plan = _json_in(_claude(["-p", "--tools", "", "--strict-mcp-config", "--model", DIRECTOR, "--no-session-persistence"],
-                            f"{_RULES}\nThe chats:\n{json.dumps(seen)}\n\nHis order: {order}", seconds=300, run=run))
-    if plan is None:
-        raise ValueError("the director didn't answer in a form I can use")
-    by_id, did = {c["id"]: c for c in rows}, []
-    for item in plan.get("send") or []:
-        chat = by_id.get(item.get("id"))
-        try:
-            did.append(tell(chat, item.get("text"), confirm, run) if chat else "One message named a chat that isn't there")
-        except ValueError as e:
-            did.append(f"{chat['title']}: {e}")
-    for item in plan.get("new") or []:
-        try:
-            did.append(start_chat(item.get("folder"), item.get("name"), item.get("prompt"), rows, run))
-        except ValueError as e:
-            did.append(str(e))
-    return " ".join([str(plan.get("say") or "").strip(), *(f"{d}." for d in did)]).strip() or "Nothing to do."
+    global items
+    _halt.clear()
+    items = []
+    try:
+        _show("Looking at your chats")
+        rows = chats(run) if rows is None else rows
+        seen = []
+        for i, c in enumerate(rows):
+            asked, said = tail(c["id"]) if i < 12 else ("", "")
+            seen.append({"id": c["id"], "title": c["title"], "folder": c["cwd"], "status": c["status"], "he_asked": asked, "it_said": said})
+        _show("Deciding which chats to tell")
+        plan = _json_in(_claude(["-p", "--tools", "", "--strict-mcp-config", "--model", DIRECTOR, "--no-session-persistence"],
+                                f"{_RULES}\nThe chats:\n{json.dumps(seen)}\n\nHis order: {order}", seconds=300, run=run))
+        if plan is None:
+            raise ValueError("the director didn't answer in a form I can use")
+        by_id, did = {c["id"]: c for c in rows}, []
+        jobs = []                                            # (title, kind, item)
+        for item in plan.get("send") or []:
+            chat = by_id.get(item.get("id"))
+            if chat:
+                jobs.append((chat["title"], chat, item))
+            else:
+                did.append("One message named a chat that isn't there")
+        jobs += [(str(item.get("name")), None, item) for item in plan.get("new") or []]
+        kept = _cache()
+        if jobs:
+            items = [{"text": title, "state": "waiting", "note": kept.get((chat or {}).get("id"), {}).get("line", "")}
+                     for title, chat, _item in jobs]
+        else:                                                # a question about them: show what each one is
+            lines = blurbs(rows[:6], run)
+            items = [{"text": c["title"], "state": "left", "note": lines[c["id"]]} for c in rows[:6]]
+        _show()
+        for row, (title, chat, item) in zip(items, jobs):
+            if _halt.is_set():
+                row["state"] = "left"
+                continue
+            row["state"] = "doing"
+            _show(f"{'Directing' if chat else 'Starting'} {title} chat")
+            try:
+                result = (tell(chat, item.get("text"), confirm, run) if chat
+                          else start_chat(item.get("folder"), item.get("name"), item.get("prompt"), rows, run))
+                row.update(state="done", note=result)
+                did.append(result)
+            except ValueError as e:
+                row.update(state="left" if _halt.is_set() else "failed", note="Stopped" if _halt.is_set() else str(e))
+                did.append(f"{title}: {row['note']}")
+        if _halt.is_set():
+            did.append("Stopped there")
+        return " ".join([str(plan.get("say") or "").strip(), *(f"{d}." for d in did)]).strip() or "Nothing to do."
+    finally:
+        _show("")
 
 
 def later(order, say=None):
@@ -230,10 +302,11 @@ def later(order, say=None):
     def work():
         import assistant
         import coach
+        _mine.order = True
         try:
             text = direct(order, confirm=assistant.ask_him)
         except ValueError as e:
-            text = f"Mission control couldn't: {e}."
+            text = "Stopped." if _halt.is_set() else f"Mission control couldn't: {e}."
         except Exception:
             logger.warning("mission", exc_info=True)
             text = "Mission control hit a problem."

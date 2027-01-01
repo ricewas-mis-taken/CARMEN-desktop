@@ -112,7 +112,7 @@ class FinishCard(QWidget):
 
     def _end(self, reason):
         status = session_manager.get_status()
-        if status.get("isActive") and status.get("source") == "plan" and status.get("eventTitle") == self.block_title:
+        if status.get("isActive") and session_manager.is_block(status) and status.get("eventTitle") == self.block_title:
             session_manager.end_session(end_type="manual", reason=reason)
             import sys
             lessons = sys.modules.get("qt_ui.lesson_window")
@@ -148,7 +148,7 @@ class FinishCard(QWidget):
                                                         ("Close", False, self.close)]])
             return
         status = session_manager.get_status()
-        if status.get("isActive") and status.get("source") == "plan" and status.get("eventTitle") != self.block_title:
+        if status.get("isActive") and session_manager.is_block(status) and status.get("eventTitle") != self.block_title:
             session_manager.end_session("manual", plan_inbox.MOVED)      # the next one had begun: it moves back instead
         block_end.save(made[0], now, begin=made[1])
         self.close()
@@ -225,7 +225,7 @@ def _open(title, step, activate):
 def end_running():
     """Handles End for a planned block. False when what is running isn't one, so the usual End applies."""
     status = session_manager.get_status()
-    if not (status.get("isActive") and status.get("source") == "plan" and plan_inbox.plan_folder()):
+    if not (status.get("isActive") and session_manager.is_block(status) and plan_inbox.plan_folder()):
         return False
     _open(status.get("eventTitle") or "this block", "ask_end", True)
     return True

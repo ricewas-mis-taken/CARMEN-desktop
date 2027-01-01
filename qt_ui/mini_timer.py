@@ -412,7 +412,7 @@ class MiniTimer(QWidget):
 
     def _hint_end(self):
         item = self._current()
-        if item is not None and item["kind"] == "session" and item["view"].get("source") == "plan":
+        if item is not None and item["kind"] == "session" and session_manager.is_block(item["view"]):
             self._end_timer()                   # it asks first, so one press is enough
             return
         self._hint = True
@@ -466,7 +466,7 @@ class MiniTimer(QWidget):
         self._button.setText(action)
         self._button.setEnabled(can_act)
         self._end.setEnabled(self._can_end)
-        planned = item is not None and item["kind"] == "session" and item["view"].get("source") == "plan"
+        planned = item is not None and item["kind"] == "session" and session_manager.is_block(item["view"])
         self._end.setText("Done" if planned else "End")
         self._end.setToolTip("" if self._can_end or item is None else "Resume this review to end it")
         many = len(self._items) > 1

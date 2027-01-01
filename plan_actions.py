@@ -32,7 +32,7 @@ HELP = (
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, notifications, focus, tasks, board, review, "
-    "scribe, screentime, history, openings, carmen, mission), teach(topic) which opens a lesson window that teaches him: use it "
+    "scribe, screentime, history, openings, carmen), teach(topic) which opens a lesson window that teaches him: use it "
     "whenever he wants to learn something, do not teach here, and put what to cover in topic (look it up in "
     "the notes first). Names must match CARMEN board.md, or the list of appointments. "
     "An appointment (a block called Appointment, Dinner and so on that is not in the plan file) can only be changed with "

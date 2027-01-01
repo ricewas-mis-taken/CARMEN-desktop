@@ -161,5 +161,8 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
     failed = [r for r in results if r.startswith(("Could not", "Kept"))]
     if failed:                               # what really happened beats what was announced
         said = "; ".join(failed) + "."
+        if put is _quick:                    # in its own words, not Carmen's error text
+            worded, again = step(folder, f"That did not happen: {said}")
+            said = plan_actions.split(again)[0] or said if worded else said
     said = said or "; ".join(results) or "Done."
     return said, not said.rstrip().endswith("?")
