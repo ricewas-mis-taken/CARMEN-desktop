@@ -8,10 +8,14 @@ ui.Logger.SetLogFile(""); u=ctypes.windll.user32
 W=hands_worker.Worker(ui, hands_worker._process_name)
 def pids(): return [l.split()[1] for l in subprocess.run("tasklist /fi \"imagename eq Discord.exe\" /nh",shell=True,capture_output=True,text=True).stdout.splitlines() if "Discord" in l]
 def wins(): return [(w.Name,w.NativeWindowHandle) for w in W._open_windows() if hands_worker._process_name(w.ProcessId).lower().startswith("discord")]
-for i in range(40):
-    time.sleep(5)
-    if any("updater" not in n.lower() and n for n,_ in wins()): break
-    if i==15: subprocess.Popen(os.path.expandvars(r"%LOCALAPPDATA%\Discord\Update.exe --processStart Discord.exe"))
+for i in range(60):
+    time.sleep(5); n=wins()
+    if i%6==0: print("--- wait", i*5, n, len(pids()), flush=True)
+    if any(x[0]=="discord" for x in n):
+        subprocess.run(["taskkill","/f","/im","Discord.exe"],capture_output=True); time.sleep(3)
+        subprocess.Popen(os.path.expandvars(r"%LOCALAPPDATA%\Discord\Update.exe --processStart Discord.exe")); time.sleep(20)
+    if any(x[0] and "updater" not in x[0].lower() and x[0]!="discord" for x in n): break
+    if i==25: print("--- dir", os.listdir(os.path.expandvars(r"%LOCALAPPDATA%\Discord")) if os.path.exists(os.path.expandvars(r"%LOCALAPPDATA%\Discord")) else None); subprocess.Popen(os.path.expandvars(r"%LOCALAPPDATA%\Discord\Update.exe --processStart Discord.exe"))
 time.sleep(12); print("--- windows", wins(), len(pids()))
 subprocess.Popen(["notepad.exe"]); time.sleep(3)
 N=next(w for w in W._open_windows() if "Notepad" in w.Name).NativeWindowHandle
