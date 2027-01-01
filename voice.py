@@ -122,7 +122,9 @@ def start():
         except Exception as e:
             logger.info("no quick Claude: %s", e)
         try:
+            import dj
             import music
+            dj.prepare()
             music.prepare()
         except Exception:
             logger.info("no media controls", exc_info=True)

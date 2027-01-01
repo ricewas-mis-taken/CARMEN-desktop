@@ -99,6 +99,14 @@ class Previews:
         u.DestroyWindow(window)
 
 
+class Shallow:
+    """A window as far as Windows knows it, without asking the program behind it anything."""
+    ControlTypeName = "WindowControl"
+
+    def __init__(self, handle, name, pid):
+        self.NativeWindowHandle, self.Name, self.ProcessId = handle, name, pid
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None, previews=Previews):
         self._make_previews, self._previews = previews, None
@@ -110,9 +118,35 @@ class Worker:
 
     # --- finding a window ---
 
+    def _open_windows(self):
+        """Every window, front first. Asked from Windows itself: through UI Automation each window is asked for its name, and one
+        program that hangs held up everything Claude did."""
+        user32 = self._user32
+        if user32 is None or not hasattr(self._ui, "ControlFromHandle"):
+            return self._ui.GetRootControl().GetChildren()
+        out, title, cloaked = [], ctypes.create_unicode_buffer(300), ctypes.c_int()
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p)
+        def each(handle, _):
+            if user32.IsWindowVisible(handle) and not user32.IsHungAppWindow(handle):
+                ctypes.windll.dwmapi.DwmGetWindowAttribute(ctypes.c_void_p(handle), 14, ctypes.byref(cloaked), 4)
+                if not cloaked.value and user32.GetWindowTextW(handle, title, 300):
+                    out.append(Shallow(handle, title.value, self._owner(handle)))
+            return 1
+        user32.EnumWindows(each, 0)
+        return out
+
+    def _owner(self, handle):
+        pid = ctypes.c_ulong()
+        self._user32.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+        return pid.value
+
+    def _whole(self, window):
+        return self._ui.ControlFromHandle(window.NativeWindowHandle) if isinstance(window, Shallow) else window
+
     def _windows(self, blocked):
         out = []
-        for w in self._ui.GetRootControl().GetChildren():
+        for w in self._open_windows():
             title, app = (w.Name or "").strip(), self._process(w.ProcessId)
             if title and title != "Program Manager" and w.ControlTypeName in ("WindowControl", "PaneControl"):
                 out.append((w, title, app, self._refused(app, title, blocked)))
@@ -137,7 +171,7 @@ class Worker:
         window, _title, _app, no = found[0]          # the frontmost one of them
         if no:
             raise ValueError(no)
-        return window
+        return self._whole(window)
 
     # --- jobs ---
 
@@ -155,6 +189,10 @@ class Worker:
             return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
+        if what == "start_spotify":
+            if self._spotify() is None:
+                self._start_spotify()
+            return {"said": "Spotify is open"}
         if what == "close_app":
             window = self._window(app, blocked)
             pattern = window.GetPattern(self._ui.PatternId.WindowPattern)
@@ -285,6 +323,9 @@ class Worker:
 
     def _front(self):
         try:
+            if self._user32 is not None and hasattr(self._ui, "ControlFromHandle"):
+                handle = self._user32.GetForegroundWindow()
+                return Shallow(handle, "", self._owner(handle)) if handle else None
             return self._ui.GetForegroundControl()
         except Exception:
             return None
@@ -355,7 +396,7 @@ class Worker:
         quick = {"waitTime": 0.05} if self._user32 is not None else {}
         for bring in (window.SetActive, window.SetFocus):    # Windows often refuses the first from a background program
             bring(**quick)
-            front = self._ui.GetForegroundControl()
+            front = self._front()
             if front and front.NativeWindowHandle == window.NativeWindowHandle:
                 return
         raise ValueError("that window didn't come to the front, so I didn't type")
@@ -435,56 +476,39 @@ class Worker:
             self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
 
+    def _start_spotify(self):
+        program = self._spotify_program()
+        if not program:
+            self._open("Spotify", [])
+        elif self._user32 is not None:
+            self._start_unseen(lambda: self._begin([program, "--minimized"]))
+        else:
+            self._begin([program, "--minimized"])
+
     def _play_song(self, title, artist, code=""):
         """In Spotify without showing it: its search box is filled in and the play button of exactly that song pressed where it
-        is, behind everything or minimized. Only when that can't be done is it opened with the song, and put back at once."""
-        import urllib.parse
-        seen = []
-        window = self._spotify()
-        if window is None and self._spotify_program():
-            self._begin([self._spotify_program(), "--minimized"])
-            until = self._clock() + 9
+        is, behind everything or minimized. If that doesn't work it says so; Spotify is never brought up for it."""
+        seen, window = [], self._spotify()
+        if window is None:
+            self._start_spotify()
+            until = self._clock() + 6
             while window is None and self._clock() < until:
                 self._sleep(0.4)
                 window = self._spotify()
-        if window is not None:
-            try:
-                with self._awake(window):
-                    boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
-                    box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
-                    if box and self._quietly(box(), f"{title} {artist}".strip()):
-                        seen = self._press_song(window, title, artist, 4.5)
-                        if seen is None:
-                            return f"Playing {title}"
-            except Exception:
-                seen = []          # it went away or wouldn't be filled in: opened with the song instead
-        before = self._ui.GetForegroundControl()
-        small = window is None or self._minimized(window)
-        try:
-            for search in [urllib.parse.quote(f"{title} {artist}".strip())] + ([f"isrc:{code}"] if code else []):
-                self._run(["explorer.exe", "spotify:search:" + search], timeout=15)
-                until = self._clock() + 4
-                while self._clock() < until and self._spotify() is None:
-                    self._sleep(0.3)
-                window = self._spotify()
-                self._behind(before)
-                if window is None:
-                    continue
-                seen = self._press_song(window, title, artist, 5, before)
+        if window is None:
+            raise ValueError("Spotify didn't start")
+        with self._awake(window):
+            boxes = [(make, name) for make, kind, name in self._named(window) if kind in ("Edit", "ComboBox") and _SEARCH_BOX.search(name)]
+            box = min(boxes, key=lambda b: "what do you want" not in b[1].lower())[0] if boxes else None
+            if box and self._quietly(box(), f"{title} {artist}".strip()):
+                seen = self._press_song(window, title, artist, 4.5)
                 if seen is None:
                     return f"Playing {title}"
-            self._write_down(title, artist, seen)
-            raise ValueError(f"Spotify didn't show a play button for {title}" + (f" by {artist}" if artist else ""))
-        finally:
-            self._behind(before)
-            if small and window is not None:
-                try:
-                    self._ui.ShowWindow(window.NativeWindowHandle, 7)        # minimized, without giving it the keyboard
-                except Exception:
-                    pass
+        self._write_down(title, artist, seen)
+        raise ValueError(f"Spotify didn't show a play button for {title}" + (f" by {artist}" if artist else ""))
 
     def _spotify(self):
-        return next((w for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")), None)
+        return next((self._whole(w) for w, _t, app, _no in self._windows([]) if process_aliases.same_process(app, "spotify")), None)
 
     @staticmethod
     def _spotify_program():
@@ -508,20 +532,11 @@ class Worker:
         except Exception:
             return False
 
-    def _behind(self, before):
-        """What he was looking at goes back to the front."""
-        try:
-            if before is not None and not process_aliases.same_process(self._process(before.ProcessId), "spotify"):
-                self._ui.SetForegroundWindow(before.NativeWindowHandle)
-        except Exception:
-            pass
-
-    def _press_song(self, window, title, artist, seconds, before=None):
+    def _press_song(self, window, title, artist, seconds):
         """Waits for that song to be listed and plays it. None when it did, else what was there."""
         until, seen = self._clock() + seconds, []
         while self._clock() < until:
             self._sleep(0.25)
-            self._behind(before)
             seen = [(make, kind, name) for make, kind, name in self._named(window) if name]
             best = song_button(((make, name) for make, kind, name in seen if kind in ("Button", "Hyperlink", "DataItem", "ListItem", "Custom", "Group")), title, artist)
             if best is not None:
@@ -607,7 +622,7 @@ class Worker:
 
     def _start_unseen(self, start):
         """Asks for it minimized. Most apps come up anyway, so whatever new window takes the front is minimized and his gets it back."""
-        before, old = self._front(), {c.NativeWindowHandle for c in self._ui.GetRootControl().GetChildren()}
+        before, old = self._front(), {c.NativeWindowHandle for c in self._open_windows()}
         start()
         until, came = self._clock() + 9, None
         while self._clock() < until and (came is None or self._clock() < came + 2.5):      # a splash first, then the real one
@@ -618,7 +633,7 @@ class Worker:
                 if before is not None:
                     self._give_back(before, now)
                 self._user32.ShowWindow(now, 7)
-            elif came is None and any(c.NativeWindowHandle not in old and (c.Name or "").strip() for c in self._ui.GetRootControl().GetChildren()):
+            elif came is None and any(c.NativeWindowHandle not in old and (c.Name or "").strip() for c in self._open_windows()):
                 came = self._clock()
 
 

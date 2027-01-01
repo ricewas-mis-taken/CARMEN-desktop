@@ -792,10 +792,11 @@ def _quick_reply(text, overheard, now):
             return True
         except Exception as e:
             logger.warning("instant: %s", e)
-            if found[0] != "song":
+            import dj
+            if found[0] != "song" or not isinstance(e, dj.NotMusic):       # a slow second way through Spotify's window is worse than no
                 say("claude", f"That didn't work: {e}.", done=True)
                 return True
-            text = f"{text}\n(Carmen already tried by itself: {e}.)"
+            text = f"{text}\n(Not music, as far as Carmen can tell.)"
     speaker = voice.speaker()
     with voice.at_work() if overheard is None or "a moment ago" in overheard else contextlib.nullcontext():
         answer = assistant.handle(text, overheard=overheard, heard=speaker.heard if speaker else None)

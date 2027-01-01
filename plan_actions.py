@@ -22,7 +22,7 @@ HELP = (
     "day too: his evening then starts later), remove_block(title) for today's plan, "
     "open_url(url), search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), app_volume(app, to percent or by plus or minus percent) for one program only, later(at 'HH:MM', what) which makes you "
-    "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
+    "really do something at that time, relaunch_carmen, update_carmen (gets the newest version and relaunches; both keep the running session and its time), play_song(title, artist: the original one unless he names another), spotify(what: in his words, an album, playlist, artist, mood, queue, shuffle, like), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
     "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, notifications, focus, tasks, board, review, "

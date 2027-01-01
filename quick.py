@@ -61,8 +61,9 @@ _STYLE = (
     "search or an app for a question. open_url and search_youtube are only for when he says open, show, pull up or watch. Chess.com has public data at "
     "https://api.chess.com/pub/player/USERNAME (also /stats, /games, /games/YYYY/MM): look in Remember.md for his username there, and if it isn't there ask once and "
     "remember() it. If something is only visible signed in, say that in one sentence.\n"
-    "Music: music(what: play, pause, next, previous, louder, quieter, mute) and play_song(title, artist). Always give the artist, the original one "
-    "unless he names another: Sweater Weather is The Neighbourhood.\n"
+    "Music: music(what: play, pause, next, previous, louder, quieter, mute), play_song(title, artist), and spotify(what) for everything else in it, in his words: an "
+    "album, one of his playlists, an artist, a mood, queue, shuffle, like this song. Spotify's window is never looked at, pressed or opened for that, and if it fails "
+    "say so in one sentence: no relaunching, no second way. Always give play_song the artist, the original one unless he names another: Sweater Weather is The Neighbourhood.\n"
     f"If you are told that he may not have been talking to you and he wasn't, answer only {IGNORE}.\n")
 _HANDS_ON = f"If he asks for a new plan for the day or week, or a big change to several blocks, answer only {PLANNER}: a slower, stronger Claude takes it.\n\n"
 # Worth a stronger Claude: it has to work something out, not look something up
@@ -97,9 +98,13 @@ class Live:
         if not plain:                    # an older Claude Code doesn't know some of these
             command += ["--include-partial-messages", "--effort", MODELS[kind][1], "--setting-sources", "", "--disable-slash-commands", "--system-prompt-file", rules_path]
         env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
-        self.folder, self.day, self.turns, self.sent, self.plain = folder, datetime.now().date(), 0, {}, plain
-        self.cut = False
-        self.first = rules + "\n\n" if plain else ""
+        self._open(command, folder, env, popen, rules + "\n\n" if plain else "")
+        self.plain = plain
+
+    def _open(self, command, folder, env, popen, first=""):
+        self.folder, self.day, self.turns, self.sent, self.plain = folder, datetime.now().date(), 0, {}, False
+        self.cut, self.first = False, first
+        self.tools, self.servers = [], []                   # what it has, as it says itself
         self._lines = queue.Queue()
         self._process = popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                               errors="replace", cwd=folder, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -134,6 +139,8 @@ class Live:
             if event is None:
                 raise RuntimeError("Claude Code stopped")
             kind = event.get("type")
+            if kind == "system" and event.get("subtype") == "init":
+                self.tools, self.servers = list(event.get("tools") or []), list(event.get("mcp_servers") or [])
             inner = event.get("event") or {}
             if kind == "stream_event" and inner.get("type") == "message_start":
                 so_far = ""                                     # what it wrote before a search is not the answer

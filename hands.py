@@ -19,10 +19,10 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("music", "play_song", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
-ENOUGH = {"music", "play_song", "open_app", "close_app"}      # nothing to look at afterwards: done is done
+DO = ("music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
+ENOUGH = {"music", "play_song", "spotify", "open_app", "close_app"}      # nothing to look at afterwards: done is done
 STEPS = 20                       # rounds with Claude for one thing he asked
-ANSWER_SECONDS = 45
+ANSWER_SECONDS = 20
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
         "volume_up", "volume_down", "volume_mute", "media_play_pause", "media_next_track", "media_prev_track", "media_stop"}
 _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
@@ -149,6 +149,10 @@ def do(a, confirm, on_gui, send=None):
     import process_aliases
     import session_manager
     what, app = a["do"], str(a.get("app") or "")
+    if what == "spotify":
+        import music
+        doing = "Claude is on the music"
+        return music.ask_spotify(str(a.get("what") or a.get("query")), order=send)
     if what in ("music", "play_song"):
         import music
         doing = "Claude is on the music"
@@ -242,7 +246,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
                 told = ["The list is on his screen. Start with the first thing." if listed else "You stopped, but these are still open."]
             else:
                 told = None
-            if not mine and any(x.get("do") in DO and x["do"] not in ("music", "play_song") for x in actions):      # nothing to see with music
+            if not mine and any(x.get("do") in DO and x["do"] not in ("music", "play_song", "spotify") for x in actions):      # nothing to see with music
                 _strip(on_gui)
             stopped, pictures, told = _round(actions, told, lines, on_gui, confirm, send)
             if stopped:
@@ -366,7 +370,7 @@ def _ready():
     importlib.invalidate_caches()
 
 
-def order(job):
+def order(job, seconds=None):
     """One job for the worker, and its answer. A worker that hangs on a frozen app is replaced."""
     global _worker, _answers
     with _lock:
@@ -381,7 +385,7 @@ def order(job):
         try:
             _worker.stdin.write(json.dumps(job) + "\n")
             _worker.stdin.flush()
-            answer = _answers.get(timeout=ANSWER_SECONDS)
+            answer = _answers.get(timeout=seconds or (40 if job.get("do") == "open_app" else ANSWER_SECONDS))
         except (OSError, queue.Empty):
             answer = None
         if answer is None:

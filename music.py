@@ -180,15 +180,36 @@ def find(query, get=_get):
     return re.sub(r"\s*[(\[](?:feat|ft|with)\b.*", "", best[1], flags=re.I), best[2]
 
 
-def play_song(query, artist="", order=None, get=_get, playing=now_playing, sleep=time.sleep):
-    """Plays it in Spotify and checks that it is the right one. Returns what to say."""
-    title, who = (query, artist) if artist else find(query, get)
+def _may_play():
     import session_manager
     if session_manager.is_active() and session_manager.is_blocked("Spotify.exe"):
         raise ValueError("Spotify is blocked by what is running")
-    import hands
+
+
+def ask_spotify(words, order=None, line=None, press=None):
+    """An album, a playlist, the queue, a song: whatever he says about music, straight to his Spotify account. `order` is how hands
+    reach other apps, for the one thing that needs it: starting Spotify."""
+    _may_play()
+    import dj
+    start = (lambda: order({"do": "start_spotify"})) if order else dj.start_spotify
+    try:
+        return (line or dj.do)(words, start)
+    except dj.Away as e:
+        if press:
+            return press()
+        raise ValueError(f"only single songs work right now: {e}. Connect Spotify at claude.ai, under Connectors") from e
+
+
+def play_song(query, artist="", order=None, get=_get, playing=now_playing, sleep=time.sleep, line=None):
+    """Plays it in Spotify. Returns what to say. Where his account can't be reached, the song's button is pressed behind his windows."""
+    return ask_spotify(f"play {query}" + (f" by {artist}" if artist else ""), order, line, lambda: _press_song(query, artist, order, get, playing, sleep))
+
+
+def _press_song(query, artist, order, get, playing, sleep):
+    title, who = (query, artist) if artist else find(query, get)
     if sys.platform == "darwin":
-        raise ValueError("playing a song by name only works on Windows so far")
+        raise ValueError("Spotify has to be connected to your Claude account for that (claude.ai, Connectors)")
+    import hands
     (order or hands.order)({"do": "play_song", "title": title, "artist": who, "code": codes.get((_plain(title), _plain(who)), ""), "blocked": []})
     for _ in range(8):
         now = playing()
