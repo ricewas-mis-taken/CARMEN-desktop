@@ -1,3 +1,4 @@
+import sys; sys.stdout.reconfigure(encoding="ascii", errors="backslashreplace")
 import subprocess, time, os, glob, traceback, threading, ctypes
 import hands_worker, uiautomation as ui
 open("p.html","w").write("""<title>T</title><input id=q aria-label='Box'><div id=d contenteditable role=textbox aria-label='Message' style='min-height:30px;border:1px solid'></div>
