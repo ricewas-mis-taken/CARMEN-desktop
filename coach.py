@@ -84,6 +84,18 @@ def thread():
     return _load().get("thread", [])
 
 
+def merge_remote(rows):
+    """Lines of the talk from his other computer, put where they belong in time. Never shown as cards or read out here."""
+    with _lock:
+        data = _load()
+        have = {(m.get("at"), m.get("who"), m.get("text")) for m in data.get("thread", [])}
+        new = [{**m, "far": True} for m in rows if (m.get("at"), m.get("who"), m.get("text")) not in have]
+        if new:
+            data["thread"] = sorted(data.get("thread", []) + new, key=lambda m: str(m.get("at")))[-KEEP:]
+            _save(data)
+    return len(new)
+
+
 def on_message(listener):
     _listeners.append(listener)
 

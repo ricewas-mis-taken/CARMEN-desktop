@@ -61,6 +61,8 @@ SETTINGS_TABLE = "settings"       # the saved block/allow lists and Start-dialog
 QUICKNOTE_TABLE = "quicknote"     # the one shared bullet-point note
 QUICKNOTE_PUSHED_PATH = os.path.join(_PRIVATE, "live_quicknote_pushed.txt")
 SCRIBE_TABLE = "scribe"           # the Scribe board's layers (its images go as photos)
+CHAT_TABLE = "chat"             # what was said between him and Claude, one row per line
+CHAT_PUSHED_PATH = os.path.join(_PRIVATE, "live_chat_pushed.txt")
 PLANS_TABLE = "plans"             # one row per planned day (nightly plan), newest edit of a day wins
 PLAN_EXAMPLES_TABLE = "plan_examples"   # what plan_ml was taught, merged line by line
 PLANS_PUSHED_PATH = os.path.join(_PRIVATE, "live_plans_pushed.txt")
@@ -343,6 +345,46 @@ def _apply_quicknote(records):
             logger.exception("sync_live: could not apply the shared QuickNote")
 
 
+# --- gather / apply: the talk with Claude, typed and spoken ---
+
+def _gather_chat():
+    """Only lines said on this computer, each once: one row per line."""
+    import coach
+    import voice
+    mark = _read(CHAT_PUSHED_PATH)
+    rows = [("thread", m.get("at"), m) for m in coach.thread()]
+    rows += [("spoken", datetime.fromtimestamp(r["stamp"]).isoformat(), r) for r in voice.kept() if r.get("stamp")]
+    records, newest = [], mark
+    for kind, at, row in rows:
+        if row.get("far") or not isinstance(at, str) or at <= (mark or ""):
+            continue
+        records.append({"table_name": CHAT_TABLE, "sync_id": f"{device_id.get_device_id()}|{kind}|{at}|{row.get('who')}",
+                        "data": {"kind": kind, "row": to_wire(row)}, "device_id": device_id.get_device_id(),
+                        "updated_at": sync_client._to_wire_ts(at), "is_deleted": False})
+        newest = max(newest or "", at)
+    return records, newest if records else None
+
+
+def _apply_chat(records):
+    import coach
+    import voice
+    by_kind = {"thread": [], "spoken": []}
+    for record in records:
+        data = record.get("data")
+        if record.get("is_deleted") or record.get("device_id") == device_id.get_device_id() or not isinstance(data, dict):
+            continue
+        row = data.get("row")
+        if data.get("kind") in by_kind and isinstance(row, dict) and isinstance(row.get("text"), str) and row.get("who"):
+            by_kind[data["kind"]].append(from_wire(row))
+    try:
+        if by_kind["thread"]:
+            coach.merge_remote(by_kind["thread"])
+        if by_kind["spoken"]:
+            voice.merge_spoken(by_kind["spoken"])
+    except Exception:
+        logger.exception("sync_live: could not apply the other computer's talk")
+
+
 # --- gather / apply: the nightly plans and what plan_ml has learned ---
 
 def _gather_plans():
@@ -557,6 +599,7 @@ def _apply(records):
     _apply_scribe(by_table.get(SCRIBE_TABLE, []))
     _apply_plans(by_table.get(PLANS_TABLE, []))
     _apply_plan_examples(by_table.get(PLAN_EXAMPLES_TABLE, []))
+    _apply_chat(by_table.get(CHAT_TABLE, []))
 
 
 def tick():
@@ -583,6 +626,8 @@ def tick():
     push_records += plan_records
     example_records, example_stamp = _gather_plan_examples()
     push_records += example_records
+    chat_records, chat_stamp = _gather_chat()
+    push_records += chat_records
     screentime_records, screentime_fingerprints = _gather_screentime()
     push_records += screentime_records
     refreshed = False
@@ -622,6 +667,8 @@ def tick():
         _write(PLANS_PUSHED_PATH, plan_stamp)
     if example_stamp:
         _write(PLAN_EXAMPLES_PUSHED_PATH, example_stamp)
+    if chat_stamp:
+        _write(CHAT_PUSHED_PATH, chat_stamp)
     _remember_screentime_sent(screentime_fingerprints)
     _apply(records)
     try:
