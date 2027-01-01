@@ -154,7 +154,7 @@ def do(a, confirm, on_gui, send=None):
             on_gui(lambda: carmen_hands.write(int(a["n"]), str(a.get("text", "")), bool(a.get("enter"))))
         return f"{'Pressed' if what == 'press' else 'Typed into'} {label or field or 'it'}"
     if not allowed():
-        raise ValueError("he switched off using other apps (Today, Voice)")
+        raise ValueError("he switched off using other apps (Carmen tab)")
     if never(app, app, starting=True):
         raise ValueError(never(app, app, starting=True))
     status = session_manager.get_status()

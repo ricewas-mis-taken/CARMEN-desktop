@@ -203,7 +203,7 @@ def test_it_reads_and_uses_carmens_windows(window, qtbot):
 def test_only_he_answers_what_claude_asks(qtbot, monkeypatch):
     from PySide6.QtWidgets import QWidget
     from qt_ui import carmen_hands, confirm_dialog, coach_card, voice_panel
-    for w in (confirm_dialog.ConfirmDialog(None, carmen_hands.ASKS, "Delete it?"), voice_panel.VoicePanel(), coach_card.CoachCard(reply=lambda t: None)):
+    for w in (confirm_dialog.ConfirmDialog(None, carmen_hands.ASKS, "Delete it?"), voice_panel.VoiceTab(), coach_card.CoachCard(reply=lambda t: None)):
         qtbot.addWidget(w)
         w.show()
         assert w not in carmen_hands._windows()
@@ -330,3 +330,17 @@ def test_mac_shortcuts(monkeypatch):
         hands.keys("cmd+space")
     for app in ("Terminal", "iTerm2", "Keychain Access", "Passwords"):
         assert hands.never(app) or hands.never("", app, starting=True)
+
+
+def test_claude_cannot_use_the_carmen_tab(qtbot):
+    from PySide6.QtWidgets import QPushButton, QVBoxLayout, QWidget
+    from qt_ui import carmen_hands, voice_panel
+    window = QWidget()
+    layout = QVBoxLayout(window)
+    layout.addWidget(QPushButton("Add task"))
+    layout.addWidget(voice_panel.VoiceTab())
+    qtbot.addWidget(window)
+    window.resize(600, 900)
+    window.show()
+    seen = carmen_hands.look()
+    assert "Add task" in seen and "other apps" not in seen and "Hear it" not in seen

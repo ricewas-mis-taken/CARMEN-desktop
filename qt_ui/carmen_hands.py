@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QAbstractButton, QAbstractSlider, QAbstractSpinBo
                                QListWidget, QPlainTextEdit, QScrollBar, QTabBar, QTextEdit, QWidget)
 
 ASKS = "Claude asks first"                       # only he answers these
-_NOT_ITS_OWN = ("VoicePanel", "CoachCard", "HandsStrip", "WorkPanel", "VoiceDots")          # its microphone switches, its own chat, its own Stop
+_NOT_ITS_OWN = ("VoiceTab", "CoachCard", "HandsStrip", "WorkPanel", "VoiceDots")          # its microphone switches, its own chat, its own Stop
 MOST = 220
 _seen = []                                       # [(widget, index inside it or None)]
 
@@ -77,6 +77,15 @@ def _describe(w):
     return []
 
 
+def _off_limits(w):
+    """The Carmen tab: its switches are his, whatever window they sit in."""
+    while w is not None:
+        if type(w).__name__ in _NOT_ITS_OWN:
+            return True
+        w = w.parentWidget()
+    return False
+
+
 def look(find=""):
     _seen.clear()
     lines, find = [], find.lower()
@@ -87,7 +96,7 @@ def look(find=""):
             if len(lines) >= MOST:
                 lines.append("(there is more: look again with find)")
                 break
-            if w.window() is not window or not w.isVisible():
+            if w.window() is not window or not w.isVisible() or _off_limits(w):
                 continue
             if isinstance(w, QLabel) and not _hand_made(w):
                 words = " ".join(w.text().split())
