@@ -445,6 +445,13 @@ class PlanTab(QWidget):
         block = next((b for b in blocks if str(b["id"]) == block_id), None)
         if not block:
             return
+        import plan_task
+        import tasks_store
+        task = plan_task.for_block(block)
+        if plan_task.rules(task):                # it runs on that task's lists, so those are what he changes
+            from qt_ui import task_editor
+            task_editor.open_task_editor(tasks_store.get_task(task), on_saved=lambda _t: self.refresh())
+            return
         for key, label in (("sites", "Websites allowed (comma separated)"),
                            ("apps", "Apps allowed, like code.exe (comma separated)")):
             text, ok = QInputDialog.getText(self, block["title"], label, text=", ".join(block.get(key, [])))

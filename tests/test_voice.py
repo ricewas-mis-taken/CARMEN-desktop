@@ -100,7 +100,7 @@ def worker(monkeypatch, tmp_path):
 
 
 def test_off_until_switched_on(worker):
-    assert voice.settings() == {"speak": False, "listen": False, "speed": voice.SPEED}
+    assert voice.settings() == {"speak": False, "listen": False, "guess": False, "speed": voice.SPEED}
     coach.say("claude", "Back to it.")
     assert worker.stdin.lines == []
 
@@ -381,3 +381,56 @@ def test_it_does_not_look_past_a_password_manager(day, monkeypatch):
 def test_when_it_looks(text, yes):
     import screens
     assert screens.wanted(text) == bool(yes)
+
+
+# --- without the name ---
+
+@pytest.mark.parametrize("said, kind", [
+    ("What do I have after dinner?", "sure"), ("Move calc on my schedule to five", "sure"), ("Remind me to email Mr. Lee", "sure"),
+    ("When did Leonardo da Vinci die?", "maybe"), ("Can you pass me the remote?", "maybe"), ("Okay, search for two pointers.", "maybe"),
+    ("I think my schedule is pretty bad", ""), ("Yeah that was crazy", ""), ("He said he would come later", ""), ("What?", ""), ("", "")])
+def test_what_could_be_for_claude(said, kind):
+    assert wake.request(said) == kind
+
+
+def test_without_the_name_only_his_own_questions_get_through():
+    class Him:
+        known, him = True, True
+
+        def __call__(self, samples):
+            return self.him
+    e, told, _, now = ears("when did Leonardo die?", "so that was fun", "when did he die?", "what do I have next?", "is it raining now?")
+    e.like_him = Him()
+    long = [0] * 32000
+    e.hear(long)                                 # switched off: nothing
+    e.guess = True
+    e.hear(long)                                 # not a question
+    e.like_him.him = False
+    e.hear(long)                                 # somebody else: not even written down further
+    e.like_him.him = True
+    told.clear()
+    e._write = lambda s: "what do I have next?"
+    e.hear(long)
+    e.like_him.known = False
+    e.hear(long)                                 # nobody taught it a voice yet
+    assert told == [{"guess": "what do I have next?", "sure": True}]
+
+
+def test_it_answers_only_when_it_was_meant_and_never_in_a_call(worker, monkeypatch):
+    answered, asked = [], []
+    monkeypatch.setattr(voice, "heard", answered.append)
+    monkeypatch.setattr(voice, "settings", lambda: {"speak": True, "listen": True, "guess": True, "speed": 1.3})
+    monkeypatch.setattr(voice, "_guesses", {"day": "", "count": 0, "last": -99.0, "answered": -99.0})
+
+    def ask(reply):
+        return lambda text, model=None: asked.append(text) or reply
+    quiet = lambda: False
+    assert not voice.guessed("Can you pass the salt?", False, ask({"for_claude": False}), quiet, now=100)
+    assert not voice.guessed("When did he die?", False, ask(None), quiet, now=110)             # Claude can't be reached: silence
+    assert voice.guessed("When did Leonardo die?", False, ask({"for_claude": True}), quiet, now=120)
+    assert not voice.guessed("And where?", False, ask({"for_claude": True}), quiet, now=121)   # too quick after the last one
+    assert voice.guessed("What do I have next?", True, lambda *a, **k: pytest.fail("asked"), quiet, now=122)
+    assert not voice.guessed("What do I have next?", True, None, lambda: True, now=130)        # on a call
+    assert answered == ["When did Leonardo die?", "What do I have next?"] and len(asked) == 3
+    voice._event({"stop": True})
+    assert wake.is_stop("I wasn't talking to you") and wake.is_stop("not you") and not wake.is_stop("not you again, move calc")

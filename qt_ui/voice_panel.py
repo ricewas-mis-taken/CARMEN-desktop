@@ -11,6 +11,8 @@ ABOUT = ("Say \"Claude\" and then what you want: \"Claude, move physics 20 minut
          "YouTube\", \"Claude, remember that...\". \"Claude, stop\" makes it quiet.\n\n"
          "While it listens, the microphone is on all the time. Speech is turned into text on this computer and thrown away "
          "unless it starts with \"Claude\". Only what you say after that goes to Claude.\n\n"
+         "With the third switch on you can skip the name, once it knows your voice. Then every question or order you say out loud goes to "
+         "Claude, which decides if you meant it. It stays out of calls.\n\n"
          "When it uses an app, the words on that window go to Claude, and a strip on top of the screen has a Stop button. It asks you before "
          "it sends, deletes or buys anything, and stays out of passwords, sign-ins, payments and terminals.")
 
@@ -30,6 +32,8 @@ class VoicePanel(QWidget):
         layout.setSpacing(10)
         self.speak = QCheckBox("Claude says things out loud")
         self.listen = QCheckBox("Listen for \"Claude\"")
+        self.guess = QCheckBox("Answer me without \"Claude\"")
+        self.guess.clicked.connect(lambda on: self._change(guess=on))
         self.apps = QCheckBox("Claude may use my other apps")
         self.apps.setChecked(hands.allowed())
         self.apps.clicked.connect(hands.allow)
@@ -48,7 +52,7 @@ class VoicePanel(QWidget):
         self.speed.setValue(int(voice.settings()["speed"] * 100))
         self.speed.setAccessibleName("How fast it talks")
         self.speed.valueChanged.connect(lambda v: voice.set_speed(v / 100))
-        for widget in (self.speak, self.listen, self.apps, about, self.note, self.teach):
+        for widget in (self.speak, self.listen, self.guess, self.apps, about, self.note, self.teach):
             layout.addWidget(widget)
         row = QHBoxLayout()
         row.addWidget(QLabel("Slower"))
@@ -79,6 +83,9 @@ class VoicePanel(QWidget):
         now = voice.status()
         self.speak.setChecked(now["speak"])
         self.listen.setChecked(now["listen"])
+        self.guess.setChecked(now["guess"])
+        self.guess.setEnabled(now["listen"] and voice.knows_him())
+        self.guess.setToolTip("" if voice.knows_him() else "Teach it your voice first, or it would answer everyone in the room")
         on = now["speak"] or now["listen"]
         self.note.setText(now["note"] or ("Listening." if now["listening"] else "Starting the microphone..." if now["listen"]
                                           and now["ready"] else "On." if on and now["ready"] else

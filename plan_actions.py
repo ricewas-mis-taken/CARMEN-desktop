@@ -161,10 +161,13 @@ def _run(a, confirm, open_page):
         if session_manager.get_status().get("isActive"):
             raise ValueError("a session is already running")
         cfg = config.load_config()
-        minutes = float(a["minutes"])
+        import plan_task
+        minutes, title = float(a["minutes"]), str(a.get("title") or "Focus")[:80]
+        task = plan_task.for_block({"title": title})
+        own = plan_task.rules(task) or {"apps": list(cfg.get("processBlocklist", [])), "sites": list(cfg.get("domainWhitelist", [])), "profiles": []}
         session_manager.start_session(
-            minutes, "hard" if a.get("lock") == "hard" else "soft", list(cfg.get("processBlocklist", [])),
-            list(cfg.get("domainWhitelist", [])), event_title=str(a.get("title") or "Focus")[:80])
+            minutes, "hard" if a.get("lock") == "hard" else "soft", own["apps"], own["sites"], event_title=title,
+            **({"source": "task", "event_id": task} if task else {}), blocked_browser_profiles=own["profiles"] or None)
         return f"Started a {minutes:g} minute session"
     if do == "reopen_session":
         status = session_manager.reopen_session(a["name"])

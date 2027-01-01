@@ -11,7 +11,7 @@ _ORDERS = {"move", "search", "remember", "remind", "start", "stop", "open", "add
            "put", "check", "give", "help", "teach", "explain", "send", "close", "shorten", "extend", "quiet", "shut", "never", "moved",
            "searched", "remembered", "started", "added", "opened", "i", "i'm", "im", "please"}
 _GREET = {"hey", "ok", "okay", "yo", "hi", "hello", "alright", "so", "um", "uh", "eh", "well"}
-_QUIET = re.compile(r"^(?:please )?(?:stop(?: talking| it)?|be quiet|quiet|shut up|shush|enough|never ?mind|that's enough|okay stop)\W*$", re.I)
+_QUIET = re.compile(r"^(?:please )?(?:stop(?: talking| it)?|be quiet|quiet|shut up|shush|enough|never ?mind|that's enough|okay stop|not you|(?:i'm |i was |i wasn't )?(?:not )?talking to you|wrong person)\W*$", re.I)
 
 
 # Shaped like the name: one sound, ending in d or t
@@ -20,7 +20,7 @@ NEAR = re.compile(r"^[ckgqpfhb]?[lr]?(?:ua|au|aw|ou|oa|o|a)[a-z]?(?:d|de|t|ed)$"
 # Never the name by themselves, however often they were written down while he was teaching it
 COMMON = _ORDERS | _GREET | {"a", "the", "he", "she", "it", "but", "god", "good", "cool", "cup", "cut", "could", "call", "come", "got", "lord",
                              "thought", "quiet", "card", "crowd", "cloud", "club", "yes", "yeah", "no", "not", "and", "oh", "go", "blah", "that",
-                             "this", "is", "was", "we", "you", "they", "my", "right", "like", "just", "glad", "close", "clock", "clap"}
+                             "this", "is", "was", "we", "you", "they", "my", "right", "like", "just", "glad", "close", "clock", "clap", "lot", "load", "about", "what", "want"}
 
 
 def meant(text, also=()):
@@ -39,6 +39,27 @@ def meant(text, also=()):
     if bare[at] in _SURE or bare[at] in also or (bare[at] in _MAYBE and rest and rest[0] in _ORDERS):
         return " ".join(words[at + 1:]).strip(" ,.-")
     return None
+
+
+_HIS_PLAN = re.compile(r"\b(?:my|the) (?:schedule|plan|board|next block|quick ?notes?|focus session|screen time|screens?|calendar)\b|"
+                       r"\bwhat (?:do i have|am i (?:doing|supposed to)|should i (?:do|work on))\b|\bremind me (?:to|at|in|about)\b|"
+                       r"\bhow (?:much time|long|many minutes) (?:do i have|is|have i got)? ?left\b|\b(?:on|in|up) youtube\b", re.I)
+_ASKING = {"is", "are", "does", "did", "which", "will", "would", "was", "has", "have"} | (_ORDERS - {
+    "i", "i'm", "im", "never", "moved", "searched", "remembered", "started", "added", "opened", "am", "please", "stop", "shut", "quiet"})
+
+
+def request(text):
+    """Said without the name: "sure" if only Carmen could be meant, "maybe" if it is a question or an order, else ""."""
+    words = str(text or "").split()
+    bare = [re.sub(r"[^a-z']", "", w.lower()) for w in words]
+    while bare and (bare[0] in _GREET or bare[0] in ("please", "and", "but", "wait", "actually")):
+        bare.pop(0)
+    if len(bare) < 3:
+        return ""
+    asks = bare[0] in _ASKING or str(text).rstrip().endswith("?")
+    if _HIS_PLAN.search(text) and asks or re.match(r"remind me\b", " ".join(bare)):
+        return "sure"
+    return "maybe" if asks or re.search(r"\b(?:remind me|look up|search for|google)\b", text, re.I) else ""
 
 
 def is_stop(text):

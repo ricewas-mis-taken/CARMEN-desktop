@@ -208,3 +208,25 @@ def test_a_day_with_its_own_meals_or_after_school_is_left_alone(folder):
     assert _times(plan_inbox.load_blocks(str(folder), NOW))[-1] == ("Food: lunch", "14:30-15:15")
     write(folder, "plan-2027-01-04-0751.json", block("19:00", "19:50", title="evening"))
     assert _times(plan_inbox.load_blocks(str(folder), NOW)) == [("evening", "19:00-19:50")]
+
+
+def test_a_block_of_a_task_runs_on_the_lists_of_that_task(folder, monkeypatch):
+    import plan_task
+    tasks = {"u": {"id": "u", "name": "USACO", "processBlocklist": ["chat.exe"], "domainWhitelist": ["usaco.org", "usaco.guide"], "browserProfileBlocklist": ["p1"]},
+             "e": {"id": "e", "name": "Essay"}}
+    monkeypatch.setattr("tasks_store.load_tasks", lambda *a, **k: list(tasks.values()))
+    monkeypatch.setattr("tasks_store.get_task", tasks.get)
+
+    def started(title):
+        for old in folder.glob("plan-*"):
+            old.unlink()
+        write(folder, "plan-2027-01-04-0750.json", {**block(sites=["tiktok.com"], apps=["chat.exe"]), "title": title, "id": title})
+        sessions = FakeSessions()
+        plan_inbox.tick(now=NOW, sessions=sessions, settings={"processBlocklist": ["game.exe", "chat.exe"], "domainWhitelist": ["a.com"]})
+        _, _, apps, sites, extra = sessions.started[0]
+        return apps, sites, extra["event_id"], extra.get("blocked_browser_profiles")
+    assert started("USACO review: Hoofball") == (["chat.exe"], ["usaco.org", "usaco.guide"], "u", ["p1"])
+    assert started("USACO full mock") == (["chat.exe"], ["usaco.org"], "u", ["p1"])                   # contest rules still hold
+    assert started("Essay draft") == (["game.exe"], ["a.com", "tiktok.com", "claude.ai"], "e", None)  # nothing was ever picked for it
+    assert started("TypeSense") == (["game.exe"], ["a.com", "tiktok.com", "claude.ai"], None, None)
+    assert plan_task.rules("gone") is None
