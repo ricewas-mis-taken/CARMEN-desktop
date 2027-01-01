@@ -292,13 +292,6 @@ def front(job, send=None):
     return answer.get("said") or "Done."
 
 
-def look_busy(app, send=None):
-    """True while Claude is still writing in that app's window: it only looks whether there is a Stop button."""
-    if not allowed():
-        raise ValueError("using other apps is switched off")
-    return bool((send or (_mac_order if sys.platform == "darwin" else order))({"do": "busy", "app": app, "blocked": []}).get("busy"))
-
-
 def _message(a, blocked, confirm, send):
     """One text to one person: finds the chat, asks him once with the real name in it, and sends it."""
     global doing

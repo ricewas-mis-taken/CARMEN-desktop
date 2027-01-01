@@ -1933,3 +1933,9 @@ answer; they now wait 8 seconds, and what it is doing is shown as one line under
 2027-01-01 - Mission Control has no page; it is a card that comes when he directs
 He did not want a tab to visit. The card is WorkPanel with another list (right side instead of left), and the line under
 the dots is the hands strip moved there, not a second widget: one design, and Stop and Esc twice keep working.
+
+
+2027-01-01 - A finished chat is asked of Claude Code, not read off the screen
+"Tell me when it finishes" looked for a Stop button in whichever chat the Claude app was showing, so switching tabs
+counted as finished. `claude agents --json` says by name which chats are working; the ones working at the time of asking
+are watched, and no window is read or touched. Not being able to ask is never counted as finished.

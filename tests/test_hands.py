@@ -2,6 +2,8 @@
 import json
 from types import SimpleNamespace as Box
 
+import time
+
 import pytest
 
 import assistant
@@ -333,6 +335,9 @@ class Windows:
     def ShowWindow(self, handle, how):
         self.shown.append((handle, how))
 
+    def SetWindowPos(self, handle, after, *rest):
+        self.shown.append((handle, "under" if after == 1 else after))
+
 
 def test_discord_gets_real_letters_while_his_game_keeps_the_keyboard(desk):
     windows = desk.worker._user32 = Windows(12)
@@ -355,6 +360,11 @@ def test_an_app_that_comes_up_is_put_back(desk):
     desk.spotify.kids[0].patterns = {2: Box(Invoke=lambda: setattr(windows, "front", 11))}
     desk.worker.do({"do": "look", "app": "spotify"})
     desk.worker.do({"do": "press", "app": "spotify", "n": 1})
+    assert windows.front == 12 and (11, "under") in windows.shown          # and not left lying over other windows
+    windows.front = 11                                                     # it brings itself up again, a moment later
+    until = time.monotonic() + 2
+    while windows.front != 12 and time.monotonic() < until:
+        time.sleep(0.02)
     assert windows.front == 12
 
 
@@ -556,3 +566,16 @@ def test_a_dropped_enter_is_pressed_for_real_and_never_called_sent_unseen(sends_
         with pytest.raises(ValueError):
             worker._made_sure(window, control)
     assert presses == ["{Enter}"]
+
+
+def test_a_reply_in_discord_is_read_even_when_looking_for_something_else(desk):
+    from hands_worker import Worker
+    window = type("W", (), {"Name": "#general - Discord"})()
+    seen = [(None, "ListItem", "Rice 11:13 AM are we still meeting?"), (None, "Button", "Go back"), (None, "ListItem", "Ion 11:20 AM no.....")]
+    worker = desk.worker
+    worker._window = lambda name, blocked: window
+    worker._minimized = worker._wake = lambda w: False
+    worker._list = lambda w, find: ([], [1, 2, 3, 4, 5])
+    worker._named = lambda w: seen
+    said = worker._look("discord", [], "saturday")
+    assert "Ion 11:20 AM no....." in said and "Go back" not in said
