@@ -1917,3 +1917,9 @@ Mac voice is push-to-talk (Control Command H): the mic stream exists only while 
 so no typing is read. The talk (coach thread and spoken list) syncs line by line in the fast lane as table "chat"; lines
 from the other computer are never popped up or read out. A Mac with no plan folder finds the notes on Google Drive for
 talking only (talk_folder): blocks and coaching still run on the one computer told where the folder is. No extension part.
+
+2027-01-01 - Mission Control: a director that plans, code that sends
+The director (Opus 5.6) has no tools: it returns who gets what, and mission.py delivers. Open chats get a cross-session
+message (SendMessage); closed ones are resumed headless with acceptEdits, never bypass. A chat already set to bypass
+asks him before a risky-worded message. The list comes from the desktop app's session records, read only. This PC only.
+No extension part.

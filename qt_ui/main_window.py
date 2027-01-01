@@ -44,6 +44,7 @@ from qt_ui.scribe_tab import ScribeTab
 from qt_ui.screentime_tab import ScreenTimeTab
 from qt_ui.tasks_tab import TasksTab
 from qt_ui.voice_panel import VoiceTab
+from qt_ui.mission_tab import MissionTab
 
 # Dragging the title bar could snap the window into a taller rectangle.
 # Root cause: Qt's QStackedWidget aggregates sizeHint()/heightForWidth()
@@ -195,7 +196,7 @@ _NORMAL_SIZE = (800, 800)
 # squeezed until buttons and titles lost their text. Content widths, beside the sidebar.
 _PAGE_MIN_WIDTH = {
     "home": 480, "today": 620, "notifications": 560, "focus": 630, "tasks": 520, "board": 600,
-    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640, "carmen": 480,
+    "review": 640, "scribe": 640, "screentime": 480, "history": 540, "openings": 640, "carmen": 480, "mission": 560,
 }
 _MIN_HEIGHT = 560
 _SIDEBAR_FULL = 180
@@ -337,6 +338,7 @@ class _MainWindow(QWidget):
         self._add_page("history", HistoryTab())
         self._add_page("openings", OpeningsTab())
         self._add_page("carmen", _scrolling(VoiceTab()))
+        self._add_page("mission", MissionTab())
 
         motion.install()
         self._add_keys()
@@ -404,7 +406,7 @@ class _MainWindow(QWidget):
         self._nav_group.setExclusive(True)
         # (page key, label) in groups; a group's heading is the line above it.
         nav_groups = [
-            ("Today", [("home", "Home"), ("today", "Today"), ("carmen", "Carmen"), ("notifications", "Notifications")]),
+            ("Today", [("home", "Home"), ("today", "Today"), ("carmen", "Carmen"), ("mission", "Mission Control"), ("notifications", "Notifications")]),
             ("Work", [("focus", "Focus"), ("tasks", "Tasks"), ("board", "The Board")]),
             ("Study", [("review", "Review"), ("scribe", "Scribe")]),
             ("Look back", [("screentime", "Screen Time"), ("history", "Session History")]),
