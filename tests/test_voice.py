@@ -92,7 +92,7 @@ class Worker:
 def worker(monkeypatch, tmp_path):
     w = Worker()
     monkeypatch.setattr(voice, "_worker", w)
-    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0})
+    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": "", "level": 0.0, "level_at": 0.0, "working": 0, "hushed": False})
     monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
     monkeypatch.setattr(coach, "_listeners", [voice.speaks])
     monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
@@ -100,7 +100,7 @@ def worker(monkeypatch, tmp_path):
 
 
 def test_off_until_switched_on(worker):
-    assert voice.settings() == {"speak": False, "listen": False, "guess": False, "speed": voice.SPEED, "voice": voice.VOICE}
+    assert voice.settings() == {"speak": False, "listen": False, "guess": False, "ptt": False, "speed": voice.SPEED, "voice": voice.VOICE}
     coach.say("claude", "Back to it.")
     assert worker.stdin.lines == []
 

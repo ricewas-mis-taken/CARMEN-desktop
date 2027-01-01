@@ -15,7 +15,9 @@ When a block is due it first asks "ready?": Start now, 5 more minutes (twice), o
 Something came up (30 minutes, with a reason the planner gets to read). No answer in
 3 minutes and it starts anyway. Holding a block never moves its end.
 """
+import glob
 import json
+import sys
 import logging
 import os
 import re
@@ -47,6 +49,16 @@ CHANGING = threading.RLock()     # held while a plan and the running session are
 _warned = {}   # per block: which warnings have gone out
 _asked = {}    # per block: when "ready?" was put up
 _go = set()    # blocks he said Start to
+
+
+def talk_folder():
+    """The brain folder for talking and asking. A Mac that was never told where it is looks on Google Drive, so the voice
+    works there at once. Only plan_folder() starts blocks and coaches: one computer does that."""
+    folder = plan_folder()
+    if folder or sys.platform != "darwin":
+        return folder
+    found = glob.glob(os.path.expanduser("~/Library/CloudStorage/GoogleDrive-*/My Drive/*/CARMEN board.md"))
+    return os.path.dirname(max(found, key=os.path.getmtime)) if found else None
 
 
 def plan_folder():

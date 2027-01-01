@@ -77,6 +77,7 @@ app = BUNDLE(
     info_plist={
         "CFBundleShortVersionString": "1.0.0",
         "NSHighResolutionCapable": True,
+        "NSMicrophoneUsageDescription": "Carmen listens only while you hold the talk key.",
         # LSUIElement not set: the app has a normal dock icon/window, unlike
         # a pure menu-bar-only utility.
     },
