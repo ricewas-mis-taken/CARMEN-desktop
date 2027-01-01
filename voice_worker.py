@@ -292,6 +292,51 @@ class Ears:
             self._hand_over(text, heard=said)
 
 
+NO_MIC = "no microphone is on. Plug it in or turn it on, I keep looking"
+
+
+class Microphone:
+    """Opens the microphone. Which devices there are is looked up only once by the sound library, so one that was off when Carmen
+    started never came back: when opening fails, the list is made new and it is tried again."""
+
+    def __init__(self, sd):
+        self._sd = sd
+        self.playing = threading.Lock()                  # a new list cuts off everything that is playing or recording
+
+    def _again(self):
+        if not self.playing.acquire(blocking=False):
+            return False
+        try:
+            self._sd._terminate()
+            self._sd._initialize()
+            return True
+        finally:
+            self.playing.release()
+
+    def _any(self):
+        """None for the one Windows uses, a number when it has chosen none, or False when there is none."""
+        try:
+            self._sd.query_devices(kind="input")
+            return None
+        except Exception:
+            try:
+                return next((i for i, d in enumerate(self._sd.query_devices()) if d["max_input_channels"] > 0), False)
+            except Exception:
+                return False
+
+    def open(self, took):
+        want = dict(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=took)
+        try:
+            return self._sd.InputStream(**want)
+        except Exception:
+            if not self._again():
+                raise
+        which = self._any()
+        if which is False:
+            raise RuntimeError(NO_MIC)
+        return self._sd.InputStream(**want, **({} if which is None else {"device": which}))
+
+
 class Held:
     """Hold to talk: the microphone is opened when the key goes down and closed when it comes up, and not otherwise."""
     SECONDS = 60                                 # a key stuck down doesn't record for ever
@@ -476,9 +521,11 @@ def main(folder):
     meter = Meter()
     barge, first_sound = Barge(), {"emit": False}
 
+    mic = Microphone(sd)
+
     def play(samples, rate, hush):
         dimmer.down()
-        with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="low") as out:
+        with mic.playing, sd.OutputStream(samplerate=rate, channels=1, dtype="float32", latency="low") as out:
             if first_sound["emit"]:
                 first_sound["emit"] = False
                 emit(sound=True)
@@ -548,7 +595,7 @@ def main(folder):
                         heard.put_nowait(data[:, 0].copy())
                     except queue.Full:
                         pass
-                with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=took):
+                with mic.open(took):
                     emit(listening=True)
                     quiet, fed, lately, held = time.monotonic(), 0, np.zeros(0, dtype=np.float32), 0.0
                     while listening["on"]:
@@ -607,7 +654,7 @@ def main(folder):
                 emit(listening=False)
             except Exception as e:                       # unplugged, or another program has it: keep trying quietly
                 emit(error=f"I can't hear the microphone: {e}"[:200])
-                time.sleep(10)
+                time.sleep(5)
     threading.Thread(target=listen, daemon=True).start()
 
     def write_held(pieces):
@@ -617,9 +664,7 @@ def main(folder):
         if re.search(r"\w", text):
             emit(**({"stop": True, "said": text} if wake.is_stop(text) else {"heard": text}))
 
-    def open_mic(took):
-        return sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=took)
-    held_key = Held(open_mic, lambda pieces: threading.Thread(target=write_held, args=(pieces,), daemon=True).start(),
+    held_key = Held(mic.open, lambda pieces: threading.Thread(target=write_held, args=(pieces,), daemon=True).start(),
                     lambda error: emit(error=f"I can't hear the microphone: {error}"[:200]))
     emit(ready=True)
 
