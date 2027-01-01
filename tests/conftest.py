@@ -39,6 +39,10 @@ def isolate_planner_chat(tmp_path, monkeypatch):
     import planner_chat
     monkeypatch.setattr(planner_chat, "STATE_PATH", str(tmp_path / "planner_chat" / "chat.json"))
     monkeypatch.setattr(planner_chat, "listener", None)
+    import voice
+    monkeypatch.setattr(voice, "SETTINGS", str(tmp_path / "planner_chat" / "voice.json"))
+    monkeypatch.setattr(voice, "FOLDER", str(tmp_path / "planner_chat" / "voice"))
+    monkeypatch.setattr(voice, "_worker", None)
 
 
 @pytest.fixture(autouse=True)

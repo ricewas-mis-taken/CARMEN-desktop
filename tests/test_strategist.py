@@ -81,7 +81,7 @@ def test_coach_and_chat_both_know_the_strategy(brain, monkeypatch):
         def get_status(self):
             return {"isActive": False}
     coach._consider("x", Idle(), NOW, lambda m, **_: asked.append(m) or {"say": ""})
-    monkeypatch.setattr(plan_brain, "ask_claude", lambda f, m, r, session=None: asked.append(m) or (True, "ok"))
+    monkeypatch.setattr(plan_brain, "ask_claude", lambda f, m, r, session=None, web=False: asked.append(m) or (True, "ok"))
     planner_chat._put(str(brain), "hi", "")
     assert all("Win contest 2." in m for m in asked) and len(asked) == 2
     assert "one block today that moves him most" in coach._review([], NOW)

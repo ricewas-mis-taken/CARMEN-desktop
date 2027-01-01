@@ -1685,3 +1685,14 @@ and the work he keeps dodging, then fits the coming days to it. The coach, the c
 one with every message: they can say what a block is for and what skipping it costs, and let go of what isn't on it. The
 first message each day names the one block that counts most. Rejected: a score or streak (he would work for the number),
 and thinking it through at every event (slow, and it eats his Claude plan). No extension counterpart.
+
+2026-12-31 — Talking to Claude: a worker process, nothing sent until it hears its name
+voice_worker.py holds the microphone and the voice in its own process, so off means gone, a crash there can't take Carmen
+down, and it dies with Carmen (stdin closes). Speech is found (silero), written down here (parakeet int8 with "Claude"
+boosted) and checked by wake.py; a dedicated keyword model heard "Claude" in 57 of 120 test clips, this in 114 with 1
+false. For what isn't for Claude only the first 2.5 seconds are written down, and dropped. Both switches start off and are
+kept per computer. sherpa-onnx stays on 1.13.x: 2.x no longer reads text by itself. Downloads are checked by sha256.
+What he says goes the same way as typing on the card: the coach changes his day, and hands anything else to the Ask Claude
+conversation (assistant.py), which can now search the web and move blocks. Opening a site out loud obeys the block that is
+running, and deleting still asks in a window. Rejected: a cloud speech service (everything said near him would leave the
+computer), listening in the main process, and simulated clicks and typing into other programs. The extension: no change.

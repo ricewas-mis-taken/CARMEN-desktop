@@ -2,17 +2,19 @@
 something to say, without taking the keyboard from what he is typing."""
 import threading
 
-from PySide6.QtCore import QPoint, QRectF, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 import coach
 import theme
+import voice
 from qt_ui import tool_window
+from qt_ui.growing_entry import GrowingEntry
 
 WIDTH = 400
 SHOWN = 40
-TALK_HEIGHT = 340          # more than this scrolls
+TALK_SHARE = 0.6           # of the screen's height; only a talk longer than that scrolls
 MARGIN = 24
 _window = None
 
@@ -60,11 +62,12 @@ class CoachCard(QWidget):
         bar.rangeChanged.connect(lambda _low, high: bar.setValue(high))
         layout.addWidget(self.scroll)
         row = QHBoxLayout()
-        self.entry = QLineEdit(placeholderText="Answer")
-        self.entry.setMaxLength(1000)
-        self.entry.setStyleSheet("QLineEdit{background:rgba(255,255,255,0.12);color:#F7F8FA;border:none;"
-                                 "border-radius:10px;padding:9px 12px;font-size:15px;}")
+        self.entry = GrowingEntry("Answer")          # a long answer makes the box taller, it doesn't run off to the side
+        self.entry.setStyleSheet("QPlainTextEdit{background:rgba(255,255,255,0.12);color:#F7F8FA;border:none;"
+                                 "border-radius:10px;padding:4px 8px;font-size:15px;}")
         self.entry.returnPressed.connect(self._send)
+        self.entry.document().documentLayout().documentSizeChanged.connect(lambda _s: QTimer.singleShot(0, self._place))
+        self.entry.textChanged.connect(self._stay)
         row.addWidget(self.entry, 1)
         self.send = QPushButton("Send")
         self.send.setCursor(Qt.PointingHandCursor)
@@ -72,9 +75,12 @@ class CoachCard(QWidget):
                                 "border-radius:10px;padding:9px 16px;font-size:14px;font-weight:700;}"
                                 "QPushButton:disabled{background:rgba(255,255,255,0.16);}")
         self.send.clicked.connect(self._send)
-        row.addWidget(self.send)
+        row.addWidget(self.send, 0, Qt.AlignBottom)
         layout.addLayout(row)
         self.answered.connect(self._free)
+        self._leaving = QTimer(self)
+        self._leaving.setSingleShot(True)
+        self._leaving.timeout.connect(self._leave)
 
     def refresh(self):
         while self.talk.count():
@@ -95,7 +101,7 @@ class CoachCard(QWidget):
             label.setFixedHeight(label.heightForWidth(width))
             height += label.height() + self.talk.spacing()
             self.talk.addWidget(label)
-        self.scroll.setFixedHeight(max(1, min(TALK_HEIGHT, height - self.talk.spacing())))
+        self.scroll.setFixedHeight(max(1, min(int(self._screen().height() * TALK_SHARE), height - self.talk.spacing())))
         self._place()
 
     def _place(self):
@@ -106,6 +112,30 @@ class CoachCard(QWidget):
         if self._bottom is not None:
             self.move(self.x(), max(0, self._bottom - self.height()))
 
+    def _screen(self):
+        return (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+
+    def close_when_read(self, text):
+        """The talk is over: it closes by itself, after the time it takes to read (or say) the last line."""
+        self._leaving.start(int(1000 * (4 + len(text.split()) / 3)))
+
+    def _stay(self):
+        self._leaving.stop()                     # he is writing back
+
+    def _leave(self):
+        if self.entry.text().strip() or not self.send.isEnabled():
+            return
+        if self.underMouse() or voice.speaking():
+            self._leaving.start(2000)
+            return
+        self.close()
+
+    def closeEvent(self, event):
+        self._leaving.stop()
+        if event.spontaneous() or self.sender() is not self._leaving:
+            voice.hush()                         # he closed it: that also means stop talking
+        super().closeEvent(event)
+
     def put_in_corner(self):
         area = QGuiApplication.primaryScreen().availableGeometry()
         self._bottom = area.bottom() - MARGIN
@@ -113,7 +143,7 @@ class CoachCard(QWidget):
         self._place()
 
     def _send(self):
-        text = self.entry.text().strip()
+        text = self.entry.text().strip()[:1000]
         if not text or not self.send.isEnabled():
             return
         self.entry.clear()
@@ -162,6 +192,9 @@ def show_message(_message=None):
     if _window is None:
         _window = CoachCard()
     _window.refresh()
+    _window._leaving.stop()
+    if _message and _message.get("done"):
+        _window.close_when_read(_message["text"])
     if not opened:
         _window.put_in_corner()
         tool_window.bring_up(_window, activate=False)

@@ -14,6 +14,9 @@ HELP = (
     "end_session(reason), add_task(name, minutes), set_task_minutes(name, minutes), delete_task(name), "
     "add_board(name, importance 1-10), finish_board(name), set_importance(name, importance), delete_board(name), "
     "rename_board(name, to), add_note(text), edit_note(text, to), remove_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
+    "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
+    "add_block(title, start, minutes, todo, day 'YYYY-MM-DD' if not today), remove_block(title) for today's plan, "
+    "open_url(url), search_youtube(query) which opens the results, remember(text) which keeps something about him in the brain, "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, focus, tasks, board, review, "
     "scribe, screentime, history), teach(topic) which opens a lesson window that teaches him: use it "
@@ -46,6 +49,58 @@ def _find(items, name):
     if len(near) == 1:
         return near[0]
     raise ValueError(f"no single match for {name!r}")
+
+
+def _block(do, a, confirm):
+    """Changes one block of today, the way the coach does: what follows moves with it, meals stay."""
+    import coach
+    import plan_inbox
+    import session_manager
+    folder, now = plan_inbox.plan_folder(), datetime.now()
+    if not folder:
+        raise ValueError("this computer has no plan folder")
+    if do == "add_block":
+        title = str(a["title"])[:80]
+        change = {"do": "add", "title": title, "todo": str(a.get("todo") or ""), "start": str(a["start"]), "minutes": int(a["minutes"])}
+        if a.get("day"):
+            change["day"] = str(a["day"])
+        done = f"Added {title} at {a['start']}"
+    else:
+        left = [{**b, "name": b["title"]} for b in plan_inbox.load_blocks(folder, now)
+                if b["end"] > now and not str(b["id"]).startswith("fam-")]
+        block = _find(left, a["title"])
+        title = block["title"]
+        change = {"do": do.split("_")[0], "id": block["id"]}
+        if do == "move_block":
+            start = (block["start"] + timedelta(minutes=int(a["later_by"])) if a.get("later_by") is not None
+                     else datetime.strptime(str(a["start"]), "%H:%M"))
+            change["start"] = f"{start:%H:%M}"
+            done = f"Moved {title} to {start:%H:%M}"
+        elif do == "resize_block":
+            change["minutes"] = int(a["minutes"])
+            done = f"{title} is now {change['minutes']} minutes"
+        else:
+            done = f"Took {title} out of today"
+    if not coach._apply([change], folder, session_manager):
+        raise ValueError(f"{title} doesn't fit that way, so nothing moved")
+    return done
+
+
+def _open_site(url):
+    """Opens a web page, unless what is running blocks it: asking out loud is not a way around a block."""
+    import webbrowser
+    from urllib.parse import urlparse
+    import session_manager
+    parts = urlparse(url)
+    host = (parts.hostname or "").lower()
+    if parts.scheme not in ("http", "https") or "." not in host:
+        raise ValueError("that is not a web address")
+    status = session_manager.get_status()
+    if status.get("isActive") and not status.get("isPaused") and not status.get("isBreak") and not any(
+            host == d or host.endswith("." + d) for d in (str(s).lower().removeprefix("www.") for s in status.get("domainWhitelist") or [])):
+        raise ValueError(f"{host.removeprefix('www.')} is blocked until {status.get('eventTitle') or 'this session'} is over")
+    webbrowser.open(url)
+    return host.removeprefix("www.")
 
 
 def _run(a, confirm, open_page):
@@ -146,6 +201,23 @@ def _run(a, confirm, open_page):
             return f"Kept {found['name']}"
         schedule_inbox.answer(found["id"], change is not None, change=change)
         return f"Deleted {found['name']}" if change is None else f"Moved {found['name']} to {change['date']} {change['start']}"
+    if do in ("move_block", "resize_block", "add_block", "remove_block"):
+        return _block(do, a, confirm)
+    if do in ("open_url", "search_youtube"):
+        from urllib.parse import quote_plus
+        url = str(a["url"]).strip() if do == "open_url" else f"https://www.youtube.com/results?search_query={quote_plus(str(a['query']))}"
+        return f"Opened {_open_site(url)}"
+    if do == "remember":
+        import os
+        import plan_inbox
+        text = " ".join(str(a["text"]).split())[:500]
+        if not text or not plan_inbox.plan_folder():
+            raise ValueError("there is nothing to keep, or no brain folder")
+        path = os.path.join(plan_inbox.plan_folder(), "Remember.md")
+        new = not os.path.exists(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(("# Remember\n\nThings Lucas asked to be remembered.\n\n" if new else "") + f"- {date.today()}: {text}\n")
+        return f"Remembered: {text}"
     if do == "set_theme":
         import config
         import theme

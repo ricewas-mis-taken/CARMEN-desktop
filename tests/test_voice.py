@@ -1,0 +1,262 @@
+"""Talking to Claude: what counts as being talked to, what is done with it, and that off is off."""
+import hashlib
+import io
+import json
+import tarfile
+from datetime import datetime, timedelta
+
+import pytest
+
+import assistant
+import coach
+import plan_actions
+import plan_inbox
+import session_manager
+import voice
+import voice_worker
+import wake
+
+
+@pytest.mark.parametrize("said, meant", [
+    ("Claude, move my research 20 minutes back.", "move my research 20 minutes back"),
+    ("Hey, Claude, what do I have right now?", "what do I have right now?"), ("Claude.", ""), ("Hey Claude", ""),
+    ("Cloud search for binary search on YouTube", "search for binary search on YouTube"), ("Clawed, remember that Ben hates nuts", "remember that Ben hates nuts")])
+def test_what_is_for_claude(said, meant):
+    assert wake.meant(said) == meant
+
+
+@pytest.mark.parametrize("said", ["The cloud is really dark today.", "He clawed his way back.", "I told Claude about it yesterday.", "Cloud storage is full",
+                                  "God, what a day", "", "So the clause in the contract", "Can you pass me the remote?", "Quote what he said"])
+def test_what_is_not_for_claude(said):
+    assert wake.meant(said) is None
+
+
+def ears(*texts):
+    now, told, asked, texts = [0], [], [], list(texts)
+
+    def write(samples):
+        asked.append(len(samples))
+        return texts.pop(0)
+    return voice_worker.Ears(write, lambda **w: told.append(w), lambda: now[0]), told, asked, now
+
+
+def test_what_isnt_for_claude_is_only_written_down_far_enough_to_know_that():
+    e, told, asked, _ = ears("so then he told me")
+    e.hear([0] * 16000 * 20)
+    assert told == [] and asked == [int(2.5 * 16000)]
+
+
+def test_the_name_alone_opens_a_short_window():
+    e, told, _, now = ears("Claude.", "move it back an hour", "and another thing")
+    e.hear([0] * 8000)
+    now[0] = 5
+    e.hear([0] * 32000)
+    e.hear([0] * 32000)                       # used up: the next sentence needs the name again
+    assert told == [{"woke": True}, {"heard": "move it back an hour"}]
+
+
+def test_it_can_be_interrupted_and_does_not_answer_itself():
+    e, told, _, _ = ears("Yeah, what do you want?", "Claude, stop.")
+    e.expect()
+    e.speaking = True
+    e.hear([0] * 16000)
+    e.hear([0] * 16000)
+    assert told == [{"stop": True}]
+
+
+def test_text_is_read_the_way_people_say_it():
+    assert voice_worker.speakable("**Physics** at 16:05, 20 min. See https://x.com/a") == "Physics at 4 oh 5, 20 minutes. See the link"
+    assert voice_worker.sentences("Moved to 15:00. Go!") == ["Moved to 3 o'clock.", "Go!"]
+
+
+class Pipe:
+    def __init__(self):
+        self.lines = []
+
+    def write(self, line):
+        self.lines.append(json.loads(line))
+
+    def flush(self):
+        pass
+
+
+class Worker:
+    def __init__(self):
+        self.stdin = Pipe()
+
+    def poll(self):
+        return None
+
+
+@pytest.fixture
+def worker(monkeypatch, tmp_path):
+    w = Worker()
+    monkeypatch.setattr(voice, "_worker", w)
+    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False})
+    monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
+    monkeypatch.setattr(coach, "_listeners", [voice.speaks])
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
+    return w
+
+
+def test_off_until_switched_on(worker):
+    assert voice.settings() == {"speak": False, "listen": False}
+    coach.say("claude", "Back to it.")
+    assert worker.stdin.lines == []
+
+
+def test_the_coach_speaks_when_that_is_on(worker, monkeypatch):
+    monkeypatch.setattr(voice, "settings", lambda: {"speak": True, "listen": False})
+    coach.say("claude", "Back to it.")
+    coach.say("me", "ok")
+    assert worker.stdin.lines == [{"say": "Back to it."}] and voice.speaking()
+
+
+def test_a_spoken_question_goes_through_the_coach_and_is_answered_out_loud(worker, qtbot):
+    voice._event({"heard": "move calc back"})
+    qtbot.waitUntil(lambda: any("couldn't reach Claude" in line.get("say", "") for line in worker.stdin.lines))
+    assert {"say": "On it."} in worker.stdin.lines and coach.thread()[0]["text"] == "move calc back"
+
+
+def test_a_download_that_is_not_the_right_one_is_thrown_away(tmp_path, monkeypatch):
+    monkeypatch.setattr(voice, "FOLDER", str(tmp_path))
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w:bz2") as t:
+        info = tarfile.TarInfo("model/a.onnx")
+        info.size = 3
+        t.addfile(info, io.BytesIO(b"abc"))
+    data = packed.getvalue()
+    with pytest.raises(RuntimeError):
+        voice._fetch("https://x/model.tar.bz2", "0" * 64, "model", 0, 10, lambda *a, **k: io.BytesIO(data))
+    assert not list(tmp_path.iterdir())
+    voice._fetch("https://x/model.tar.bz2", hashlib.sha256(data).hexdigest(), "model", 0, 10, lambda *a, **k: io.BytesIO(data))
+    assert [p.name for p in tmp_path.iterdir()] == ["model"] and (tmp_path / "model" / "a.onnx").read_bytes() == b"abc"
+
+
+# --- doing things ---
+
+NOW = datetime.now().replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+@pytest.fixture
+def day(tmp_path, monkeypatch, isolate_state):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(NOW.year, NOW.month, NOW.day, 12, 0)
+    for module in (coach, plan_actions):
+        monkeypatch.setattr(module, "datetime", Clock)
+    monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
+    monkeypatch.setattr(coach, "_listeners", [])
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
+    (tmp_path / f"plan-{NOW:%Y-%m-%d}-0001.json").write_text(json.dumps({"blocks": [
+        {"id": "r", "title": "TypeSense: research", "start": "15:00", "end": "15:30"},
+        {"id": "c", "title": "Calc", "start": "15:40", "end": "16:00"}, {"id": "f", "title": "Food: lunch", "start": "12:00", "end": "12:45"}]}))
+    return lambda: {b["title"]: f"{b['start']:%H:%M}" for b in plan_inbox.load_blocks(str(tmp_path), NOW)}
+
+
+def test_move_my_research_20_minutes_back(day):
+    assert plan_actions.execute([{"do": "move_block", "title": "research", "later_by": 20}]) == ["Moved TypeSense: research to 15:20"]
+    assert day()["TypeSense: research"] == "15:20" and day()["Calc"] == "16:00"
+    assert plan_actions.execute([{"do": "remove_block", "title": "calc"}]) == ["Took Calc out of today"] and "Calc" not in day()
+    assert plan_actions.execute([{"do": "move_block", "title": "nope", "later_by": 5}])[0].startswith("Could not")
+
+
+def test_youtube_opens_but_not_through_a_block(day, monkeypatch):
+    import webbrowser
+    opened = []
+    monkeypatch.setattr(webbrowser, "open", opened.append)
+    look = [{"do": "search_youtube", "query": "binary search & c++"}]
+    assert plan_actions.execute(look) == ["Opened youtube.com"]
+    assert opened == ["https://www.youtube.com/results?search_query=binary+search+%26+c%2B%2B"]
+    session_manager.start_session(30, "hard", [], ["usaco.org"], event_title="USACO")
+    assert "blocked until USACO" in plan_actions.execute(look)[0] and len(opened) == 1
+    assert plan_actions.execute([{"do": "open_url", "url": "https://usaco.org/x"}]) == ["Opened usaco.org"]
+    for bad in ("file:///c:/x", "javascript:alert(1)", "calc.exe"):
+        assert plan_actions.execute([{"do": "open_url", "url": bad}])[0].startswith("Could not")
+
+
+def test_remember_goes_into_the_brain(day, tmp_path):
+    plan_actions.execute([{"do": "remember", "text": "Ben is allergic\nto nuts"}])
+    assert "Ben is allergic to nuts" in (tmp_path / "Remember.md").read_text(encoding="utf-8")
+
+
+def test_what_really_happened_beats_what_was_announced(day):
+    reply = 'Moved it!\n```carmen\n[{"do":"move_block","title":"nope","later_by":5}]\n```'
+    said, over = assistant.handle("x", on_gui=lambda work: work(), put=lambda f, t: (True, reply))
+    assert "Could not" in said and "Moved it" not in said and over
+    assert assistant.handle("x", put=lambda f, t: (True, "Which one?")) == ("Which one?", False)
+    assert assistant.handle("x", put=lambda f, t: (False, "limit")) is None
+
+
+def test_the_coach_hands_over_what_it_cannot_do_and_moves_blocks_itself(day):
+    handed = []
+
+    def helper(text):
+        handed.append(text)
+        return "Here you go.", True
+
+    class Idle:
+        def get_status(self):
+            return {"isActive": False}
+    coach.reply("search binary search on youtube", Idle(), NOW, lambda *a, **k: pytest.fail("not the coach's"), helper)
+    coach.reply("is it raining", Idle(), NOW, lambda *a, **k: {"hand_over": True, "say": "no idea"}, helper)
+    assert len(handed) == 2 and coach.thread()[-1]["done"] and "no idea" not in str(coach.thread())
+    coach.reply("push calc", Idle(), NOW, lambda *a, **k: {"say": "Calc is at 4:30.", "done": True,
+                                                          "changes": [{"do": "move", "id": "c", "start": "16:30"}]}, helper)
+    assert day()["Calc"] == "16:30" and len(handed) == 2
+
+
+def test_nothing_new_lands_after_his_free_time(day, tmp_path):
+    at = lambda h, m=0: NOW.replace(hour=h, minute=m)
+    blocks = [{"id": "p", "title": "Packet", "todo": "", "start": at(20), "end": at(21, 30)},
+              {"id": "z", "title": "Free time", "todo": "", "start": at(21, 50), "end": at(22, 50)}]
+    add = lambda start, minutes: coach.change_plan(blocks, [{"do": "add", "title": "x", "start": start, "minutes": minutes}], NOW)
+    assert add("21:50", 30) is None and add("23:00", 20) is None and add("18:00", 30)
+
+
+# --- the card ---
+
+def test_the_card_closes_itself_when_the_talk_is_over_but_not_while_he_types(qtbot, monkeypatch):
+    from qt_ui import coach_card
+    card = coach_card.CoachCard(reply=lambda text: None)
+    qtbot.addWidget(card)
+    monkeypatch.setattr(card, "underMouse", lambda: False)
+    card.show()
+    card.close_when_read("ok")
+    assert card._leaving.isActive()
+    card.entry.setText("wait")
+    assert not card._leaving.isActive()
+    card._leave()
+    assert card.isVisible()
+    card.entry.clear()
+    card._leave()
+    assert not card.isVisible()
+
+
+def test_a_long_answer_makes_the_card_taller_not_the_text_run_off(qtbot):
+    from qt_ui import coach_card
+    card = coach_card.CoachCard(reply=lambda text: None)
+    qtbot.addWidget(card)
+    card.refresh()
+    card.put_in_corner()
+    card.show()
+    height, bottom = card.height(), card.y() + card.height()
+    card.entry.setText("this is a pretty long answer that used to run off to the left " * 4)
+    qtbot.waitUntil(lambda: card.height() > height + 30)
+    assert card.y() + card.height() == bottom
+
+
+def test_only_a_talk_he_started_goes_on_without_the_name(worker, monkeypatch):
+    e, told, _, now = ears("so anyway", "yes", "yeah whatever")
+    now[0] = 1
+    e.spoke(asked=False)                      # the coach asked something by itself: people around him keep talking
+    e.hear([0] * 16000)
+    e.spoke(asked=True)
+    e.hear([0] * 16000)
+    e.spoke(asked=False)
+    e.hear([0] * 16000)
+    assert told == [{"heard": "yes"}]
+    monkeypatch.setitem(voice._state, "asked", True)
+    coach.say("claude", "Which one?")
+    assert worker.stdin.lines == [{"say": "Which one?", "expect": True}]

@@ -1,0 +1,242 @@
+"""Carmen's side of talking out loud: switches, setup, and the worker process that holds the microphone and the voice.
+
+Both switches are off until he turns them on, on this computer only. The speech models are downloaded once
+(about 550 MB) and checked against known fingerprints before they are used."""
+import hashlib
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import threading
+import urllib.request
+
+import paths
+
+SETTINGS = paths.private_path("voice.json")
+FOLDER = paths.private_path("voice")
+PACKAGES = ["sherpa-onnx==1.13.8", "sounddevice==0.5.6", "numpy"]        # 2.x of sherpa-onnx can't read text out by itself
+_FROM = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+FILES = (          # (address, bytes, sha256, what is there afterwards)
+    ("asr-models/silero_vad.onnx", 643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6", "silero_vad.onnx"),
+    ("tts-models/vits-piper-en_GB-alan-medium.tar.bz2", 67220121,
+     "a48d4017da0f77668b27bed63fe6e04dd64c6397e1fadad4f460efb0ef7c9012", "vits-piper-en_GB-alan-medium"),
+    ("asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2", 482423982,
+     "32138e576b4f074155bb3c51f3a7c242c741948b5fce2c6e670cfbf43ccd4775", "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"))
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+logger = logging.getLogger(__name__)
+_lock = threading.RLock()
+_worker = None
+_state = {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False}
+
+
+def settings():
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    return {"speak": bool(data.get("speak")), "listen": bool(data.get("listen"))}
+
+
+def status():
+    """{"speak", "listen", "ready", "busy", "listening", "note"} for the switches."""
+    return {**settings(), "ready": installed(), **_state}
+
+
+def installed():
+    import importlib.util
+    return (all(os.path.exists(os.path.join(FOLDER, name)) for *_, name in FILES)
+            and all(importlib.util.find_spec(m) for m in ("sherpa_onnx", "sounddevice", "numpy")))
+
+
+def change(**switches):
+    """Turns speaking or listening on or off. The first time, it sets itself up in the background."""
+    with _lock:
+        now = {**settings(), **{k: bool(v) for k, v in switches.items() if k in ("speak", "listen")}}
+        os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+        with open(SETTINGS, "w", encoding="utf-8") as f:
+            json.dump(now, f)
+        if not (now["speak"] or now["listen"]):
+            stop()
+            return
+        if installed():
+            _start()
+            _send(listen=now["listen"])
+        elif not _state["busy"]:
+            _state["busy"] = True
+            threading.Thread(target=_set_up, daemon=True, name="voice-setup").start()
+
+
+def start():
+    """With Carmen: as he left it."""
+    if (settings()["speak"] or settings()["listen"]) and installed():
+        change()
+
+
+# --- setting up, once ---
+
+def _set_up():
+    try:
+        if shutil.disk_usage(os.path.dirname(FOLDER)).free < 2_000_000_000:
+            raise RuntimeError("it needs 2 GB of free space")
+        _state["note"] = "Installing the speech engine..."
+        done = subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", *PACKAGES], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=900, creationflags=_NO_WINDOW)
+        if done.returncode != 0:
+            raise RuntimeError((done.stderr or done.stdout or "pip failed").strip().splitlines()[-1][:160])
+        import importlib
+        importlib.invalidate_caches()
+        os.makedirs(FOLDER, exist_ok=True)
+        total, had = sum(size for _, size, *_ in FILES), 0
+        for address, size, fingerprint, name in FILES:
+            if not os.path.exists(os.path.join(FOLDER, name)):
+                _fetch(_FROM + address, fingerprint, name, had, total)
+            had += size
+        _state.update(note="", busy=False)
+        change()
+    except Exception as e:
+        logger.warning("voice setup failed", exc_info=True)
+        _state.update(note=f"Setup failed: {e}. Flip the switch again to retry.", busy=False)
+
+
+def _fetch(address, fingerprint, name, had, total, opener=urllib.request.urlopen):
+    part = os.path.join(FOLDER, "download.part")
+    check = hashlib.sha256()
+    with opener(address, timeout=60) as source, open(part, "wb") as out:
+        got = 0
+        while chunk := source.read(1 << 20):
+            out.write(chunk)
+            check.update(chunk)
+            got += len(chunk)
+            _state["note"] = f"Downloading the voice, {100 * (had + got) // total}%"
+    if check.hexdigest() != fingerprint:
+        os.remove(part)
+        raise RuntimeError("a download came out different from what was expected")
+    if address.endswith(".onnx"):
+        os.replace(part, os.path.join(FOLDER, name))
+        return
+    _state["note"] = "Unpacking..."
+    fresh = os.path.join(FOLDER, "unpacking")
+    shutil.rmtree(fresh, ignore_errors=True)
+    with tarfile.open(part, "r:bz2") as packed:
+        packed.extractall(fresh, filter="data")
+    os.replace(os.path.join(fresh, name), os.path.join(FOLDER, name))       # only whole ones count as installed
+    shutil.rmtree(fresh, ignore_errors=True)
+    os.remove(part)
+
+
+# --- the worker ---
+
+def _start():
+    global _worker
+    if _worker and _worker.poll() is None:
+        return
+    here = os.path.dirname(os.path.abspath(__file__))
+    _worker = subprocess.Popen([sys.executable, os.path.join(here, "voice_worker.py"), FOLDER], stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
+                               creationflags=_NO_WINDOW, cwd=here)
+    threading.Thread(target=_read, args=(_worker,), daemon=True, name="voice").start()
+
+
+def stop():
+    global _worker
+    with _lock:
+        worker, _worker = _worker, None
+        _state.update(listening=False, speaking=0)
+    if worker:
+        try:
+            worker.stdin.close()
+            worker.wait(timeout=2)
+        except Exception:
+            worker.kill()
+
+
+def _send(**order):
+    worker = _worker
+    if worker and worker.poll() is None:
+        try:
+            worker.stdin.write(json.dumps(order) + "\n")
+            worker.stdin.flush()
+            return True
+        except (OSError, ValueError):
+            pass
+    return False
+
+
+def _read(worker):
+    for line in worker.stdout:
+        try:
+            _event(json.loads(line))
+        except ValueError:
+            continue
+        except Exception:
+            logger.exception("voice event failed")
+    if worker is _worker:                    # it died by itself
+        _state.update(listening=False, speaking=0, note="The voice stopped. Flip the switch to start it again.")
+
+
+def _event(what):
+    if "listening" in what:
+        _state.update(listening=what["listening"], note="")
+    elif what.get("error"):
+        _state.update(listening=False, note=what["error"])
+    elif what.get("spoke"):
+        _state["speaking"] = max(0, _state["speaking"] - 1)
+    elif what.get("stop"):
+        hush()
+    elif what.get("woke"):
+        _say("Yeah?")
+    elif what.get("heard"):
+        heard(what["heard"])
+
+
+def heard(text, reply=None):
+    """He said something to Claude: it goes the same way as if he had typed it on the card."""
+    import coach
+    hush()
+    _say("On it.")
+
+    def work():
+        _state["asked"] = True              # asked out loud: answered out loud, even with the coach's voice off
+        try:
+            (reply or coach.reply)(text)
+        finally:
+            _state["asked"] = False
+    threading.Thread(target=work, daemon=True, name="voice-reply").start()
+
+
+# --- speaking ---
+
+def _say(text, expect=False):
+    """`expect`: he is in a talk with it, so what he says next counts as the answer."""
+    if not _send(say=text, **({"expect": True} if expect else {})):
+        return False
+    _state["speaking"] += 1
+    return True
+
+
+def speaks(message):
+    """Reads out what Claude says to him, when that is switched on (or he is talking to it), but not into a call."""
+    if message.get("who") != "claude" or not (settings()["speak"] or _state["asked"]):
+        return False
+    if _state["asked"]:
+        return _say(message["text"], expect=message["text"].rstrip().endswith("?"))
+    from datetime import datetime
+    import schedule_inbox
+    now = datetime.now()
+    if any(b["start"] <= now < b["end"] for b in schedule_inbox.beside(now)):
+        return False
+    return _say(message["text"])
+
+
+def hush():
+    _state["speaking"] = 0
+    _send(hush=True)
+
+
+def speaking():
+    return _state["speaking"] > 0
+
