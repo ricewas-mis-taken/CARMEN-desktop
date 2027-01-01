@@ -49,6 +49,7 @@ HELP = (
     "look(app) lists what is on a window with numbers, look() lists the open windows, press(app, n), type(app, n, text, enter true "
     "to press Enter), key(app, keys like 'ctrl+t' or 'pagedown'; volume_up, media_play_pause and media_next_track need no app), "
     "message(to, text, server, voice) which texts somebody on Discord, all of it, "
+    "(you may press Enter and send in the Claude app without asking him; a permission question there is his to answer), "
     "open_app(app, show: true only when he wants to look at it himself, as in 'open Discord'), close_app(app), see_screens() which shows you pictures of all his screens: use it whenever he asks about what is on them or what "
     "he is looking at. app is 'Carmen' for Carmen itself (open_page first), otherwise the app's name, like Spotify. look takes "
     "find, to list only what has those words. Carmen answers with what happened and what the window shows then, and you go on, "
@@ -358,7 +359,9 @@ def _run(a, confirm, open_page):
         import memory
         import plan_inbox
         folder = plan_inbox.plan_folder()
-        browse.start(str(a["task"])[:2000], memory.brief(folder) if folder else "")
+        import coach
+        talk = "\n".join(f"{'Lucas' if m['who'] == 'me' else 'you'}: {m['text'][:300]}" for m in coach.thread()[-8:])
+        browse.start(str(a["task"])[:2000], memory.brief(folder) if folder else "", talk=talk)
         return "Looking in Chrome, I'll tell you what I find"
     if do == "remember":
         import memory

@@ -487,7 +487,7 @@ else:
 
 
     def send_away(hwnd):
-        """Brings the last allowed window in front. The blocked one is only minimized if Windows won't switch without."""
+        """Brings the last allowed window in front and minimizes the blocked one, so it isn't just sitting behind."""
         last = session_manager.get_last_acceptable_process()
         target = _find_window_by_process_name(last) if last else None
         if target:
@@ -502,9 +502,9 @@ else:
             except Exception:
                 pass
         try:
-            if win32gui.GetForegroundWindow() == hwnd:
+            if not win32gui.IsIconic(hwnd):
                 _hide_taskbar_preview(hwnd, True)
-                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+                win32gui.ShowWindow(hwnd, win32con.SW_SHOWMINNOACTIVE)     # takes no focus from where he was sent
         except Exception:
             pass
 

@@ -1905,3 +1905,9 @@ channel in that server before anything is typed. A voice channel's chat is opene
 channel joins the call; without that button it says so. Typing and Enter by hand are refused there, since a text stayed in the box while Claude said it
 was sent. When Discord takes no Enter behind the other windows it comes up for a moment: that beats a text that never goes out.
 Saying yes out loud still works for texts only, now also as part of a sentence. Desktop only.
+
+2026-12-31 - Enter and sending need no yes; permission questions still do
+Lucas decided Enter, and sending in Discord and the Claude app, are safe without Carmen's confirm box. Still held: pressing or
+Enter-ing a Claude permission question (it would let an agent approve itself), buy/pay/delete, and a Discord text to a chat
+whose name only resembles the one he said. A blocked window is minimized again after he is sent back: left behind, it looked
+untouched. Chrome is only worked through browse (Claude in Chrome), never look/press/type.
