@@ -62,7 +62,8 @@ def test_the_talk_goes_to_the_other_computer_once(monkeypatch, tmp_path):
     monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
     monkeypatch.setattr(voice, "SPOKEN", str(tmp_path / "spoken.json"))
     monkeypatch.setattr(sync_live, "CHAT_PUSHED_PATH", str(tmp_path / "pushed.txt"))
-    coach._save({"thread": [{"at": "2026-12-31T10:00:00", "who": "me", "text": "move calc"}]})
+    line = {"at": "2026-12-31T10:00:00", "who": "me", "text": "move calc"}
+    coach._save({"thread": [line, dict(line)]})          # twice over must still be one row: the cloud refuses the batch
     records, stamp = sync_live._gather_chat()
     assert len(records) == 1 and stamp == "2026-12-31T10:00:00"
 

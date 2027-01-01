@@ -16,6 +16,7 @@ every few seconds forever.
 import hashlib
 import json
 import os
+import zlib
 import platform
 import re
 import threading
@@ -354,15 +355,16 @@ def _gather_chat():
     mark = _read(CHAT_PUSHED_PATH)
     rows = [("thread", m.get("at"), m) for m in coach.thread()]
     rows += [("spoken", datetime.fromtimestamp(r["stamp"]).isoformat(), r) for r in voice.kept() if r.get("stamp")]
-    records, newest = [], mark
+    records, newest = {}, mark      # by sync_id: the cloud refuses a whole batch that names one row twice
     for kind, at, row in rows:
         if row.get("far") or not isinstance(at, str) or at <= (mark or ""):
             continue
-        records.append({"table_name": CHAT_TABLE, "sync_id": f"{device_id.get_device_id()}|{kind}|{at}|{row.get('who')}",
+        key = f"{device_id.get_device_id()}|{kind}|{at}|{row.get('who')}|{zlib.crc32(str(row.get('text')).encode())}"
+        records[key] = ({"table_name": CHAT_TABLE, "sync_id": key,
                         "data": {"kind": kind, "row": to_wire(row)}, "device_id": device_id.get_device_id(),
                         "updated_at": sync_client._to_wire_ts(at), "is_deleted": False})
         newest = max(newest or "", at)
-    return records, newest if records else None
+    return list(records.values()), newest if records else None
 
 
 def _apply_chat(records):
