@@ -109,7 +109,7 @@ def live(monkeypatch, tmp_path, isolate_state):
     monkeypatch.setattr(quick, "warm", warm)
     monkeypatch.setattr(quick.shutil, "which", lambda name: "claude")
     monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
-    monkeypatch.setattr(quick, "_situation", lambda folder, now: {"Board": "essay", "Running": "nothing"})
+    monkeypatch.setattr(quick, "_situation", lambda folder, now, lately=7: {"Board": "essay", "Running": "nothing"})
     monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
     monkeypatch.setattr(coach, "_listeners", [])
 

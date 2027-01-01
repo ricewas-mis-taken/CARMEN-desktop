@@ -20,7 +20,7 @@ HELP = (
     "day too: his evening then starts later), remove_block(title) for today's plan, "
     "open_url(url), search_youtube(query) which opens the results (both only when he says open, show or pull up), music(what: play, pause, next, previous, "
     "louder, quieter, mute), play_song(title, artist: the original one unless he names another), allow_site(domain, reason, minutes) and allow_app(name, reason, minutes) "
-    "which let something through the running session, remember(text) which keeps something about him in the brain, "
+    "which let something through the running session, remember(text) which keeps something he told you for good, forget(text: the line word for word, without its date), "
     "delete_appointment(name), move_appointment(name, date 'YYYY-MM-DD', start 'HH:MM', minutes), "
     "set_theme(name: Dusk, Ember, Tide or Aurora), open_page(page: home, today, focus, tasks, board, review, "
     "scribe, screentime, history), teach(topic) which opens a lesson window that teaches him: use it "
@@ -273,16 +273,21 @@ def _run(a, confirm, open_page):
         url = str(a["url"]).strip() if do == "open_url" else f"https://www.youtube.com/results?search_query={quote_plus(str(a['query']))}"
         return f"Opened {_open_site(url)}"
     if do == "remember":
-        import os
+        import memory
         import plan_inbox
-        text = " ".join(str(a["text"]).split())[:500]
+        text = " ".join(str(a["text"]).split())[:400]
         if not text or not plan_inbox.plan_folder():
             raise ValueError("there is nothing to keep, or no brain folder")
-        path = os.path.join(plan_inbox.plan_folder(), "Remember.md")
-        new = not os.path.exists(path)
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(("# Remember\n\nThings Lucas asked to be remembered.\n\n" if new else "") + f"- {date.today()}: {text}\n")
+        if memory._SECRET.search(text):
+            raise ValueError("passwords and card numbers are never written down")
+        memory.keep(plan_inbox.plan_folder(), text)
         return f"Remembered: {text}"
+    if do == "forget":
+        import memory
+        import plan_inbox
+        if not memory.change(plan_inbox.plan_folder(), str(a["text"]), ""):
+            raise ValueError("that is not in there word for word")
+        return f"Forgot: {a['text']}"
     if do == "set_theme":
         import config
         import theme

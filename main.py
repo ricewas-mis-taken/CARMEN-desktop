@@ -379,6 +379,12 @@ def main():
         qt_gui_thread.run_on_gui_thread(lambda: _show_coach(message, spoken))
     coach.on_message(told)
     voice.start()
+    import work_list
+
+    def show_work():
+        from qt_ui import work_panel
+        qt_gui_thread.run_on_gui_thread(work_panel.show)
+    work_list.listener = show_work      # what he asked for in one go, on the left of the screen
     coach.start(stop_event)             # reads what he submits and what is on the screen during a block
 
     # Instant re-minimize on click (hard lock only) -- a WinEvent hook, not

@@ -59,11 +59,11 @@ def open_page(key):
         window._show_tab(key)
 
 
-def use_hands(folder, reply, on_gui=_on_gui, step=None):
+def use_hands(folder, reply, on_gui=_on_gui, step=None, tell=None):
     """(Claude's last reply, lines of what was done): while it asks to look at, press or type in windows, it does that first."""
     import hands
     import planner_chat
-    return hands.finish(folder, reply, on_gui, lambda question: on_gui(lambda: ask_him(question)), step or planner_chat.step)
+    return hands.finish(folder, reply, on_gui, lambda question: on_gui(lambda: ask_him(question)), step or planner_chat.step, tell=tell)
 
 
 def _quick(folder, text, look=None, note="", heard=None):
@@ -107,7 +107,7 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
         return None
     if heard:
         heard(reply, over=True)
-    reply, _lines = use_hands(folder, reply, on_gui, step)
+    reply, _lines = use_hands(folder, reply, on_gui, step, tell=lambda said: coach.say("claude", said))
     said, actions = plan_actions.split(reply)
     results = on_gui(lambda: plan_actions.execute(actions, confirm=ask_him, open_page=open_page)) if actions else []
     failed = [r for r in results if r.startswith(("Could not", "Kept"))]

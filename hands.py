@@ -180,56 +180,59 @@ def do(a, confirm, on_gui, send=None):
     return send(job)["said"]
 
 
-def finish(folder, reply, on_gui, confirm, step, send=None):
-    """Claude's reply asks for hands: does it, shows it what happened, and goes on until a reply that doesn't.
-    Returns (that last reply, lines of what was done)."""
+def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
+    """Claude's reply asks for hands, or for a list of things: does it, shows it what happened, and goes on until a reply that
+    doesn't and nothing on the list is open. `tell` says something to him meanwhile. Returns (that last reply, lines of what was done)."""
     global doing
     import plan_actions
-    lines = []
-    _stop.clear()
+    import work_list
+    lines, mine, reminded = [], False, False
+    if not work_list.active():
+        _stop.clear()
     try:
-        for _ in range(STEPS):
+        for _ in range(STEPS * 3 if work_list.active() else STEPS):
             said, actions = plan_actions.split(reply)
-            if not wanted(actions):
+            listed = next((a for a in actions if a.get("do") == "list" and isinstance(a.get("items"), list)), None)
+            if listed is None and not work_list.active() and len([a for a in actions if a.get("do") not in ("look", "see_screens", "press", "type", "key")]) >= 3:
+                listed = {"do": "list", "items": [work_list.label(a) for a in actions]}       # it forgot: made from what it does
+                actions = [listed] + [{**a, "item": n} for n, a in enumerate(actions, 1)]
+            if listed and work_list.active() and not mine:
+                work_list.add(listed["items"])                       # said while the other list is being worked on: it goes on that one
+                return said or "Added to the list.", lines
+            if listed and not mine:
+                work_list.start(listed["items"])
+                mine = True
+                if tell and said:
+                    tell(said)
+            elif listed:
+                work_list.add(listed["items"])
+            if not mine and not wanted(actions):
                 return reply, lines
-            _strip(on_gui)
-            told, touched, pictures = [], None, None
-            for a in actions:
-                if _stop.is_set():
-                    return "Stopped.", lines
-                try:
-                    if a.get("do") == "see_screens":
-                        if pictures is None:
-                            import screens
-                            pictures = screens.take()
-                            told.append(screens.words(*pictures))
-                    elif a.get("do") in DO:
-                        told.append(do(a, confirm, on_gui, send))
-                        touched = a if a["do"] in ("press", "type", "key") else None
-                        if a["do"] != "look":
-                            lines.append(told[-1])
-                    else:
-                        import assistant
-                        told += on_gui(lambda a=a: plan_actions.execute([a], confirm=assistant.ask_him, open_page=assistant.open_page))
-                        lines.append(told[-1])
-                        if told[-1].startswith(("Could not", "Kept")):
-                            break
-                except Exception as e:
-                    told.append(f"Could not {a.get('do')}: {e}. What came after it was not done.")
-                    touched = None
-                    break
-            if touched and touched.get("app"):
-                _stop.wait(0.8)                                     # the window needs a moment to change
-                try:
-                    told.append("Now:\n" + do({"do": "look", "app": touched["app"]}, confirm, on_gui, send))
-                except Exception as e:
-                    told.append(f"I can't see it any more: {e}")
-            if all(a.get("do") in ENOUGH for a in actions) and len(told) == len(actions) and not told[-1].startswith("Could not"):
-                return said or " ".join(told), lines
-            if _stop.is_set():
-                if pictures:
-                    shutil.rmtree(pictures[0], ignore_errors=True)
+            if mine and not [a for a in actions if a is not listed]:
+                left = work_list.open_items()
+                if listed is None and (not left or reminded):
+                    return said or reply, lines
+                reminded = listed is None
+                told = ["The list is on his screen. Start with the first thing." if listed else "You stopped, but these are still open."]
+            else:
+                told = None
+            if not mine:
+                _strip(on_gui)
+            stopped, pictures, told = _round(actions, told, lines, on_gui, confirm, send)
+            if stopped:
                 return "Stopped.", lines
+            left = work_list.open_items() if mine else []
+            plain = [a for a in actions if a.get("do") not in ("list", "tick")]
+            if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO for a in plain) and not any(t.startswith("Could not") for t in told):
+                if said and not (mine and listed):
+                    return said, lines
+                if not mine:
+                    return " ".join(told), lines
+            if left:
+                told.append("Still open: " + "; ".join(f"{n}. {text}" for n, text in left) + ". Go on with the next ones now, each action with its item number. "
+                            "Tick what has no action with tick(item, note).")
+            elif mine:
+                told.append("Everything on the list is finished. Tell him how it went in one or two short sentences, without a block.")
             try:
                 ok, reply = step(folder, "\n\n".join(told), **({"look": pictures[0]} if pictures else {}))
             finally:
@@ -240,6 +243,66 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
         return "That took too many steps, so I stopped. Check where it ended up.", lines
     finally:
         doing = ""
+        if mine:
+            work_list.over()
+
+
+def _round(actions, told, lines, on_gui, confirm, send):
+    """Does the actions of one reply. (whether he said stop, pictures of his screens or None, what to tell Claude)."""
+    import plan_actions
+    import work_list
+    told, touched, pictures = list(told or []), None, None
+    for a in actions:
+        number, what = a.get("item"), a.get("do")
+        if _stop.is_set():
+            break
+        if what == "list":
+            continue
+        if what == "tick":
+            work_list.mark(number, "failed" if a.get("failed") else "done", a.get("note") or "")
+            continue
+        if number:
+            work_list.mark(number, "doing")
+        try:
+            if what == "see_screens":
+                if pictures is None:
+                    import screens
+                    pictures = screens.take()
+                    told.append(screens.words(*pictures))
+                continue
+            if what in DO:
+                told.append(do(a, confirm, on_gui, send))
+                touched = a if what in ("press", "type", "key") else None
+                if what != "look":
+                    lines.append(told[-1])
+                if what not in ENOUGH:
+                    continue                                 # one step of something longer: Claude ticks it
+            else:
+                import assistant
+                told += on_gui(lambda a=a: plan_actions.execute([a], confirm=assistant.ask_him, open_page=assistant.open_page))
+                lines.append(told[-1])
+                if told[-1].startswith(("Could not", "Kept")):
+                    raise ValueError(told.pop().split(": ", 1)[-1])
+            more = any(b.get("item") == number for b in actions[actions.index(a) + 1:])
+            if number and not more:
+                work_list.mark(number, "done", told[-1])
+        except Exception as e:
+            told.append(f"Could not {str(what).replace('_', ' ')}: {e}." + ("" if number else " What came after it was not done."))
+            touched = None
+            if not number:
+                break
+            work_list.mark(number, "failed", str(e))
+    if touched and touched.get("app") and not _stop.is_set():
+        _stop.wait(0.8)                                     # the window needs a moment to change
+        try:
+            told.append("Now:\n" + do({"do": "look", "app": touched["app"]}, confirm, on_gui, send))
+        except Exception as e:
+            told.append(f"I can't see it any more: {e}")
+    if _stop.is_set():
+        if pictures:
+            shutil.rmtree(pictures[0], ignore_errors=True)
+        return True, None, told
+    return False, pictures, told
 
 
 def _strip(on_gui):
