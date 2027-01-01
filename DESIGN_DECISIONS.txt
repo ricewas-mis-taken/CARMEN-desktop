@@ -1777,3 +1777,13 @@ after the last one. Windows keeps a program's volume for good, so what it was is
 next start if the worker dies in between; a slider he moves himself meanwhile stays. Checked on a real Windows machine. On the
 Mac only Spotify and Music, which has no volume per program. Rejected: Windows' own lowering for calls (a setting he may have
 off, and it doesn't always reach games) and the master volume (Claude would get quiet too). No extension counterpart.
+
+2026-12-31 — A list on the left for several things, and a memory that fills itself
+Asked for several things, Claude writes a list (work_list.py), does one after the other and ticks each; qt_ui/work_panel.py
+shows it on the left of the screen and never takes the keyboard. Carmen, not Claude, ticks what it ran itself, marks what
+failed with the reason, asks once about what was left and shows the rest as not done. Said meanwhile, more goes on the same
+list. Without a list in the answer but with three or more actions, one is made from them.
+Remember.md was only written when he said "remember". memory.py now reads each talk once it has gone quiet, with the small
+model, and keeps what will matter on another day, corrects what changed and refuses passwords and card numbers. All of it goes
+along with every question, and the word for word talks stay searchable in the notes. Rejected: sending all old talks along
+(slow, and it eats his Claude plan) and a database (he can read and edit a note). No extension counterpart.
