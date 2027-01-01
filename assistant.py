@@ -127,7 +127,7 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
     import plan_actions
     import quick
     import screens
-    folder = plan_inbox.plan_folder()
+    folder = plan_inbox.talk_folder()
     if not folder:
         return "This computer has no brain folder set up, so I can't do that here.", True
     extra = {k: v for k, v in (("note", overheard), ("heard", heard)) if v} if put is None else {}
