@@ -1,0 +1,289 @@
+"""Claude's hands: it reads what is on a window as a numbered list, presses and types by number, looks again, and goes
+on until what he asked is done. Carmen's own windows are used directly (qt_ui/carmen_hands.py); other Windows apps go
+through hands_worker.py, a separate process that uses the same list of buttons a screen reader gets, so the mouse stays his.
+
+What must hold is decided here, not by Claude: anything that sends, deletes, buys or signs out asks him in a window first,
+and terminals, password managers, sign-in and bank windows, and apps blocked right now are never touched."""
+import json
+import logging
+import os
+import queue
+import re
+import subprocess
+import sys
+import threading
+
+import paths
+
+SETTINGS = paths.private_path("hands.json")
+PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
+DO = ("look", "press", "type", "key", "open_app", "close_app")
+STEPS = 20                       # rounds with Claude for one thing he asked
+ANSWER_SECONDS = 45
+KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
+        "volume_up", "volume_down", "volume_mute", "media_play_pause", "media_next_track", "media_prev_track", "media_stop"}
+_ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
+
+NEVER_APPS = ("cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wsl", "ubuntu", "bash", "mintty", "git-bash",
+              "regedit", "taskmgr", "mmc", "claude", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
+              "startmenuexperiencehost", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
+NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu", re.I)
+NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
+                          r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
+# Said on a button, these reach other people, cost money or can't be taken back
+RISKY = re.compile(r"\b(send|submit|post|publish|share|reply|tweet|comment|delete|remove|clear|erase|wipe|reset|discard|empty|trash|buy|"
+                   r"pay|order|purchase|subscribe|unsubscribe|donate|transfer|sign ?out|log ?out|uninstall|install|nuclear|unlink|disconnect|"
+                   r"leave|block|unfriend|turn ?in|hand ?in|accept|agree|allow|approve|confirm|restore|overwrite|replace|quit|shut ?down|"
+                   r"restart|call|invite|join|relaunch|update|yes|ok)\b", re.I)
+_SEARCHY = re.compile(r"search|find|filter|address|url|look for", re.I)
+logger = logging.getLogger(__name__)
+_stop = threading.Event()
+_lock = threading.Lock()
+_worker = None
+_answers = None
+doing = ""                       # what the little strip says; "" when Claude isn't using anything
+
+
+def allowed():
+    """Other apps: on unless he switched it off on this computer."""
+    try:
+        with open(SETTINGS, encoding="utf-8") as f:
+            return bool(json.load(f).get("apps", True))
+    except (OSError, ValueError, AttributeError):
+        return True
+
+
+def allow(on):
+    os.makedirs(os.path.dirname(SETTINGS), exist_ok=True)
+    with open(SETTINGS, "w", encoding="utf-8") as f:
+        json.dump({"apps": bool(on)}, f)
+    if not on:
+        close()
+
+
+def wanted(actions):
+    return any(a.get("do") in DO for a in actions)
+
+
+def stop():
+    """"Claude, stop", or Stop on the strip: nothing more is pressed."""
+    _stop.set()
+
+
+# --- the rules ---
+
+def never(app, title="", starting=False):
+    """Why this app or window is not Claude's to use, or ""."""
+    name = str(app).lower().removesuffix(".exe").replace(" ", "")
+    if any(name == n or (len(n) > 5 and n in name) for n in NEVER_APPS) or NEVER_TITLES.search(str(title)) or (
+            starting and NEVER_NAMES.search(str(title))):
+        return "terminals, passwords, sign-ins, payments and Claude's own windows are his alone"
+    return ""
+
+
+def asks_first(a, label="", field="", process="", item=False):
+    """The question he has to say yes to before this happens, or ""."""
+    where = str(a.get("app") or "the window in front")[:60]
+    if a["do"] == "press":
+        if item and len(label) > 25:                         # a row or a card: its words are what it is about, not what it does
+            return ""
+        if not label:
+            return f"Press a button without a name in {where}?"
+        return f"Press \"{label[:80]}\" in {where}?" if RISKY.search(label) else ""
+    if a["do"] == "type" and a.get("enter") and not (
+            _SEARCHY.search(field) and process.lower() != "explorer.exe"            # its address bar starts programs
+            and not re.match(r"\s*(javascript|vbscript|data|file|shell|chrome|edge|about|ms-[a-z-]+):", str(a.get("text", "")), re.I)):
+        return f"Type this in {where} and press Enter?\n\n{str(a.get('text', ''))[:500]}"
+    if a["do"] == "key":
+        parts = str(a.get("keys", "")).lower().split("+")
+        if parts[-1] in ("enter", "delete") or "alt" in parts:
+            return f"Press {a['keys']} in {where}?"
+    return ""
+
+
+def keys(combo):
+    """("ctrl", "shift", "t") checked. The Windows key is refused: it opens Run and the Start menu."""
+    parts = [p.strip() for p in str(combo).lower().split("+")]
+    held, last = parts[:-1], parts[-1]
+    if any(h not in ("ctrl", "shift", "alt") for h in held) or not (last in KEYS or re.fullmatch(r"[a-z0-9]", last)):
+        raise ValueError(f"I can't press {combo}")
+    return parts
+
+
+def _is_carmen(app):
+    return str(app or "").strip().lower() in ("carmen", "carmen focus", "this app")
+
+
+# --- one thing ---
+
+def do(a, confirm, on_gui, send=None):
+    """Does one action and returns what there is to tell Claude. Raises ValueError with the reason when it can't."""
+    global doing
+    import process_aliases
+    import session_manager
+    what, app = a["do"], str(a.get("app") or "")
+    if what == "key":
+        keys(a.get("keys", ""))
+    if _is_carmen(app) and what not in ("open_app", "close_app"):
+        from qt_ui import carmen_hands
+        doing = "Claude is using Carmen"
+        if what == "look":
+            return on_gui(lambda: carmen_hands.look(str(a.get("find") or "")))
+        if what == "key":
+            raise ValueError("press and type by number in Carmen")
+        label, field, button = on_gui(lambda: carmen_hands.about(int(a["n"])))
+        question = "" if what == "type" or not button else asks_first({**a, "app": "Carmen"}, label, field)
+        if question and not confirm(question):
+            raise ValueError("he said no")
+        if what == "press":
+            on_gui(lambda: carmen_hands.press(int(a["n"])))
+        else:
+            on_gui(lambda: carmen_hands.write(int(a["n"]), str(a.get("text", "")), bool(a.get("enter"))))
+        return f"{'Pressed' if what == 'press' else 'Typed into'} {label or field or 'it'}"
+    if not allowed():
+        raise ValueError("he switched off using other apps (Today, Voice)")
+    if never(app, app, starting=True):
+        raise ValueError(never(app, app, starting=True))
+    status = session_manager.get_status()
+    blocked = list(status.get("processBlocklist") or []) if status.get("isActive") and not status.get("isPaused") else []
+    if any(process_aliases.same_process(app, b) for b in blocked):
+        raise ValueError(f"{app} is blocked by what is running. If he needs it for that, allow_app first")
+    if sys.platform == "darwin":
+        if what != "open_app":
+            raise ValueError("on the Mac I can only open apps so far, not use them")
+        if subprocess.run(["open", "-a", app], capture_output=True, timeout=20).returncode:
+            raise ValueError(f"no app called {app}")
+        return f"Opened {app}"
+    send = send or order
+    doing = f"Claude is using {app[:40]}" if app else "Claude is looking at what is open"
+    job = {**{k: a[k] for k in ("do", "app", "n", "text", "enter", "keys", "find") if k in a}, "blocked": blocked}
+    if what in ("press", "type"):
+        about = send({**job, "do": "about"})
+        question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
+    else:
+        question = "" if what == "key" and keys(a["keys"])[-1] in _ALONE else asks_first(a)
+    if question and not confirm(question):
+        raise ValueError("he said no")
+    if _stop.is_set():
+        raise ValueError("he said stop")
+    return send(job)["said"]
+
+
+def finish(folder, reply, on_gui, confirm, step, send=None):
+    """Claude's reply asks for hands: does it, shows it what happened, and goes on until a reply that doesn't.
+    Returns (that last reply, lines of what was done)."""
+    global doing
+    import plan_actions
+    lines = []
+    _stop.clear()
+    try:
+        for _ in range(STEPS):
+            said, actions = plan_actions.split(reply)
+            if not wanted(actions):
+                return reply, lines
+            _strip(on_gui)
+            told, touched = [], None
+            for a in actions:
+                if _stop.is_set():
+                    return "Stopped.", lines
+                try:
+                    if a.get("do") in DO:
+                        told.append(do(a, confirm, on_gui, send))
+                        touched = a if a["do"] in ("press", "type", "key") else None
+                        if a["do"] != "look":
+                            lines.append(told[-1])
+                    else:
+                        import assistant
+                        told += on_gui(lambda a=a: plan_actions.execute([a], confirm=assistant.ask_him, open_page=assistant.open_page))
+                        lines.append(told[-1])
+                        if told[-1].startswith(("Could not", "Kept")):
+                            break
+                except Exception as e:
+                    told.append(f"Could not {a.get('do')}: {e}. What came after it was not done.")
+                    touched = None
+                    break
+            if touched and touched.get("app"):
+                _stop.wait(0.8)                                     # the window needs a moment to change
+                try:
+                    told.append("Now:\n" + do({"do": "look", "app": touched["app"]}, confirm, on_gui, send))
+                except Exception as e:
+                    told.append(f"I can't see it any more: {e}")
+            if _stop.is_set():
+                return "Stopped.", lines
+            ok, reply = step(folder, "\n\n".join(told))
+            if not ok:
+                return "I lost the connection to Claude halfway, so check what got done.", lines
+        return "That took too many steps, so I stopped. Check where it ended up.", lines
+    finally:
+        doing = ""
+
+
+def _strip(on_gui):
+    try:
+        from qt_ui import hands_strip
+        on_gui(hands_strip.show)
+    except Exception:
+        logger.exception("no strip")
+
+
+# --- other apps: the worker ---
+
+def _ready():
+    import importlib
+    import importlib.util
+    if importlib.util.find_spec("uiautomation") and importlib.util.find_spec("comtypes"):
+        return
+    done = subprocess.run([sys.executable, "-m", "pip", "install", "--only-binary=:all:", *PACKAGES], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=300, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if done.returncode:
+        raise ValueError("setting up the part that uses other apps failed: "
+                         + ((done.stderr or done.stdout).strip().splitlines() or ["pip failed"])[-1][:160])
+    importlib.invalidate_caches()
+
+
+def order(job):
+    """One job for the worker, and its answer. A worker that hangs on a frozen app is replaced."""
+    global _worker, _answers
+    with _lock:
+        if _worker is None or _worker.poll() is not None:
+            _ready()
+            here = os.path.dirname(os.path.abspath(__file__))
+            _worker = subprocess.Popen([sys.executable, os.path.join(here, "hands_worker.py")], stdin=subprocess.PIPE,
+                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8", cwd=here,
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            _answers = queue.Queue()
+            threading.Thread(target=_read, args=(_worker, _answers), daemon=True, name="hands").start()
+        try:
+            _worker.stdin.write(json.dumps(job) + "\n")
+            _worker.stdin.flush()
+            answer = _answers.get(timeout=ANSWER_SECONDS)
+        except (OSError, queue.Empty):
+            answer = None
+        if answer is None:
+            worker, _worker = _worker, None
+            worker.kill()
+            raise ValueError("that app didn't answer")
+    if answer.get("error"):
+        raise ValueError(answer["error"])
+    return answer
+
+
+def _read(worker, answers):
+    for line in worker.stdout:
+        try:
+            answers.put(json.loads(line))
+        except ValueError:
+            continue
+    answers.put(None)
+
+
+def close():
+    global _worker
+    _stop.set()
+    worker, _worker = _worker, None
+    if worker:
+        try:
+            worker.stdin.close()
+            worker.wait(timeout=2)
+        except Exception:
+            worker.kill()
