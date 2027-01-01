@@ -472,6 +472,7 @@ class _MainWindow(QWidget):
             return
         if state["message"]:
             self._update_button.setText(state["message"])
+            self._update_button.setToolTip(getattr(self, "_update_problem", ""))
             self._update_button.show()
             return
         self._update_button.setToolTip("")
@@ -487,6 +488,7 @@ class _MainWindow(QWidget):
             return
 
         def done(result):
+            self._update_problem = result.get("error", "")
             if "error" in result:
                 update_center.set_message("Update failed")
             elif result["later"]:
@@ -494,7 +496,7 @@ class _MainWindow(QWidget):
             else:
                 update_center.set_message("Updated")
             self._sync_update_button()
-            hold = 15000 if result.get("later") and "error" not in result else 4000
+            hold = 15000 if result.get("later") or "error" in result else 4000
             QTimer.singleShot(hold, lambda: (update_center.set_message(""), self._sync_update_button()))
         update_center.apply_async(qt_gui_thread.run_on_gui_thread, done)
         self._sync_update_button()

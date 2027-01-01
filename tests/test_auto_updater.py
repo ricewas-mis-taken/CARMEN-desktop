@@ -157,3 +157,32 @@ def test_a_changed_failure_is_logged_again(repo_pair, caplog):
         auto_updater._log_failure_once("git fetch failed: a")
         auto_updater._log_failure_once("git fetch failed: b")
     assert len([r for r in caplog.records if "fetch failed" in r.getMessage()]) == 2
+
+
+def test_an_update_someone_else_just_pulled_is_loaded_not_failed(repo_pair, tmp_path, monkeypatch):
+    import update_center
+    origin, clone = repo_pair
+    monkeypatch.setattr(auto_updater, "REPO_ROOT", str(clone))
+    _push_new_commit(origin, tmp_path, "hello\nworld\n")
+    assert auto_updater.update_waiting()
+    _git(clone, "pull", "-q", "--ff-only")                     # Claude got there first
+    import hot_update
+    monkeypatch.setattr(hot_update, "swap", lambda files: {"later": files})
+    monkeypatch.setattr(update_center, "changed_files", lambda: ["f.py"])
+    monkeypatch.setattr(update_center, "start_baseline", lambda: None)
+    monkeypatch.setitem(update_center._state, "remote", True)
+    import queue
+    got = queue.Queue()
+    update_center.apply_async(lambda fn: fn(), got.put)
+    assert got.get(timeout=20) == {"later": ["f.py"]}
+
+
+def test_a_real_problem_says_what_it_is(repo_pair, tmp_path, monkeypatch):
+    origin, clone = repo_pair
+    monkeypatch.setattr(auto_updater, "REPO_ROOT", str(clone))
+    _push_new_commit(origin, tmp_path, "hello\nworld\n")
+    (clone / "f.txt").write_text("mine\n")
+    assert not auto_updater.pull_now() and "f.txt" in auto_updater.problem()
+    _git(clone, "remote", "set-url", "origin", str(tmp_path / "gone"))
+    assert not auto_updater.pull_now() and "GitHub" in auto_updater.problem()
+    monkeypatch.setattr(auto_updater, "_last_failure", None)

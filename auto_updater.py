@@ -125,6 +125,20 @@ def pull_now():
     return _check_and_pull(pull=True)
 
 
+def problem():
+    """After pull_now() said False: why, in his words. "" when the newest version is already on disk, because someone else
+    (Claude, or he himself with git) pulled it a moment earlier."""
+    if _last_failure:
+        return "GitHub couldn't be reached" if "fetch failed" in _last_failure else _last_failure.removeprefix("git pull --ff-only failed: ")[:200]
+    branch = _current_branch()
+    if branch is None:
+        return "Carmen's folder isn't on a branch"
+    if _run_git("merge-base", "--is-ancestor", f"origin/{branch}", "HEAD").returncode == 0:
+        return ""
+    edited = [line[3:] for line in _run_git("status", "--porcelain", "--untracked-files=no").stdout.splitlines()]
+    return f"{', '.join(edited[:3])} in Carmen's folder has edits that aren't saved to git" if edited else "the update could not be pulled"
+
+
 IDLE_BEFORE_RESTART_SECONDS = 120
 
 
