@@ -517,6 +517,77 @@ class _LockOverlay(QWidget):
         return super().close()
 
 
+_covers = {}          # blocked window -> the cover on it
+
+
+def show_cover(target, process_name, message, rect_provider, still_blocked, back):
+    """One cover per blocked window; asking again while it is up does nothing."""
+    if target in _covers or rect_provider() is None:
+        return _covers.get(target)
+    cover = _covers[target] = _Cover(target, process_name, message, rect_provider, still_blocked, back)
+    cover.show()
+    cover.raise_()
+    cover.activateWindow()
+    return cover
+
+
+class _Cover(QWidget):
+    """The block itself: dark, exactly over the blocked window, gone as soon as he is somewhere else."""
+
+    def __init__(self, target, process_name, message, rect_provider, still_blocked, back):
+        super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
+        self._target, self._rect_provider, self._still_blocked = target, rect_provider, still_blocked
+        self._misses = 0
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setObjectName("LockOverlayCard")
+        self.setStyleSheet(_OVERLAY_STYLESHEET.replace("border-radius: 14px;", "border-radius: 0px;", 1))
+        layout = QVBoxLayout(self)
+        layout.addStretch(1)
+        for words, name in ((message, "LockOverlayMessage"), (guide_attribution(), "LockOverlayBy")):
+            if words:
+                label = QLabel(words)
+                label.setObjectName(name)
+                label.setWordWrap(True)
+                label.setAlignment(Qt.AlignCenter)
+                layout.addWidget(label)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.back_button, self.unblock_button = QPushButton("Back to work"), QPushButton("Unblock")
+        self.back_button.clicked.connect(lambda: (self.close(), back()))
+        self.unblock_button.clicked.connect(lambda: (self.close(), build_unblock_reason_dialog(process_name)))
+        row.addWidget(self.back_button)
+        row.addWidget(self.unblock_button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        layout.addStretch(1)
+        self._place()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(100)
+
+    def _place(self):
+        rect = self._rect_provider()
+        if rect is not None:
+            self.setGeometry(*_to_logical_rect(rect))
+
+    def _tick(self):
+        try:
+            stay = self._still_blocked(int(self.winId()))
+        except Exception:
+            stay = False
+        self._misses = 0 if stay else self._misses + 1
+        if self._misses >= 3:          # one odd reading while windows change places is not him leaving
+            self.close()
+        else:
+            self._place()
+
+    def closeEvent(self, event):
+        self._timer.stop()
+        if _covers.get(self._target) is self:
+            del _covers[self._target]
+        super().closeEvent(event)
+
+
 class _UnblockReasonDialog(QWidget):
     """Lets the offending app through for the rest of the session by
     removing it from processBlocklist (see
