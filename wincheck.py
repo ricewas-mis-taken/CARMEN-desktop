@@ -24,21 +24,31 @@ def watch(label, act):
     print("---", label, "| before", a, "| after", list(dict.fromkeys(seen)), flush=True)
 w=hands_worker.Worker(ui, name, run=lambda *a,**k: print("--- HAD TO OPEN IT", a[0][-1], flush=True))
 import threading
-for state in ("behind","minimized"):
-    if state=="minimized": ui.ShowWindow(w._spotify().NativeWindowHandle, 7); time.sleep(3)
-    reset(); seen=[]; go=[1]
-    def look():
-        while go: seen.append(u.GetForegroundWindow()); time.sleep(.01)
-    th=threading.Thread(target=look); th.start(); t=time.time()
-    try: r=w._play_song("Sweater Weather","The Neighbourhood")
-    except Exception as e: r="Error "+repr(e)[:100]; print("\n".join("--- "+l for l in traceback.format_exc().splitlines()), flush=True)
-    took=round(time.time()-t,1); time.sleep(1); go.clear(); th.join()
-    print("---", state, r, took, "s | title", w._spotify().Name, "| minimized", w._minimized(w._spotify()), "| only his window in front", set(seen)=={note.NativeWindowHandle}, len(seen), flush=True)
-
 I=ui.PatternId
-for what,t,act in (("legacy set","want to play",lambda c: c.GetPattern(I.LegacyIAccessiblePattern).SetValue("zz")),("value set","want to play",lambda c: c.GetPattern(I.ValuePattern).SetValue("yy")),("legacy press","by The Neigh",lambda c: c.GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction()),("invoke","by The Neigh",lambda c: c.GetPattern(I.InvokePattern).Invoke())):
-    for n in range(3):
-        reset(); mn=w._minimized(w._spotify())
-        try: r=act(find(t))
-        except Exception as e: r=repr(e)[:80]
-        time.sleep(.8); print("---", what, n, "minimized", mn, "->", r, "| front", f(), "| title", w._spotify().Name, flush=True)
+h=w._spotify().NativeWindowHandle
+V=lambda t: find("want to play").GetPattern(I.ValuePattern).SetValue(t)
+P=lambda: find("by The Neigh").GetPattern(I.InvokePattern).Invoke()
+LV=lambda t: find("want to play").GetPattern(I.LegacyIAccessiblePattern).SetValue(t)
+LP=lambda: find("by The Neigh").GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction()
+def noact(fn):
+    old=u.GetWindowLongW(h,-20); u.SetWindowLongW(h,-20,old|0x08000000)
+    try: fn(); time.sleep(.3)
+    finally: u.SetWindowLongW(h,-20,old)
+def under(fn):
+    u.ShowWindow(h,4); u.SetWindowPos(h,1,0,0,0,0,0x13); time.sleep(.3)
+    try: fn(); time.sleep(.3)
+    finally: u.ShowWindow(h,7)
+def watch(label, act):
+    u.ShowWindow(h,7); time.sleep(1); reset(); seen=[]; go=[1]; was=w._spotify().Name
+    def look():
+        while go: seen.append(u.GetForegroundWindow()); time.sleep(.003)
+    th=threading.Thread(target=look); th.start(); r="ok"
+    try: act()
+    except Exception as e: r=repr(e)[:80]
+    time.sleep(1); go.clear(); th.join()
+    print("---", label, r, "| only his in front", set(seen)=={note.NativeWindowHandle}, "| minimized", bool(u.IsIconic(h)), "| box", find("want to play").GetPattern(I.ValuePattern).Value, "|", was, "->", w._spotify().Name, flush=True)
+for n in (1,2):
+    watch("noactivate set", lambda: noact(lambda: V("a%d"%n)))
+    watch("noactivate press", lambda: noact(P))
+    watch("under set", lambda: under(lambda: LV("b%d"%n)))
+    watch("under press", lambda: under(LP))
