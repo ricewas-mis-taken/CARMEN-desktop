@@ -34,6 +34,7 @@ SNOOZE_MINUTES = 5
 MAX_SNOOZES = 2
 LATER_MINUTES = 30
 MOVED = "block moved"
+SHORT_PUSH = 15                # minutes a paused block can be pushed back and stay the same session
 RAN_OVER = "not finished: something else ran in its place"
 MAX_BLOCK_MINUTES = 180
 MAX_BLOCKS = 40
@@ -231,7 +232,12 @@ def _drop_moved(sessions, blocks, now=None, folder=None):
     if any(abs((b["end"] - end).total_seconds()) < 90 for b in same):
         return
     if status.get("isPaused") and not (now and any(b["start"] <= now < b["end"] for b in same)):
-        sessions.end_session("manual", MOVED)
+        # pushed back a few minutes so he can eat: it is still the same block, waiting for him
+        soon = next((b for b in same if now and now < b["start"] <= now + timedelta(minutes=SHORT_PUSH)), None)
+        if soon:
+            sessions.set_end(soon["end"])
+        else:
+            sessions.end_session("manual", MOVED)
         return
     # running: only when the plan was written after it started, so a computer with an older copy leaves it alone
     if now is None or not folder or _newest(folder, now) < f"{datetime.fromisoformat(status['startTime']):%H%M}":
@@ -271,10 +277,13 @@ def plain_title(title):
 
 def _sites(always, block):
     """What a block may open. Claude so he can be taught, except in a mock contest, which has contest rules."""
-    if re.search(r"\bmock\b", block["title"], re.I) and not _is_after_mock(block["title"]):
-        return [s for s in list(always) + block["sites"] if not re.search(
-            r"claude\.ai|usaco\.guide|chatgpt|openai|gemini|copilot", str(s), re.I)]
-    return list(always) + block["sites"] + ["claude.ai"]
+    return _contest_rules(list(always) + block["sites"] + ["claude.ai"], block)
+
+
+def _contest_rules(sites, block):
+    if not re.search(r"\bmock\b", block["title"], re.I) or _is_after_mock(block["title"]):
+        return list(sites)
+    return [s for s in sites if not re.search(r"claude\.ai|usaco\.guide|chatgpt|openai|gemini|copilot", str(s), re.I)]
 
 
 def _is_after_mock(title):
@@ -288,6 +297,15 @@ def _task_of(block):
         return plan_task.for_block(block)
     except Exception:
         logger.exception("could not match a block to a task")
+        return None
+
+
+def _rules_of(task):
+    try:
+        import plan_task
+        return plan_task.rules(task)
+    except Exception:
+        logger.exception("could not read a task's lists")
         return None
 
 
@@ -337,15 +355,22 @@ def tick(now=None, sessions=None, settings=None, notify=None, ask=None, started=
         if settings is None:
             import config
             settings = config.load_config()
-        allowed_apps = {a.lower() for a in block["apps"]}
+        task, allowed_apps = _task_of(block), {a.lower() for a in block["apps"]}
+        own = _rules_of(task)
+        if own:                          # the lists he picked for that task, not what the planner thought of
+            blocked, allowed = own["apps"], _contest_rules(own["sites"], block)
+        else:
+            blocked = [p for p in settings.get("processBlocklist", []) if str(p).lower() not in allowed_apps]
+            allowed = _sites(settings.get("domainWhitelist", []), block)
         sessions.start_session(
             (block["end"] - now).total_seconds() / 60,
             "hard",
-            [p for p in settings.get("processBlocklist", []) if str(p).lower() not in allowed_apps],
-            _sites(settings.get("domainWhitelist", []), block),
+            blocked,
+            allowed,
             source="plan",
-            event_id=_task_of(block),
+            event_id=task,
             event_title=block["title"],
+            **({"blocked_browser_profiles": own["profiles"]} if own and own["profiles"] else {}),
         )
         _asked.pop(key, None)
         _go.discard(key)

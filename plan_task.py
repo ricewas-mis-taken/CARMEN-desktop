@@ -27,6 +27,16 @@ def match(title, tasks, sites=()):
     return None
 
 
+def rules(task_id):
+    """The task's own blocking, as start_session takes it, or None: no such task, or nothing was ever picked for it."""
+    import tasks_store
+    task = tasks_store.get_task(task_id) if task_id else None
+    if not task or not (task.get("processBlocklist") or task.get("domainWhitelist") or task.get("browserProfileBlocklist")):
+        return None
+    return {"apps": list(task.get("processBlocklist") or []), "sites": list(task.get("domainWhitelist") or []),
+            "profiles": list(task.get("browserProfileBlocklist") or []), "name": task.get("name") or ""}
+
+
 def for_block(block):
     import tasks_store
     return match(block["title"], tasks_store.load_tasks(), block.get("sites", ()))

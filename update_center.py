@@ -107,8 +107,8 @@ def apply_async(run_on_gui, done):
     def work():
         try:
             if _state["remote"]:
-                if not auto_updater.pull_now():
-                    raise RuntimeError("the update could not be pulled")
+                if not auto_updater.pull_now() and (why := auto_updater.problem()):
+                    raise RuntimeError(why)           # without a why it is on disk already, and only has to be loaded
             files = changed_files()
 
             def swap():

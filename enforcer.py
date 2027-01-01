@@ -471,71 +471,51 @@ else:
 
 
     def hard_lock_redirect(offending_process_name=None):
-        """Minimizes the offending foreground window (unless it's exempt/our own
-        process), then brings the last acceptable (non-blocklisted) app's window
-        back to the foreground without disturbing its size or snap position.
-
-        Note: a previous version of this deliberately skipped minimizing the
-        offending window at all, after it turned out to close a lightweight
-        background WPM-tracker app outright instead of minimizing it (some
-        fragile/minimal apps mishandle a forced SW_MINIMIZE that way). Minimizing
-        is back by explicit request — actually enforcing hard lock means the
-        offending window shouldn't still be sitting there — with the understanding
-        that this same class of fragile app could in principle hit the same issue
-        again. It's wrapped in try/except and skipped entirely for exempt/system
-        processes, which is the extent of the safety net here."""
+        """Covers the blocked window he is on. Nothing is minimized: that waited on the other app to animate away
+        (Discord takes a while), while a window of our own on top of it is there at once."""
         hwnd = win32gui.GetForegroundWindow()
-        hwnd_process = None
-        hwnd_pid = None
+        hwnd_process = hwnd_pid = None
         try:
             _, hwnd_pid = win32process.GetWindowThreadProcessId(hwnd)
             hwnd_process = psutil.Process(hwnd_pid).name()
         except Exception:
             pass
+        if (hwnd and hwnd_process and not session_manager.is_exempt(hwnd_process, hwnd_pid)
+                and is_blocked_window(hwnd_process, hwnd)):
+            show_cover(hwnd, hwnd_process)
 
-        # Re-check against the blocklist too, not just is_exempt() — the
-        # foreground window can change between the polling tick that detected
-        # this violation and this call actually running (e.g. the user already
-        # switched to an allowed app in that gap). Minimizing whatever happens
-        # to be foreground right now without this check could minimize a
-        # window that's no longer the violation at all.
-        if (
-            hwnd
-            and not session_manager.is_exempt(hwnd_process, hwnd_pid)
-            and hwnd_process
-            and is_blocked_window(hwnd_process, hwnd)
-        ):
+
+    def show_cover(hwnd, process_name):
+        """Puts the block over this window for as long as it is the one in front."""
+        def message():
+            status = session_manager.get_status()
+            if status.get("source") == "review":
+                return f"Finish {status.get('reviewProblemName') or 'this review'} first"
+            return f"{process_name} is blocked, violation #{status['violationCount']}"
+
+        def still_blocked(cover_hwnd):
+            status = session_manager.get_status()
+            return bool(status["isActive"] and not status["isPaused"] and not status["isBreak"]
+                        and session_manager.get_lock_mode() == "hard"
+                        and win32gui.IsWindow(hwnd) and not win32gui.IsIconic(hwnd)
+                        and win32gui.GetForegroundWindow() in (hwnd, cover_hwnd)
+                        and is_blocked_window(process_name, hwnd))
+
+        def back():
+            last = session_manager.get_last_acceptable_process()
+            target = _find_window_by_process_name(last) if last else None
             try:
-                # Order matters: DWMWA_FORCE_ICONIC_REPRESENTATION must be set
-                # *before* the minimize starts, not after. Setting it while the
-                # genie/minimize animation is already in flight makes DWM expect
-                # a custom iconic bitmap for the frame it's mid-way through
-                # compositing, get nothing (the app never supplies one), and
-                # render that frame solid black instead -- sized to the window's
-                # own screen bounds, which is the whole screen for a maximized
-                # window. This is the "whole screen flashes black on minimize"
-                # bug; setting the attribute first means DWM already knows not
-                # to expect live content before the transition ever starts.
-                _hide_taskbar_preview(hwnd, True)
-                win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
+                if target:
+                    if win32gui.IsIconic(target):        # restoring a snapped window would resize it
+                        win32gui.ShowWindow(target, win32con.SW_RESTORE)
+                    win32gui.SetForegroundWindow(target)
+                else:
+                    win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
             except Exception:
                 pass
 
-        last_acceptable = session_manager.get_last_acceptable_process()
-        target_hwnd = _find_window_by_process_name(last_acceptable) if last_acceptable else None
-        if target_hwnd:
-            try:
-                # Only restore if it's actually minimized — calling SW_RESTORE on
-                # a window that's already visible (e.g. snapped to half the
-                # screen) can reset it back to its pre-snap size, which is the
-                # "other window shrinks" bug this guards against.
-                if win32gui.IsIconic(target_hwnd):
-                    win32gui.ShowWindow(target_hwnd, win32con.SW_RESTORE)
-                win32gui.SetForegroundWindow(target_hwnd)
-            except Exception:
-                pass
-
-        _show_violation_notice(offending_process_name or hwnd_process)
+        qt_gui_thread.run_on_gui_thread(lambda: enforcer_overlay.show_cover(
+            hwnd, process_name, message(), lambda: _window_rect(hwnd), still_blocked, back))
 
 
     def sweep_minimize_blocked_windows():
@@ -831,11 +811,8 @@ else:
             if not is_blocked_window(process_name, hwnd):
                 return
 
-            _hide_taskbar_preview(hwnd, True)
-            win32gui.ShowWindow(hwnd, win32con.SW_MINIMIZE)
-
             record_violation_deduped(process_name)
-            show_blocked_notice(process_name)
+            show_cover(hwnd, process_name)
         except Exception:
             pass
 

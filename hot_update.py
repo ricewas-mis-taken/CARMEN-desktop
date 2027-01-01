@@ -36,6 +36,7 @@ PAGES = {                      # page key -> (module, class)
     "screentime": ("qt_ui.screentime_tab", "ScreenTimeTab"),
     "history": ("qt_ui.history_viewer", "HistoryTab"),
     "openings": ("qt_ui.openings_tab", "OpeningsTab"),
+    "carmen": ("qt_ui.voice_panel", "VoiceTab"),
     "scribe": ("qt_ui.scribe_tab", "ScribeTab"),      # sits in a scroll area; saved before it is replaced
 }
 SAFE = PURE + STATEFUL + DIALOGS + [m for m, _ in PAGES.values()] + list(WINDOWS)   # reload order: dependencies first
@@ -196,7 +197,7 @@ def _rebuild_pages(reloaded):
         was_current = window._stack.currentWidget() is old
         kwargs = {"on_navigate": window._show_tab} if key == "home" else {}
         try:
-            if key == "scribe":
+            if key in ("scribe", "carmen"):
                 from qt_ui.main_window import _scrolling
                 inner = old.widget() if hasattr(old, "widget") else old
                 if hasattr(inner, "flush"):
