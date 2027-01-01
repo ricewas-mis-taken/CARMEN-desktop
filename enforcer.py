@@ -426,7 +426,7 @@ else:
     # violation, each cascaded to a different corner and racing each other's
     # raise_()/activateWindow() ticks, which is what read as "flashing".
     _last_violation_notice = {}
-    _VIOLATION_NOTICE_COOLDOWN_SECONDS = 3
+    _VIOLATION_NOTICE_COOLDOWN_SECONDS = 120     # an app that keeps popping back is minimized each time, said once
 
     _VIOLATION_MOTIVATIONS = (
         "Stay focused. You've got this.",
@@ -447,7 +447,7 @@ else:
         if session_manager.in_enforcement_grace():
             return                 # being tidied away as the session began: no notice
         now = time.time()
-        key = process_name or "__unknown__"
+        key = (session_manager.get_status().get("sessionId"), process_name or "__unknown__")
         if now - _last_violation_notice.get(key, 0) < _VIOLATION_NOTICE_COOLDOWN_SECONDS:
             return
         _last_violation_notice[key] = now
@@ -901,7 +901,7 @@ else:
 # watcher thread, two threads with no other shared lock between them.
 _violation_dedup_lock = threading.Lock()
 _last_recorded_violation = {}  # process_name.lower() -> time.time()
-VIOLATION_RECORD_COOLDOWN_SECONDS = 5
+VIOLATION_RECORD_COOLDOWN_SECONDS = 120     # Discord raising itself again and again is one slip, not twenty
 
 
 def record_violation_deduped(process_name):
@@ -917,7 +917,7 @@ def record_violation_deduped(process_name):
     logged/counted."""
     if session_manager.in_enforcement_grace():
         return                     # apps that were already open as the session began are minimized, not counted
-    key = (process_name or "").lower()
+    key = (session_manager.get_status().get("sessionId"), (process_name or "").lower())
     now = time.time()
     with _violation_dedup_lock:
         last = _last_recorded_violation.get(key, 0.0)
