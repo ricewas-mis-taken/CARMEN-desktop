@@ -50,7 +50,7 @@ HELP = (
     "HANDS: for anything in Carmen without an action of its own, and for other apps on his computer, use the windows themselves: "
     "look(app) lists what is on a window with numbers, look() lists the open windows, press(app, n), type(app, n, text, enter true "
     "to press Enter), key(app, keys like 'ctrl+t' or 'pagedown'; volume_up, media_play_pause and media_next_track need no app), "
-    "message(to, text, server, voice) which texts somebody on Discord, all of it, "
+    "message(to, text, server, voice) which texts somebody on Discord (nothing watches for an answer: when he wants to hear of one, later(a few minutes from now, 'read the replies in that chat and tell him')), all of it, "
     "(you may press Enter and send in the Claude app without asking him; a permission question there is his to answer), "
     "open_app(app, show: true only when he wants to look at it himself, as in 'open Discord'), close_app(app), see_screens() which shows you pictures of all his screens: use it whenever he asks about what is on them or what "
     "he is looking at. app is 'Carmen' for Carmen itself (open_page first), otherwise the app's name, like Spotify. look takes "

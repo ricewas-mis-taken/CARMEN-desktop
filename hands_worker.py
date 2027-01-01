@@ -115,6 +115,9 @@ FRONT = {"zoom_in": "{Ctrl}{ADD}", "zoom_out": "{Ctrl}{SUBTRACT}", "zoom_reset":
          "new_window": "{Ctrl}n", "reload": "{F5}", "copy": "{Ctrl}c", "paste": "{Ctrl}v", "cut": "{Ctrl}x", "undo": "{Ctrl}z", "redo": "{Ctrl}y",
          "select_all": "{Ctrl}a", "save": "{Ctrl}s", "enter": "{ENTER}", "escape": "{ESC}", "tab": "{TAB}", "desktop": "{Win}d"}
 SCROLL = {"scroll_down": -5, "scroll_up": 5, "scroll_down_far": -18, "scroll_up_far": 18}
+NEWEST = 15
+LATE_SECONDS, STARTING_SECONDS = 2, 8      # how long a window is kept from coming up after a job, and after being started
+_SAID_AT = re.compile(r"\b\d{1,2}:\d{2}\s?[AP]M")          # a message in the list carries the time it was sent
 _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
 _BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
@@ -282,6 +285,10 @@ class Worker:
                     window.SetActive()
             self._sleep(1.5)
         self._seen[str(app).lower()] = (window, controls)
+        if process_aliases.same_process(str(app).lower(), "discord"):       # a reply must not be lost to `find` or the cut-off
+            said = [name for _make, kind, name in self._named(window) if kind == "ListItem" and _SAID_AT.search(name)][-NEWEST:]
+            if said:
+                lines = ["Newest messages, oldest first:", *said, "The rest of the window:", *lines]
         return f"{window.Name[:90]}\n" + ("\n".join(lines) or "Nothing readable in this window.")
 
     def _list(self, window, find):
@@ -436,6 +443,21 @@ class Worker:
             over.set()
             if watcher:
                 watcher.join(1)
+                self._keep_behind(before, window.ProcessId, LATE_SECONDS)
+
+    def _keep_behind(self, before, pid, seconds):
+        """Discord can bring itself up a moment after the job is over. Watched for a little longer, without holding anything up."""
+        def watch():
+            until = time.monotonic() + seconds
+            while time.monotonic() < until:
+                time.sleep(0.02)
+                try:
+                    now = self._front()
+                    if not self._wants_front and now is not None and now.ProcessId == pid and now.NativeWindowHandle != before.NativeWindowHandle:
+                        self._give_back(before, now.NativeWindowHandle)
+                except Exception:                            # a window that just closed
+                    continue
+        threading.Thread(target=watch, daemon=True, name="behind").start()
 
     def _give_back(self, before, taker):
         user32, his = self._user32, before.NativeWindowHandle
@@ -450,6 +472,8 @@ class Worker:
             user32.AttachThreadInput(me, other, 0)
         if user32.GetForegroundWindow() != his:
             user32.ShowWindow(taker, 6)                             # minimizing it hands the front to the next one, which is his
+        else:
+            user32.SetWindowPos(taker, 1, 0, 0, 0, 0, 0x13)         # and under everything again, not left lying over other windows
 
     def _post(self, handle, code):
         """One key for a window that isn't in front."""
@@ -807,6 +831,7 @@ class Worker:
         """Its window, started behind everything when it is closed. Its little "updating" window comes first and doesn't count."""
         if self._user32 is None:
             raise ValueError("texting only works on Windows so far")
+        before = None
         for again in (False, True):
             until = self._clock() + (12 if again else 0.1)
             while True:
@@ -814,11 +839,15 @@ class Worker:
                     if process_aliases.same_process(app, "discord") and "updater" not in title.lower():
                         if no:
                             raise ValueError(no)
-                        return self._whole(w)
+                        window = self._whole(w)
+                        if before is not None and self._user32 is not None:     # just started: it comes up by itself when ready
+                            self._keep_behind(before, window.ProcessId, STARTING_SECONDS)
+                        return window
                 if self._clock() >= until:
                     break
                 self._sleep(0.4)
             if not again:
+                before = self._front()
                 self._open("Discord", blocked)
         raise ValueError("Discord didn't open")
 
