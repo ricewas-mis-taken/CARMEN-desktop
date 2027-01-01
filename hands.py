@@ -92,6 +92,9 @@ def never(app, title="", starting=False):
     return ""
 
 
+_ANKI_ANSWERS = ("again", "hard", "good", "easy")     # keys 1 to 4; its answer buttons don't take a press from outside
+
+
 def _claude_app(a, process):
     return "claude" in f"{a.get('app') or ''} {process}".lower()
 
@@ -215,6 +218,9 @@ def do(a, confirm, on_gui, send=None):
         if what == "type" and process_aliases.same_process(app, "discord") and re.match("message ", about.get("field", ""), re.I):
             raise ValueError(_USE_MESSAGE)
         question = asks_first(a, about.get("label", ""), about.get("field", ""), about.get("process", ""), about.get("item", False))
+        answer = re.match(r"(again|hard|good|easy)\b", str(about.get("label", "")).strip(), re.I)
+        if what == "press" and answer and "anki" in f"{app} {about.get('process', '')}".lower():
+            job = {"do": "key", "app": app, "keys": str(_ANKI_ANSWERS.index(answer[1].lower()) + 1), "blocked": blocked}
     else:
         if not_in_claude(a):
             raise ValueError(not_in_claude(a))
