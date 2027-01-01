@@ -159,6 +159,11 @@ def build_tray_icon(on_quit):
     def on_toggle_discord_names(icon, item):
         config.update_config(lambda cfg: cfg.update(discordShowNames=not cfg.get("discordShowNames")))
 
+    def on_coach_chat(icon, item):
+        import qt_gui_thread
+        from qt_ui import coach_card
+        qt_gui_thread.run_on_gui_thread(coach_card.open_chat)
+
     menu = pystray.Menu(
         # default=True makes a left-click on the icon itself fire this item
         # directly (pystray's win32 backend), instead of opening the
@@ -168,6 +173,7 @@ def build_tray_icon(on_quit):
         pystray.MenuItem("Open Carmen Focus", on_open_window, default=True),
         pystray.MenuItem("Mini Timer", on_mini_timer),
         pystray.MenuItem("QuickNote", on_quicknote),
+        pystray.MenuItem("Chat with Claude", on_coach_chat),
         pystray.MenuItem("Status", on_status),
         pystray.MenuItem("Discord status", pystray.Menu(
             pystray.MenuItem("Show in Discord", on_toggle_discord, checked=_discord_on),

@@ -1714,3 +1714,16 @@ This replaces "blocked stays blocked" from the entry on talking to Claude: Claud
 through like his own Unblock button does (logged, and judged after the block), and says no when he is only dodging. A session
 his guide set stays the guide's. Rejected: screenshots and simulated clicks (slow, costs far more of his Claude plan, takes
 the mouse), and a shell. On the Mac it can only open apps so far. The extension: no change, it reads the same allow list.
+
+2026-12-31 — It learns his voice, looks at his screens when asked, and stays out of the way
+The name was boosted so hard that short words became it: 126 of 150 clips of "cup", "cool" and the like woke it. The boost is
+now 0.3 (0 of 150), and what that misses comes back by teaching: ten short prompts in Voice keep how his voice is (a speaker
+model, on this computer) and how the name comes out when he says it. After that other people, videos and Claude's own voice
+are ignored; anyone can still say "Claude, stop". What the microphone picks up while Claude talks only counts if it has the
+name and isn't what Claude is saying. Rejected: echo cancellation (needs the speakers' signal from Windows, which differs by
+device) and a stronger boost.
+The voice is an Irish woman's (piper jenny_dioco), 1.3 times speed, with a slider. Not a copy of any actress.
+The chat no longer opens by itself: spoken lines are only spoken, otherwise one line stands in the corner and goes. Answers
+lose the reminder of his block when he asked something else and was reminded in the last 45 minutes, checked in code because
+the prompt alone didn't hold. Screens are pictures of every monitor, only when he asks, deleted after the answer, and not
+while a password manager is open. No extension counterpart.

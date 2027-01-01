@@ -395,6 +395,8 @@ _ACT = (
     "- hand_over: true, with nothing else, when he asks for something you can't do here: look something up, open a site or page, "
     "remember something, start or end a session, appointments, a lesson, let a blocked site or app through, press or use something in "
     "Carmen or in another app, music. The Claude who can do that takes it.\n"
+    "- Answer what he asked and stop. Don't tack on the block, the to-do, the minutes left or a date he is working toward: he can see "
+    "those. Bring them up only when he is drifting, asks, or they change your answer.\n"
     "- quiet_minutes: up to 60, if he gives a good reason to be left alone.\n"
     "- He ended a block with \"done early\": the time he saved is his, so never fill it. Believe him when what he did fits the "
     "to-do and the time it took. If it doesn't, ask one question only someone who did it could answer. If he then admits it "
@@ -432,6 +434,8 @@ def _consider(what, sessions, now, ask_fn, again=True, can_hand_over=False):
     if can_hand_over and answer.get("hand_over") is True:
         return HAND_OVER
     text = " ".join(str(answer.get("say") or "").split())[:600]
+    if can_hand_over:
+        text = _no_nagging(text, what, status.get("eventTitle"), now)
     failed = ""
     changes = answer.get("changes")
     if isinstance(changes, list) and changes and not _apply(changes, folder, sessions):
@@ -463,6 +467,28 @@ def _consider(what, sessions, now, ask_fn, again=True, can_hand_over=False):
         said = (failed + text).strip()
         say("claude", said, done=answer.get("done") is True and not said.endswith("?"))
     return True
+
+
+_ABOUT_TIME = re.compile(r"\b(what (?:am i|should i|do i|'s next|is next|now)|how (?:long|much)|left|block|schedule|plan|next|doing|finish|done|"
+                         r"what time|time left|free time|late|move|push|skip|stop (?:now|early|working|for|the block|this)|quit|pause|break|tired|later)\b", re.I)
+_REMINDER = re.compile(r"\b(?:minutes?|mins?) left\b|\bleft in this block\b|\bback to (?:it|work)\b|\bfrom a blank file\b|\bdays out\b", re.I)
+REMIND_EVERY = 45                 # minutes
+
+
+def _no_nagging(text, what, title, now):
+    """Takes the reminder of what he is doing off an answer to something else, unless the last one was a while ago."""
+    asked = what.split("\n")[0]
+    name = re.sub(r"^.*?:\s*", "", str(title or "")).strip().lower()
+    if not text or _ABOUT_TIME.search(asked) or (name and name in asked.lower()):
+        return text
+
+    def nags(sentence):
+        return bool(_REMINDER.search(sentence)) or (len(name) > 3 and name in sentence.lower())
+    since = (now - timedelta(minutes=REMIND_EVERY)).isoformat()
+    if not any(m["who"] == "claude" and m["at"] > since and nags(m["text"]) for m in thread()):
+        return text
+    kept = [s for s in re.split(r"(?<=[.!?])\s+", text) if not nags(s)]
+    return " ".join(kept) or text
 
 
 def _ahead(folder, now):

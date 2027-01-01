@@ -17,6 +17,7 @@ SHOWN = 40
 TALK_SHARE = 0.6           # of the screen's height; only a talk longer than that scrolls
 MARGIN = 24
 _window = None
+_line = None
 
 
 class CoachCard(QWidget):
@@ -183,18 +184,73 @@ class CoachCard(QWidget):
         painter.drawRoundedRect(QRectF(self.rect()), 18, 18)
 
 
-def show_message(_message=None):
-    """Called for every new line of the conversation. His own words never open the card by themselves."""
+class Line(QLabel):
+    """What Claude said, in the corner for as long as it takes to read. It takes no focus; a click opens the chat."""
+
+    def __init__(self):
+        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setObjectName("CoachLine")
+        self.setTextFormat(Qt.PlainText)
+        self.setWordWrap(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Open the chat")
+        self.setFixedWidth(WIDTH - 60)
+        self._gone = QTimer(self)
+        self._gone.setSingleShot(True)
+        self._gone.timeout.connect(self._go)
+
+    def say(self, text):
+        self._background = theme.darken(theme.current_colours()["accent"], 0.55)
+        self.setStyleSheet("#CoachLine{background:transparent;color:#F7F8FA;font-size:15px;padding:12px 16px;}")
+        self.setText(text)
+        self.ensurePolished()
+        self.setFixedHeight(self.heightForWidth(self.width()))
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        self.move(area.right() - self.width() - MARGIN, area.bottom() - self.height() - MARGIN)
+        self.show()
+        self._gone.start(int(1000 * (3 + len(text.split()) / 3)))
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(self._background))
+        painter.drawRoundedRect(QRectF(self.rect()), 14, 14)
+        painter.end()
+        super().paintEvent(event)
+
+    def _go(self):
+        if self.underMouse():
+            self._gone.start(1500)
+        else:
+            self.hide()
+
+    def mousePressEvent(self, _event):
+        self.hide()
+        open_chat()
+
+
+def open_chat():
     global _window
-    opened = _window is not None and _window.isVisible()
-    if not opened and _message and _message["who"] == "me":
-        return
     if _window is None:
         _window = CoachCard()
-    _window.refresh()
     _window._leaving.stop()
-    if _message and _message.get("done"):
-        _window.close_when_read(_message["text"])
-    if not opened:
-        _window.put_in_corner()
-        tool_window.bring_up(_window, activate=False)
+    _window.refresh()
+    _window.put_in_corner()
+    tool_window.bring_up(_window, activate=False)
+
+
+def show_message(message=None, spoken=False):
+    """Called for every new line of the conversation. The chat never opens by itself: if it is closed, what Claude says is
+    heard, or stands in the corner for a moment."""
+    global _line
+    if _window is not None and _window.isVisible():
+        _window.refresh()
+        _window._leaving.stop()
+        if message and message.get("done"):
+            _window.close_when_read(message["text"])
+    elif message and message["who"] == "claude" and not spoken:
+        _line = _line or Line()
+        _line.say(message["text"])
