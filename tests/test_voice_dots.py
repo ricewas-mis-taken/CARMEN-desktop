@@ -38,14 +38,17 @@ def dots(qtbot, monkeypatch):
     return w
 
 
-def test_dots_while_it_works_and_gone_when_it_talks(dots, qtbot, monkeypatch):
+def test_dots_while_it_works_waves_when_it_talks_and_then_gone(dots, qtbot, monkeypatch):
     qtbot.wait(120)
     assert not dots.isVisible()
     with voice.at_work():
         qtbot.waitUntil(lambda: dots.isVisible() and dots._dots > 0.9)
         dots.grab()
         monkeypatch.setitem(voice._state, "speaking", 1)
-        qtbot.waitUntil(lambda: not dots.isVisible(), timeout=3000)
+        qtbot.waitUntil(lambda: dots._talk > 0.9 and dots._dots < 0.1, timeout=3000)
+        dots.grab()
+    monkeypatch.setitem(voice._state, "speaking", 0)
+    qtbot.waitUntil(lambda: not dots.isVisible(), timeout=3000)
     assert voice._state["working"] == 0
 
 
