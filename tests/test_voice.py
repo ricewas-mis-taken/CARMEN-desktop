@@ -162,6 +162,38 @@ def test_move_my_research_20_minutes_back(day):
     assert plan_actions.execute([{"do": "move_block", "title": "nope", "later_by": 5}])[0].startswith("Could not")
 
 
+def test_what_went_wrong_on_new_years_eve(day, tmp_path):
+    """Every one of these was answered with "Could not" that evening."""
+    from datetime import timedelta
+    sunday = NOW + timedelta(days=3)
+    name = f"{sunday:%Y-%m-%d}"
+    (tmp_path / f"plan-{name}-0001.json").write_text(json.dumps({"blocks": [
+        {"id": "h", "title": "Chinese: homework", "start": "10:00", "end": "10:30"}, {"id": "b", "title": "Break", "start": "10:30", "end": "10:40"},
+        {"id": "r", "title": "Romeo and Juliet: lines", "start": "20:50", "end": "21:20"}, {"id": "f", "title": "Free time", "start": "21:30", "end": "23:30"}]}))
+    then = lambda: {b["title"]: f"{b['start']:%H:%M}-{b['end']:%H:%M}" for b in plan_inbox.load_blocks(str(tmp_path), sunday)}
+    do = lambda **a: plan_actions.execute([{"day": name, **a}])[0]
+    assert do(do="add_block", title="Smart bulbs", minutes=15) == f"Added Smart bulbs on {sunday:%A} at 10:40"
+    assert do(do="remove_block", title="romeo") == f"Took Romeo and Juliet: lines out of {sunday:%A}" and not any("Romeo" in t for t in then())
+    assert do(do="add_block", title="Hoofball: second half", minutes=25, start="20:50").endswith("at 20:50")
+    assert do(do="move_block", title="chinese", start="09:00").endswith("to 09:00")
+    assert do(do="resize_block", title="chinese", minutes=60).endswith("60 minutes, until 10:00")
+    assert then()["Chinese: homework"] == "09:00-10:00" and then()["Hoofball: second half"] == "20:50-21:15"
+    assert "there is: Break" in do(do="remove_block", title="Physics") or "there is:" in do(do="remove_block", title="Physics")
+    assert "has no plan yet" in plan_actions.execute([{"do": "add_block", "title": "X", "minutes": 5, "day": f"{NOW + timedelta(days=90):%Y-%m-%d}"}])[0]
+
+
+def test_a_full_evening_gives_way(day, tmp_path):
+    (tmp_path / f"plan-{NOW:%Y-%m-%d}-0002.json").write_text(json.dumps({"blocks": [
+        {"id": "h", "title": "Hoofball", "start": "11:40", "end": "12:20"}, {"id": "a", "title": "ExploraVision", "start": "12:20", "end": "12:50"},
+        {"id": "f", "title": "Free time", "start": "12:50", "end": "14:00"}]}))
+    session_manager.start_session(20, "hard", [], [], event_title="Hoofball", source="plan")
+    assert plan_actions.execute([{"do": "remove_block", "title": "hoofball"}])[0].endswith("end it first.") or "end it first" in plan_actions.execute([{"do": "remove_block", "title": "hoofball"}])[0]
+    assert plan_actions.execute([{"do": "resize_block", "title": "hoofball", "minutes": 65}])[0].startswith("Hoofball is now 65 minutes")
+    assert day()["Free time"] > "12:50" and day()["ExploraVision"] >= "12:45"
+    session_manager.end_session(None, "early")
+    assert plan_actions.execute([{"do": "remove_block", "title": "hoofball"}]) == ["Took Hoofball out of today"]
+
+
 def test_youtube_opens_but_not_through_a_block(day, monkeypatch):
     import webbrowser
     opened = []

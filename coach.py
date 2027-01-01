@@ -234,6 +234,13 @@ def missed(status, history, now):
 
 # --- changing the plan ---
 
+def _new_id(blocks, now):
+    taken, n = {str(b["id"]) for b in blocks}, len(blocks)
+    while f"coach-{now:%H%M%S}-{n}" in taken:
+        n += 1
+    return f"coach-{now:%H%M%S}-{n}"
+
+
 def change_plan(blocks, changes, now, running_id=None):
     """`blocks` with Claude's changes made, later blocks pushed back only as far as they must be.
     None if a change makes no sense or the day no longer fits."""
@@ -248,7 +255,7 @@ def change_plan(blocks, changes, now, running_id=None):
             if c["do"] == "add":
                 minutes = int(c["minutes"])
                 start = max(clock(c["start"]), now + timedelta(minutes=2)).replace(second=0, microsecond=0)
-                out.append({"id": f"coach-{now:%H%M%S}-{len(out)}", "title": str(c["title"])[:80],
+                out.append({"id": _new_id(out, now), "title": str(c["title"])[:80],
                             "todo": str(c.get("todo", ""))[:500], "start": start, "sites": [], "apps": [],
                             "end": start + timedelta(minutes=minutes)})
                 changed = out[-1]
@@ -286,13 +293,37 @@ def change_plan(blocks, changes, now, running_id=None):
     return new
 
 
+def _evening(blocks, now):
+    """His free time at the end of the day, or None."""
+    left = sorted((b for b in blocks if b["end"] > now), key=lambda b: b["start"])
+    return left[-1] if left and plan_inbox.is_rest(left[-1]) and not _is_break(left[-1]) and left[-1]["start"] > now else None
+
+
+def his_change(blocks, change, now, running_id=None):
+    """A change he asked for himself. On a full day his evening starts later instead of hearing that it doesn't fit."""
+    due = next((b for b in blocks if str(b["id"]) == str(change.get("id")) and b["start"] <= now < b["end"]), None)
+    if change["do"] == "remove" and due and str(due["id"]) != str(running_id):       # its session is over, only the block still stands there
+        over = max(due["start"] + timedelta(minutes=1), now.replace(second=0, microsecond=0))
+        return [{**b, "end": over} if b is due else b for b in blocks]
+    new, evening = change_plan(blocks, [change], now, running_id), _evening(blocks, now)
+    spare = int((evening["end"] - evening["start"]).total_seconds() // 60) - 10 if evening and str(evening["id"]) != str(change.get("id")) else 0
+    worst = new                                              # work that lands behind his free time: only when nothing else is left
+    for cut in range(0, spare + 1, 5):
+        day = [{**b, "start": b["start"] + timedelta(minutes=cut)} if b is evening else b for b in blocks]
+        new = change_plan(day, [change], now, running_id)
+        if new is not None and not _jumped(new, day):
+            return new
+        worst = worst or new
+    return worst
+
+
 def make_room(blocks, title, todo, minutes, wish, now):
     """(new plan, the block) for something he asked for himself: at the time he wants if that works, else in the first gap, else
     between the last work and his evening, which then starts later, else out of the longest break. None only when nothing is left."""
     length = timedelta(minutes=minutes)
     soon = (now + timedelta(minutes=2)).replace(second=0, microsecond=0)
     left = sorted((b for b in blocks if b["end"] > now), key=lambda b: b["start"])
-    evening = left[-1] if left and plan_inbox.is_rest(left[-1]) and not _is_break(left[-1]) and left[-1]["start"] > now else None
+    evening = _evening(blocks, now)
     starts = [max(wish, soon)] if wish else []
     at = max([b["end"] for b in left if b["start"] <= now] + [soon])
     for b in left:
@@ -305,13 +336,14 @@ def make_room(blocks, title, todo, minutes, wish, now):
         return change_plan(blocks, [{"do": "add", "title": title, "todo": todo, "start": f"{start:%H:%M}", "minutes": minutes}], now)
 
     def mine(new):
-        return next(b for b in new if str(b["id"]).startswith(f"coach-{now:%H%M%S}"))
+        old = {str(b["id"]) for b in blocks}
+        return next(b for b in new if str(b["id"]) not in old)
     late = bool(wish and evening and wish >= evening["start"])
     for start in [] if late else starts:
         new = add(start)
         if new is not None:
             return new, mine(new)
-    block = {"id": f"coach-{now:%H%M%S}-{len(blocks)}", "title": title[:80], "todo": todo[:500], "sites": [], "apps": []}
+    block = {"id": _new_id(blocks, now), "title": title[:80], "todo": todo[:500], "sites": [], "apps": []}
     last = max([b["end"] for b in left if b is not evening] + [soon])
     start = max(last, evening["start"]) if evening else last
     if start + length <= now.replace(hour=23, minute=59, second=0, microsecond=0):
@@ -334,10 +366,10 @@ def make_room(blocks, title, todo, minutes, wish, now):
     return None
 
 
-def put_in(title, todo, minutes, wish=None):
-    """Adds it to today wherever it goes and saves the plan. Returns when it starts, or None."""
+def put_in(title, todo, minutes, wish=None, now=None):
+    """Adds it wherever it goes that day and saves the plan. Returns when it starts, or None."""
     import plan_brain
-    folder, now = plan_inbox.plan_folder(), datetime.now()
+    folder, now = plan_inbox.plan_folder(), now or datetime.now()
     with plan_inbox.CHANGING:
         found = make_room(plan_inbox.load_blocks(folder, now), title, todo, minutes, wish, now)
         if found is None:
