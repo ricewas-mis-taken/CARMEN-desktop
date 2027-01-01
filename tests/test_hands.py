@@ -31,7 +31,7 @@ def go(reply, replies, confirm=lambda q: True, send=None, told=None):
 
 # --- rules ---
 
-@pytest.mark.parametrize("app, title", [("powershell.exe", "x"), ("WindowsTerminal.exe", "x"), ("KeePassXC.exe", "x"), ("claude.exe", "Claude"),
+@pytest.mark.parametrize("app, title", [("powershell.exe", "x"), ("WindowsTerminal.exe", "x"), ("KeePassXC.exe", "x"), 
                                         ("chrome.exe", "Sign in - Google Accounts"), ("chrome.exe", "Chase Bank"), ("explorer.exe", "Run"),
                                         ("msedge.exe", "Checkout - Amazon")])
 def test_never_touched(app, title):
@@ -406,3 +406,11 @@ def test_claude_cannot_use_the_carmen_tab(qtbot):
     window.show()
     seen = carmen_hands.look()
     assert "Add task" in seen and "other apps" not in seen and "Hear it" not in seen
+
+
+def test_claude_app_can_be_used_but_nothing_in_it_approved():
+    assert not hands.never("claude.exe", "Claude")
+    assert hands.not_in_claude({"do": "press", "app": "Claude"}, "Allow once")
+    assert hands.not_in_claude({"do": "key", "app": "Claude", "keys": "ctrl+enter"})
+    assert not hands.not_in_claude({"do": "press", "app": "Claude"}, "New chat")
+    assert hands.asks_first({"do": "type", "app": "Claude", "text": "hi", "enter": True}).startswith("Send this to Claude?")
