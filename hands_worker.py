@@ -115,7 +115,6 @@ FRONT = {"zoom_in": "{Ctrl}{ADD}", "zoom_out": "{Ctrl}{SUBTRACT}", "zoom_reset":
          "new_window": "{Ctrl}n", "reload": "{F5}", "copy": "{Ctrl}c", "paste": "{Ctrl}v", "cut": "{Ctrl}x", "undo": "{Ctrl}z", "redo": "{Ctrl}y",
          "select_all": "{Ctrl}a", "save": "{Ctrl}s", "enter": "{ENTER}", "escape": "{ESC}", "tab": "{TAB}", "desktop": "{Win}d"}
 SCROLL = {"scroll_down": -5, "scroll_up": 5, "scroll_down_far": -18, "scroll_up_far": 18}
-_STOP_BUTTON = re.compile(r"^(?:stop|interrupt)(?: (?:response|generating|claude|session|task|responding))?$", re.I)
 _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
 _BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
@@ -224,9 +223,6 @@ class Worker:
             return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
-        if what == "busy":
-            window = self._window(app, blocked)
-            return {"busy": any(kind == "Button" and _STOP_BUTTON.match(name) for _make, kind, name in self._named(window))}
         if what in ("front", "front_type", "front_press", "where", "selected"):
             return self._in_his_window(what, job, blocked)
         if what == "arrange":

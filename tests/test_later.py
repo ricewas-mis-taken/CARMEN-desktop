@@ -36,9 +36,13 @@ def test_what_takes_thinking(said):
     assert later.parse(said, NOW) is None
 
 
+def chats(*busy):
+    return lambda: {key: {"name": key, "status": "busy" if on else "idle"} for key, on in zip(("Website", "Bot"), busy)}
+
+
 def run(now=NOW, **k):
     said = []
-    later.tick(lambda t: "did it", said.append, now, apps=k.get("apps", lambda: []), status=k.get("status", dict), busy=k.get("busy", lambda app: False))
+    later.tick(lambda t: "did it", said.append, now, apps=k.get("apps", lambda: []), status=k.get("status", dict), chats=k.get("chats", chats()))
     return said
 
 
@@ -47,17 +51,27 @@ def test_a_reminder_is_said_and_nothing_is_done():
     assert run() == [] and run(NOW + timedelta(minutes=10)) == ["Reminder: pizza"] and run(NOW + timedelta(minutes=20)) == []
 
 
-def test_it_waits_until_the_chat_is_really_finished():
-    later.add_when("chat_done", "tell him", now=NOW)
-    for busy in (True, True, False, True, False, False):       # the button goes away for a moment between two steps
-        assert run(busy=lambda app: busy) == []
-    assert run() == ["Reminder: tell him"] and later.waiting() == []
+def test_it_waits_until_the_chat_that_was_working_is_really_finished():
+    assert later.add_when("chat_done", "tell him", now=NOW, chats=chats(True, False)) == "when Website is done"
+    for busy in (True, True, False, True, False):             # it pauses for a moment between two steps
+        assert run(chats=chats(busy, False)) == []
+    assert run(chats=chats(False, False)) == ["Reminder: tell him (Website is finished)"] and later.waiting() == []
 
 
-def test_a_chat_that_was_finished_already_is_said_soon():
-    later.add_when("chat_done", "look", now=NOW)
-    said = [run() for _ in range(9)]
-    assert said[-1] == ["Reminder: look"] and not any(said[:-1])
+def test_each_working_chat_is_named_as_it_finishes():
+    assert later.add_when("chat_done", "the chat is finished", now=NOW, chats=chats(True, True)) == "when Website and Bot are done"
+    assert run(chats=chats(False, True)) == [] and run(chats=chats(False, True)) == ["Reminder: your Website chat is finished"]
+    assert [d["chat"] for d in later.waiting()] == ["Bot"]
+
+
+def test_nothing_working_is_said_at_once_and_not_being_able_to_ask_is_not_finished():
+    with pytest.raises(ValueError):
+        later.add_when("chat_done", "look", now=NOW, chats=chats(False, False))
+    later.add_when("chat_done", "look", now=NOW, chats=chats(True))
+
+    def away():
+        raise ValueError("no Claude")
+    assert run(chats=away) == [] and run(chats=away) == [] and run(chats=away) == [] and later.waiting()
 
 
 def test_blocks_and_programs():

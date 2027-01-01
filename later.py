@@ -14,7 +14,7 @@ STATE_PATH = paths.private_path("later.json")
 LATE_HOURS = 6                   # the computer was off: after this it is only said, not done
 GIVE_UP_HOURS = 24               # something that never happened
 CHAT_SECONDS = 8                 # how often a chat is looked at
-IDLE_LOOKS = 3                   # looks in a row without a Stop button: then the chat is done
+IDLE_LOOKS = 2                   # looks in a row that it isn't working: then the chat is done
 EVENTS = {"chat_done": "when Claude is done", "block_end": "when your block ends", "app_opens": "when {app} opens", "app_closes": "when {app} closes"}
 logger = logging.getLogger(__name__)
 _lock = threading.RLock()
@@ -55,7 +55,7 @@ def add(at, what, now=None, remind=False):
     return when
 
 
-def add_when(event, what, app="", now=None, status=None):
+def add_when(event, what, app="", now=None, status=None, chats=None):
     """When something happens instead of at a time. Returns how to call that."""
     if event not in EVENTS:
         raise ValueError(f"I can't wait for {event}; I can for: {', '.join(EVENTS)}")
@@ -65,6 +65,14 @@ def add_when(event, what, app="", now=None, status=None):
         status = status or _status()
         if not status.get("isActive"):
             raise ValueError("no block is running, so give me a time")
+    if event == "chat_done":         # the ones working right now, each by name: nothing of what is on the screen says which
+        busy = [(key, row.get("name") or "Claude") for key, row in (chats or _chats)().items() if row.get("status") == "busy"]
+        if not busy:
+            raise ValueError("no Claude chat is working right now")
+        for key, name in busy:
+            line = f"your {name} chat is finished" if re.search(r"(?:finished|done)\W*$", what) else f"{what} ({name} is finished)"
+            _keep({"when": event, "what": line, "chat": key, "since": (now or datetime.now()).isoformat(), "remind": True})
+        return "when " + " and ".join(name for _key, name in busy) + (" is done" if len(busy) == 1 else " are done")
     _keep({"when": event, "what": what, "app": str(app)[:60], "since": (now or datetime.now()).isoformat(), "remind": True,
            **({"block": status.get("sessionId") or status.get("eventTitle") or ""} if event == "block_end" else {})})
     return EVENTS[event].format(app=app)
@@ -105,13 +113,15 @@ def _apps():
     return [str(a.get("process_name") or "") for a in window_tracker.list_running_apps()]
 
 
-def _busy(app):
-    """True while a chat in that window is still being written."""
-    import hands
-    return hands.look_busy(app)
+def _chats():
+    """{session id: row} of the Claude chats with a process, each with "name" and "status". Asked from Claude Code itself,
+    so no window is looked at or touched. ValueError when it can't be asked, which is not the same as finished."""
+    import mission
+    rows = json.loads(mission._claude(["agents", "--json"], seconds=30))
+    return {r["sessionId"]: r for r in rows if r.get("sessionId")}
 
 
-def _happened(d, apps, status, busy):
+def _happened(d, apps, status, chats):
     """True, False, or a changed entry that has to be kept."""
     import process_aliases
     event = d["when"]
@@ -123,15 +133,20 @@ def _happened(d, apps, status, busy):
         if event == "app_opens":
             return there and bool(d.get("seen")) or (False if d.get("seen") or there else {**d, "seen": True})      # one that is open has to close first
         return not there if d.get("seen") or not there else {**d, "seen": True}
-    if busy(d.get("app") or "claude"):
-        return {**d, "seen": True, "idle": 0}
-    idle = int(d.get("idle") or 0) + 1                       # the Stop button goes away for a moment between two steps
-    return True if idle >= IDLE_LOOKS * (1 if d.get("seen") else 3) else {**d, "idle": idle}
+    if (chats().get(d.get("chat")) or {}).get("status") == "busy":
+        return {**d, "idle": 0}
+    idle = int(d.get("idle") or 0) + 1                       # it can pause for a moment between two steps
+    return True if idle >= IDLE_LOOKS else {**d, "idle": idle}
 
 
-def _events(now, apps, status, busy):
+def _events(now, apps, status, chats):
     """The entries whose moment has come, taken off the list."""
-    due = []
+    due, asked = [], []
+
+    def once():                                              # one question to Claude Code for all of them
+        if not asked:
+            asked.append(chats())
+        return asked[0]
     look = time.monotonic() - _looked["at"] >= CHAT_SECONDS
     for d in [d for d in _load() if d.get("when")]:
         if d["when"] == "chat_done" and not look:
@@ -140,7 +155,7 @@ def _events(now, apps, status, busy):
             if now - datetime.fromisoformat(d["since"]) > timedelta(hours=GIVE_UP_HOURS):
                 is_so, d = True, {**d, "what": f"{d['what']} (I stopped waiting for it: {EVENTS[d['when']].format(app=d.get('app'))} never came)", "old": d}
             else:
-                is_so = _happened(d, apps, status, busy)
+                is_so = _happened(d, apps, status, once)
         except Exception as e:
             logger.info("can't tell yet: %s", e)
             continue
@@ -161,7 +176,7 @@ def _events(now, apps, status, busy):
     return due
 
 
-def tick(do, say, now=None, remind=None, apps=_apps, status=_status, busy=_busy):
+def tick(do, say, now=None, remind=None, apps=_apps, status=_status, chats=_chats):
     """Does what is due. `do(text)` returns what to tell him, `remind(text)` is for what he only wants to hear."""
     now = now or datetime.now()
     with _lock:
@@ -169,7 +184,7 @@ def tick(do, say, now=None, remind=None, apps=_apps, status=_status, busy=_busy)
         due = [d for d in data if d.get("at") and datetime.fromisoformat(d["at"]) <= now]
         if due:
             _save([d for d in data if d not in due])
-    for d in due + _events(now, apps, status, busy):
+    for d in due + _events(now, apps, status, chats):
         if d.get("remind"):
             (remind or say)(f"Reminder: {d['what']}")
             continue
