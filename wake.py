@@ -11,7 +11,7 @@ _ORDERS = {"move", "search", "remember", "remind", "start", "stop", "open", "add
            "put", "check", "give", "help", "teach", "explain", "send", "close", "shorten", "extend", "quiet", "shut", "never", "moved",
            "searched", "remembered", "started", "added", "opened", "i", "i'm", "im", "please"}
 _GREET = {"hey", "ok", "okay", "yo", "hi", "hello", "alright", "so", "um", "uh", "eh", "well"}
-_QUIET = re.compile(r"^(?:please )?(?:stop(?: talking| it)?|be quiet|quiet|shut up|shush|enough|never ?mind|that's enough|okay stop|not you|(?:i'm |i was |i wasn't )?(?:not )?talking to you|wrong person)\W*$", re.I)
+_QUIET = re.compile(r"^(?:please |no,? |okay,? |just |bro,? )*(?:stop(?: talking| it)?|be quiet|quiet|shut (?:the (?:hell|fuck|heck) )?up|shush|enough|never ?mind|that's enough|okay stop|not you|(?:i'm |i was |i wasn't )?(?:not )?talking to you|wrong person)\W*$", re.I)
 
 
 # Shaped like the name: one sound, ending in d or t
@@ -83,6 +83,15 @@ def request(text):
     if _HIS_PLAN.search(text) and asks or re.match(r"remind me\b", " ".join(bare)):
         return "sure"
     return "maybe" if asks or _SAYS.match(" ".join(bare)) or re.search(r"\b(?:remind me|look up|search for|google)\b", text, re.I) else ""
+
+
+_CUT = re.compile(r"^(?:no+|nope|nah|stop|shut|quiet|wait|hold|hang|okay|ok|enough|never ?mind|be quiet|shush|dude|bro|bruh|hey|yo|claude|hush|listen|whoa|chill|alright)\b", re.I)
+
+
+def cuts_off(text):
+    """A few words said over Claude's voice that only mean: stop talking."""
+    words = str(text or "").split()
+    return is_stop(text) or (0 < len(words) <= 4 and bool(_CUT.match(words[0])) and not text.rstrip().endswith("?"))
 
 
 def is_stop(text):

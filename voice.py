@@ -247,14 +247,19 @@ def _event(what):
         _say("Got it. I know your voice now." if what.get("ok") else "That was too noisy. Let's try that again.")
     elif what.get("error"):
         _state.update(listening=False, note=what["error"])
+    elif what.get("sound"):
+        if _said_at["at"]:
+            _log("first sound", seconds=round(time.monotonic() - _said_at["at"], 1))
+            _said_at["at"] = 0.0
     elif what.get("spoke"):
         _state["speaking"] = max(0, _state["speaking"] - 1)
     elif what.get("stop"):
         import hands
-        hands.stop()                        # "Claude, stop" also means: hands off
+        if not what.get("over") or re.search(r"\bstop\b|cancel|never ?mind", str(what.get("said")), re.I):
+            hands.stop()                    # "Claude, stop" also means: hands off. "Shh" only means quiet
         if re.search(r"not you|talking to you|wrong person", str(what.get("said")), re.I):
             not_for_me()
-        hush()
+        cut_off()
     elif what.get("woke"):
         _say(_one_of(("Yeah, boss?", "Go ahead.", "I'm here.", "What do you need?")))
     elif what.get("guess"):
@@ -282,7 +287,8 @@ _MEANWHILE = (
     (r"^(?:why|how|explain|what does|what is|what's|who|when|where)\b", ("Good question. One second.", "Let me make sure I get that right.", "Thinking it through.")),
     (r"", ("Give me a second, boss.", "Working through it.", "Bear with me.")))
 _CHAT = re.compile(r"^(?:can you )?(?:open|show|bring up)(?: me)?(?: up)? (?:the |your |our |my )?chat\W*$", re.I)
-WAIT_BEFORE_A_WORD = 3
+WAIT_BEFORE_A_WORD = 2
+_said_at = {"at": 0.0}
 _last = {"said": ""}
 
 
@@ -308,10 +314,39 @@ def _still_here(text):
         _state["asked"] = False
 
 
+_turn = {"now": 0}
+_mine = threading.local()        # which of his sentences this thread is answering
+
+
+def _still_mine():
+    return getattr(_mine, "turn", None) in (None, _turn["now"])
+
+
+def _log(what, **numbers):
+    """Times only, no words, so that what is slow can be seen."""
+    try:
+        path = os.path.join(FOLDER, "times.log")
+        if os.path.exists(path) and os.path.getsize(path) > 200_000:
+            os.remove(path)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {what} " + " ".join(f"{k}={v}" for k, v in numbers.items()) + "\n")
+    except OSError:
+        pass
+
+
+def cut_off():
+    """He talked over it: quiet, and Claude stops writing what nobody will hear."""
+    import quick
+    import work_list
+    hush()
+    if not work_list.active():
+        quick.interrupt()
+
+
 def heard(text, reply=None):
     """He said something to Claude: it goes the same way as if he had typed it on the card."""
     import coach
-    hush()
+    cut_off()
     if _CHAT.search(text):
         import qt_gui_thread
         from qt_ui import coach_card
@@ -320,9 +355,12 @@ def heard(text, reply=None):
     import wake
     if wake.is_there(text):
         return _still_here(text)
-    waiting = threading.Timer(WAIT_BEFORE_A_WORD, lambda: _say(meanwhile(text)))
+    waiting = threading.Timer(WAIT_BEFORE_A_WORD, lambda: turn == _turn["now"] and _say(meanwhile(text)))
+
+    turn = _turn["now"]
 
     def work():
+        _mine.turn = turn
         _state["asked"] = True              # asked out loud: answered out loud, even with the coach's voice off
         waiting.daemon = True
         waiting.start()
@@ -330,9 +368,11 @@ def heard(text, reply=None):
         try:
             (reply or coach.reply)(text)
             _took(text, time.monotonic() - began)
+            _log("answered", seconds=round(time.monotonic() - began, 1), cut=not _still_mine())
         finally:
             waiting.cancel()
             _state["asked"] = False
+    _said_at["at"] = time.monotonic()
     threading.Thread(target=work, daemon=True, name="voice-reply").start()
 
 
@@ -438,6 +478,11 @@ def guessed(text, kind, reply=None, call=None, now=None):
     now = time.monotonic() if now is None else now
     if not settings()["guess"] or _state["teach"]:
         return False
+    import wake
+    if (_state["asked"] or _state["speaking"]) and wake.cuts_off(text):
+        _wrote(text, "stopped")
+        _event({"stop": True, "said": text, "over": True})
+        return False
     talking = now - _guesses["answered"] < TALKING and len(text.split()) > 1
     import instant
     quick_one = instant.find(text)
@@ -489,11 +534,14 @@ def _was_it_me(text, talking, reply, now):
     if learned["no"]:
         about += f"These were not: {json.dumps(learned['no'][-10:])}. "
     _state["asked"] = True
-    began = time.monotonic()
+    began = _said_at["at"] = time.monotonic()
+    _mine.turn = _turn["now"]
     try:
         answered = bool((reply or coach.reply)(text, overheard=about))
     finally:
         _state["asked"] = False
+        _mine.turn = None
+    _log("answered", seconds=round(time.monotonic() - began, 1), for_it=answered)
     _wrote(text, f"answered in {time.monotonic() - began:.1f} s" if answered else "left alone: Claude thought it wasn't for it")
     if answered:
         _guesses.update(answered=time.monotonic() if reply is None else now, last=text)
@@ -519,12 +567,14 @@ def speaker():
     import coach
     import quick
     from datetime import datetime
-    return quick.Speaker(lambda sentence, asks: _say(sentence, expect=asks),
+    return quick.Speaker(lambda sentence, asks: _still_mine() and _say(sentence, expect=asks),
                          lambda first, sentence: coach._not_again(f"{first} {sentence}", datetime.now()) != first)
 
 
 def speaks(message):
     """Reads out what Claude says to him, when that is switched on (or he is talking to it), but not into a call."""
+    if not _still_mine():
+        return True                          # he cut it off: it is in the chat, but not said
     if message.get("spoken"):
         return True                          # said while it was being written
     if message.get("who") != "claude" or not (settings()["speak"] or _state["asked"]):
@@ -540,6 +590,7 @@ def speaks(message):
 
 
 def hush():
+    _turn["now"] += 1
     _state["speaking"] = 0
     _send(hush=True)
 

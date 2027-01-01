@@ -1787,3 +1787,13 @@ Remember.md was only written when he said "remember". memory.py now reads each t
 model, and keeps what will matter on another day, corrects what changed and refuses passwords and card numbers. All of it goes
 along with every question, and the word for word talks stay searchable in the notes. Rejected: sending all old talks along
 (slow, and it eats his Claude plan) and a database (he can read and edit a note). No extension counterpart.
+
+2026-12-31 — He can talk over it, and the slow things are fetched or done here
+While Claude talks the worker knows how loud its own voice reaches the microphone and holds the voice about a third of a
+second after something clearly louder; then it listens. "No", "shut up" or any short burst of his: quiet, and Claude stops
+writing the rest. A sentence of his: that is the new question. A noise, somebody else or its own echo: it says the sentence
+again. Tested with the real worker, real recognition and its voice leaking into the microphone at three loudnesses. Rejected:
+echo cancellation (needs the exact delay of his speakers) and waiting for a pause, which its own voice never leaves.
+Weather comes from open-meteo in under a second instead of a search (9 to 13 s in his log); where he is comes from ipwho.is
+unless he names a place. Spotify's window is read in one request (0.2 s instead of 0.9 for a small page, and far more for his), and if it
+still finds no play button the names it saw are kept in private/spotify_seen.txt. times.log keeps how long answers took, no words.

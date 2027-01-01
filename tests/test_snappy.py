@@ -20,7 +20,7 @@ import voice
     ("pause my music", "music"), ("Pause the music.", "music"), ("can you pause the song for me", "music"), ("skip this song", "music"), ("next song", "music"), ("skip", "music"),
     ("turn it up", "music"), ("make it quieter", "music"), ("play my music", "music"), ("volume 40", "volume"), ("set the volume to 30 percent", "volume"), ("mute", "music"),
     ("play sweater weather", "song"), ("can you play sweater weather?", "song"), ("put on Blinding Lights by The Weeknd", "song"), ("change the song to Yellow", "song"),
-    ("play Yellow on Spotify", "song"), ("what's this song", "music"),
+    ("play Yellow on Spotify", "song"), ("what's this song", "music"), ("lower my volume by ten", "volume"), ("Increase the volume by two steps.", "volume"), ("paused by music", "music"),
     ("pause my session", None), ("stop", None), ("play a game with me", None), ("play the video", None), ("play it", None), ("play my playlist for studying", None),
     ("what do I have next", None), ("move calc to five", None), ("play something chill", None), ("", None)])
 def test_what_needs_no_thinking(said, kind):
@@ -232,3 +232,22 @@ def test_anki_goes_in_even_on_a_full_evening():
     late = full_evening()[:-1] + [{**full_evening()[-1], "id": "w", "title": "More work", "end": at(23, 59)}]
     late[3]["end"] = late[3]["start"] + (at(1, 20) - at(1))
     assert coach.make_room(late, "Anki", "", 15, None, now)[1]["start"] == at(20, 18)
+
+
+def test_the_weather_is_looked_up_too():
+    import facts
+    asked = []
+
+    def get(url):
+        asked.append(url)
+        if "ipwho" in url:
+            return {"city": "San Diego", "latitude": 32.7, "longitude": -117.1}
+        if "geocoding" in url:
+            return {"results": [{"name": "Brian Head", "admin1": "Utah", "latitude": 37.7, "longitude": -112.8}]} if "Brian%20Head" in url else {}
+        return {"current": {"temperature_2m": 61.2, "weather_code": 3}, "daily": {
+            "time": ["2026-12-31", "2027-01-01"], "weather_code": [3, 75], "temperature_2m_max": [63, 20], "temperature_2m_min": [50, 5], "precipitation_sum": [0, 1.2],
+            "snowfall_sum": [0, 11], "precipitation_probability_max": [10, 95], "wind_gusts_10m_max": [12, 55]}}
+    facts._here.clear()
+    line = facts.look_up("what's the weather like tomorrow?", get)
+    assert "Weather in San Diego, now 61 F and cloudy" in line and "Fri Jan 01: heavy snow, 5 to 20 F, 95% chance, 1.2 in water, 11 in snow, gusts 55 mph" in line
+    assert "Brian Head, Utah" in facts.look_up("It will it be snowing in Brianhead?", get)
