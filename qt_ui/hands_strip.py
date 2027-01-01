@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 import hands
 import mission
+import voice
 
 BOTTOM = 14                      # from the bottom of the screen; the dots sit just above
 WORDS = 520                      # a longer line is cut with an ellipsis
@@ -62,6 +63,10 @@ class HandsStrip(QWidget):
         self._held = down
 
     def _stop(self):
+        if voice.speaking():
+            voice.cut_off()
+            if not (hands.doing or mission.doing):
+                return
         if mission.doing:
             mission.stop()
         if hands.doing or not mission.doing:
@@ -69,7 +74,7 @@ class HandsStrip(QWidget):
         self.label.setText("Stopping")
 
     def refresh(self):
-        line = hands.doing or mission.doing
+        line = hands.doing or mission.doing or ("Talking" if voice.speaking() else "")
         if not line:
             self._timer.stop()
             self._keys.stop()
@@ -88,7 +93,7 @@ def show():
     global _window
     if _window is None:
         _window = HandsStrip()
-    if not mission.doing:
+    if not (mission.doing or voice.speaking()):
         hands.doing = hands.doing or "Claude is on it"
     _window.stop.setEnabled(True)
     _window.refresh()

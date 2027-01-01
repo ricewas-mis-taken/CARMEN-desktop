@@ -41,6 +41,21 @@ def test_the_board_exports_for_the_chat(isolate_review_db, isolate_state, isolat
     assert (tmp_path / plan_brain.BOARD_FILE).read_text(encoding="utf-8").startswith("# CARMEN board")
 
 
+def test_reviews_coming_up_get_a_block_one_a_day_most_overdue_first(monkeypatch):
+    from datetime import datetime, timedelta
+    import breaks, plan_actions, plan_inbox, review_store
+    now = datetime(2027, 1, 1, 12)
+    tomorrow = (now + timedelta(days=1)).date()
+    monkeypatch.setattr(plan_inbox, "load_blocks", lambda folder, day: [{"title": "USACO review: Barn"}] if day.date() == tomorrow else [{"title": "Physics"}])
+    monkeypatch.setattr(review_store, "problems_between", lambda a, b: [{"id": 1, "name": "Barn"}, {"id": 2, "name": "Old"}, {"id": 3, "name": "Soon"}])
+    monkeypatch.setattr(review_store, "list_sessions", lambda i: [])
+    monkeypatch.setattr(breaks, "on_break", lambda day: False)
+    asked = []
+    monkeypatch.setattr(plan_actions, "execute", lambda actions: asked.append(actions[0]) or ["Added it"])
+    plan_brain.plan_reviews("folder", now)
+    assert [(a["title"], a["day"]) for a in asked] == [("USACO review: Old", "2027-01-03"), ("USACO review: Soon", "2027-01-04")]
+
+
 def test_the_parents_get_times_and_names_only_and_only_when_they_change(monkeypatch):
     from datetime import datetime, timedelta
     import plan_inbox, schedule_inbox
