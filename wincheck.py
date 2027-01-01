@@ -31,6 +31,14 @@ for state in ("behind","minimized"):
         while go: seen.append(u.GetForegroundWindow()); time.sleep(.01)
     th=threading.Thread(target=look); th.start(); t=time.time()
     try: r=w._play_song("Sweater Weather","The Neighbourhood")
-    except Exception as e: r="Error "+repr(e)[:200]
+    except Exception as e: r="Error "+repr(e)[:100]; print("\n".join("--- "+l for l in traceback.format_exc().splitlines()), flush=True)
     took=round(time.time()-t,1); time.sleep(1); go.clear(); th.join()
     print("---", state, r, took, "s | title", w._spotify().Name, "| minimized", w._minimized(w._spotify()), "| only his window in front", set(seen)=={note.NativeWindowHandle}, len(seen), flush=True)
+
+I=ui.PatternId
+for what,t,act in (("legacy set","want to play",lambda c: c.GetPattern(I.LegacyIAccessiblePattern).SetValue("zz")),("value set","want to play",lambda c: c.GetPattern(I.ValuePattern).SetValue("yy")),("legacy press","by The Neigh",lambda c: c.GetPattern(I.LegacyIAccessiblePattern).DoDefaultAction()),("invoke","by The Neigh",lambda c: c.GetPattern(I.InvokePattern).Invoke())):
+    for n in range(3):
+        reset(); mn=w._minimized(w._spotify())
+        try: r=act(find(t))
+        except Exception as e: r=repr(e)[:80]
+        time.sleep(.8); print("---", what, n, "minimized", mn, "->", r, "| front", f(), "| title", w._spotify().Name, flush=True)
