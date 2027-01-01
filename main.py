@@ -426,6 +426,8 @@ def main():
     exit_code = app.exec()  # main thread blocks here instead of icon.run()
 
     voice.stop()                        # the microphone goes with Carmen
+    import hands
+    hands.close()
     stop_event.set()
     if (auto_updater.restart_was_requested() or dev_watcher.restart_was_requested()
             or code_watcher.restart_was_requested() or update_center.relaunch_was_requested()):

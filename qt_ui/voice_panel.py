@@ -2,6 +2,7 @@
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QCheckBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
+import hands
 import theme
 import voice
 
@@ -9,7 +10,9 @@ _window = None
 ABOUT = ("Say \"Claude\" and then what you want: \"Claude, move physics 20 minutes back\", \"Claude, search binary search on "
          "YouTube\", \"Claude, remember that...\". \"Claude, stop\" makes it quiet.\n\n"
          "While it listens, the microphone is on all the time. Speech is turned into text on this computer and thrown away "
-         "unless it starts with \"Claude\". Only what you say after that goes to Claude.")
+         "unless it starts with \"Claude\". Only what you say after that goes to Claude.\n\n"
+         "When it uses an app, the words on that window go to Claude, and a strip on top of the screen has a Stop button. It asks you before "
+         "it sends, deletes or buys anything, and stays out of passwords, sign-ins, payments and terminals.")
 
 
 class VoicePanel(QWidget):
@@ -27,6 +30,9 @@ class VoicePanel(QWidget):
         layout.setSpacing(10)
         self.speak = QCheckBox("Claude says things out loud")
         self.listen = QCheckBox("Listen for \"Claude\"")
+        self.apps = QCheckBox("Claude may use my other apps")
+        self.apps.setChecked(hands.allowed())
+        self.apps.clicked.connect(hands.allow)
         about = QLabel(ABOUT)
         about.setWordWrap(True)
         about.setStyleSheet("font-size:14px;")
@@ -35,7 +41,7 @@ class VoicePanel(QWidget):
         self.note.setStyleSheet("font-size:14px;font-weight:600;")
         self.test = QPushButton("Hear it")
         self.test.clicked.connect(lambda: voice._say("Hey Lucas. Go lock in."))
-        for widget in (self.speak, self.listen, about, self.note, self.test):
+        for widget in (self.speak, self.listen, self.apps, about, self.note, self.test):
             layout.addWidget(widget)
         self.setFixedWidth(460)
         about.ensurePolished()

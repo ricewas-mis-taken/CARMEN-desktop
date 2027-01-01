@@ -1,0 +1,315 @@
+"""Claude using windows: Carmen's own and other apps, what it may never touch, and what he is asked about first."""
+import json
+from types import SimpleNamespace as Box
+
+import pytest
+
+import assistant
+import hands
+import hands_worker
+import plan_actions
+import planner_chat
+import session_manager
+
+
+@pytest.fixture(autouse=True)
+def quiet(monkeypatch, isolate_state):
+    monkeypatch.setattr(hands, "_strip", lambda on_gui: None)
+    hands._stop.clear()
+
+
+def block(*actions):
+    return "```carmen\n" + json.dumps(list(actions)) + "\n```"
+
+
+def go(reply, replies, confirm=lambda q: True, send=None, told=None):
+    def step(folder, text):
+        (told if told is not None else []).append(text)
+        return True, replies.pop(0)
+    return hands.finish("x", reply, lambda work: work(), confirm, step, send)
+
+
+# --- rules ---
+
+@pytest.mark.parametrize("app, title", [("powershell.exe", "x"), ("WindowsTerminal.exe", "x"), ("KeePassXC.exe", "x"), ("claude.exe", "Claude"),
+                                        ("chrome.exe", "Sign in - Google Accounts"), ("chrome.exe", "Chase Bank"), ("explorer.exe", "Run"),
+                                        ("msedge.exe", "Checkout - Amazon")])
+def test_never_touched(app, title):
+    assert hands.never(app, title)
+
+
+@pytest.mark.parametrize("app, title", [("Spotify.exe", "Spotify Premium"), ("chrome.exe", "Terminal velocity - Google Chrome"),
+                                        ("Discord.exe", "general"), ("explorer.exe", "Downloads")])
+def test_the_rest_is_fine(app, title):
+    assert hands.never(app, title) == ""
+
+
+def test_what_he_is_asked_about():
+    press, write = {"do": "press", "app": "Discord"}, {"do": "type", "app": "Discord", "text": "hey", "enter": True}
+    assert hands.asks_first(press, "Send Message") and hands.asks_first(press, "Delete") and hands.asks_first(press, "")
+    assert not hands.asks_first(press, "Play") and not hands.asks_first(press, "Settings")
+    assert not hands.asks_first(press, "How to send a rocket into orbit, 12 minutes", item=True)
+    assert "hey" in hands.asks_first(write, field="Message #general")
+    assert not hands.asks_first(write, field="Search") and not hands.asks_first({**write, "enter": False}, field="Message")
+    assert hands.asks_first(write, field="Address bar", process="explorer.exe")
+    assert hands.asks_first({**write, "text": "javascript:alert(1)"}, field="Address and search bar", process="chrome.exe")
+    assert hands.asks_first({"do": "key", "app": "Discord", "keys": "ctrl+enter"}) and not hands.asks_first({"do": "key", "keys": "ctrl+t"})
+
+
+@pytest.mark.parametrize("combo", ["win+r", "super", "ctrl+", "", "abc", "{Win}r", "ctrl+win+d"])
+def test_keys_that_are_refused(combo):
+    with pytest.raises(ValueError):
+        hands.keys(combo)
+
+
+# --- the loop ---
+
+def test_it_goes_on_until_done_and_shows_claude_what_happened():
+    told, jobs = [], []
+
+    def send(job):
+        jobs.append(job["do"])
+        return {"label": "Play"} if job["do"] == "about" else {"said": f"did {job['do']}"}
+    reply, lines = go(block({"do": "open_app", "app": "Spotify"}, {"do": "look", "app": "Spotify"}),
+                      [block({"do": "press", "app": "Spotify", "n": 3}), "It's playing."], send=send, told=told)
+    assert reply == "It's playing." and jobs == ["open_app", "look", "about", "press", "look"]
+    assert lines == ["did open_app", "did press"] and "Now:\ndid look" in told[1]
+
+
+def test_no_means_no_and_nothing_after_it_happens():
+    jobs, told = [], []
+
+    def send(job):
+        jobs.append(job["do"])
+        return {"label": "Send"}
+    go(block({"do": "press", "app": "Discord", "n": 1}, {"do": "press", "app": "Discord", "n": 2}), ["ok, left it"],
+       confirm=lambda q: False, send=send, told=told)
+    assert jobs == ["about"] and "he said no" in told[0]
+
+
+def test_stop_stops_even_while_it_waits_for_his_yes():
+    jobs = []
+
+    def send(job):
+        jobs.append(job["do"])
+        return {"label": "Send"}
+    reply, _ = go(block({"do": "press", "app": "Discord", "n": 1}), [], confirm=lambda q: hands.stop() or True, send=send)
+    assert reply == "Stopped." and "press" not in jobs and hands.doing == ""
+
+
+def test_it_does_not_go_round_forever():
+    look = block({"do": "look", "app": "Spotify"})
+    reply, _ = go(look, [look] * 99, send=lambda job: {"said": "x"})
+    assert "too many steps" in reply
+
+
+def test_a_blocked_app_stays_shut_until_it_is_let_through():
+    session_manager.start_session(30, "hard", ["Discord.exe"], ["usaco.org"], event_title="USACO")
+    told = []
+    go(block({"do": "open_app", "app": "Discord"}), ["no"], send=lambda job: pytest.fail("touched"), told=told)
+    assert "blocked" in told[0]
+    assert plan_actions.execute([{"do": "allow_app", "name": "discord"}])[0].startswith("Could not")          # no reason, no
+    assert plan_actions.execute([{"do": "allow_app", "name": "discord", "reason": "partner sent the file there", "minutes": 10}])[0].startswith("Let Discord.exe")
+    assert plan_actions.execute([{"do": "allow_site", "domain": "https://www.youtube.com/watch", "reason": "the editorial video"}])[0].startswith("Let youtube.com")
+    status = session_manager.get_status()
+    assert "youtube.com" in status["domainWhitelist"] and status["processBlocklist"] == []
+    assert go(block({"do": "open_app", "app": "Discord"}), ["done"], send=lambda job: {"said": "Opened Discord"})[1] == ["Opened Discord"]
+
+
+def test_switched_off_means_off():
+    hands.allow(False)
+    told = []
+    go(block({"do": "look"}), ["ok"], send=lambda job: pytest.fail("touched"), told=told)
+    assert "switched off" in told[0]
+
+
+def test_by_voice_or_card_it_ends_in_one_sentence(monkeypatch, tmp_path):
+    import plan_inbox
+    monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
+    monkeypatch.setattr(hands, "order", lambda job: {"said": "Pressed volume_up"})
+    said = assistant.handle("turn it up", on_gui=lambda w: w(), put=lambda f, t: (True, block({"do": "key", "keys": "volume_up"})),
+                            step=lambda f, t: (True, "Louder."))
+    assert said == ("Louder.", True) and assistant.wants_more("turn on some music")
+
+
+def test_an_update_that_changes_the_rules_starts_a_new_conversation(monkeypatch, tmp_path):
+    import plan_brain
+    calls = []
+    monkeypatch.setattr(plan_brain, "export_board", lambda f: "")
+    monkeypatch.setattr(plan_brain, "ask_claude", lambda f, m, resume, session=None, web=False: calls.append(resume) or (True, "ok"))
+    planner_chat.ask(str(tmp_path), "a")
+    planner_chat.ask(str(tmp_path), "b")
+    monkeypatch.setattr(plan_actions, "HELP", "new")
+    planner_chat.ask(str(tmp_path), "c")
+    assert calls == [False, True, False]
+
+
+# --- Carmen's own windows ---
+
+@pytest.fixture
+def window(qtbot, monkeypatch):
+    from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QLabel, QLineEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+    from qt_ui import carmen_hands
+
+    class Card(QFrame):
+        hits = 0
+
+        def mousePressEvent(self, event):
+            Card.hits += 1
+    w = QWidget()
+    w.setWindowTitle("Tasks")
+    w.card = Card()
+    inner = QVBoxLayout(w.card)
+    inner.addWidget(QLabel("Calc homework"))
+    w.add, w.check, w.choice, w.spin, w.name, w.secret, w.minutes = (QPushButton("&Add"), QCheckBox("Repeat"), QComboBox(), QSpinBox(),
+                                                                    QLineEdit(placeholderText="Name"), QLineEdit(), QLabel("Minutes"))
+    w.choice.addItems(["Soft", "Hard"])
+    w.secret.setEchoMode(QLineEdit.Password)
+    w.secret.setText("hunter2")
+    layout = QVBoxLayout(w)
+    for x in (w.card, w.add, w.check, w.choice, w.minutes, w.spin, w.name, w.secret):
+        layout.addWidget(x)
+    qtbot.addWidget(w)
+    w.show()
+    monkeypatch.setattr(carmen_hands, "_windows", lambda: [w])
+    w.hands, w.Card = carmen_hands, Card
+    w.n = lambda words: next(int(line[1:line.index("]")]) for line in carmen_hands.look().splitlines() if line.startswith("[") and words in line)
+    return w
+
+
+def test_it_reads_and_uses_carmens_windows(window, qtbot):
+    pressed = []
+    window.add.clicked.connect(lambda: pressed.append(1))
+    seen = window.hands.look()
+    assert "button: Add" in seen and "clickable: Calc homework" in seen and "field: Minutes = \"0\"" in seen
+    assert "hunter2" not in seen
+    window.hands.press(window.n("Add"))
+    window.hands.press(window.n("Repeat"))
+    window.hands.press(window.n("Calc homework"))
+    qtbot.waitUntil(lambda: bool(pressed) and window.check.isChecked() and window.Card.hits == 1)
+    window.hands.write(window.n("choice"), "hard")
+    window.hands.write(window.n("Minutes"), "25")
+    sent = []
+    window.name.returnPressed.connect(lambda: sent.append(window.name.text()))
+    window.hands.write(window.n("field: Name"), "Essay", enter=True)
+    qtbot.waitUntil(lambda: sent == ["Essay"])
+    assert window.choice.currentText() == "Hard" and window.spin.value() == 25
+    with pytest.raises(ValueError, match="password"):
+        window.hands.write(window.n("= password"), "x")
+
+
+def test_only_he_answers_what_claude_asks(qtbot, monkeypatch):
+    from PySide6.QtWidgets import QWidget
+    from qt_ui import carmen_hands, confirm_dialog, coach_card, voice_panel
+    for w in (confirm_dialog.ConfirmDialog(None, carmen_hands.ASKS, "Delete it?"), voice_panel.VoicePanel(), coach_card.CoachCard(reply=lambda t: None)):
+        qtbot.addWidget(w)
+        w.show()
+        assert w not in carmen_hands._windows()
+
+
+def test_every_page_of_the_real_window_can_be_read(qtbot, monkeypatch):
+    from qt_ui import carmen_hands, plan_tab
+    page = plan_tab.PlanTab()
+    qtbot.addWidget(page)
+    page.show()
+    monkeypatch.setattr(carmen_hands, "_windows", lambda: [page])
+    seen = carmen_hands.look()
+    assert "button: Ask Claude" in seen and "button: Voice" in seen and "text box: Ask Claude" not in seen
+
+
+# --- other apps, with a stand-in for Windows' list of buttons ---
+
+IDS = Box(ValuePattern=1, InvokePattern=2, TogglePattern=3, SelectionItemPattern=4, ExpandCollapsePattern=5, LegacyIAccessiblePattern=6, WindowPattern=7)
+
+
+class Control:
+    def __init__(self, kind, name, children=(), pid=1, password=False, patterns=None, handle=0):
+        self.ControlTypeName, self.Name, self.kids, self.ProcessId, self.IsPassword = kind + "Control", name, list(children), pid, password
+        self.IsOffscreen, self.IsEnabled, self.patterns, self.NativeWindowHandle = False, True, patterns or {}, handle
+        self.focused = 0
+
+    def GetChildren(self):
+        return self.kids
+
+    def GetPattern(self, n):
+        return self.patterns.get(n)
+
+    def SetFocus(self):
+        self.focused += 1
+
+    def SetActive(self):
+        pass
+
+
+@pytest.fixture
+def desk():
+    log = []
+    value = Box(Value="", IsReadOnly=False, SetValue=lambda t: log.append(("set", t)) or True)
+    play = Control("Button", "Play", patterns={2: Box(Invoke=lambda: log.append("play"))})
+    spotify = Control("Window", "Spotify Premium", [play, Control("Edit", "Search", patterns={1: value}), Control("Text", "Liked Songs"),
+                                                    Control("Edit", "Password", password=True), Control("Edit", "Message"),
+                                                    Control("CheckBox", "Shuffle", patterns={3: Box(ToggleState=1)})], pid=1, handle=11)
+    shell = Control("Window", "Windows PowerShell", pid=2, handle=12)
+    site = Control("Pane", "Sign in - Chrome", pid=3, handle=13)
+    root = Control("Pane", "Desktop", [shell, spotify, site])
+    ui = Box(PatternId=IDS, GetRootControl=lambda: root, WalkControl=lambda w, maxDepth: [(k, 1) for k in w.kids],
+             ControlsAreSame=lambda a, b: a is b, GetForegroundControl=lambda: ui.front, SendKeys=lambda t, interval=0: log.append(t), front=spotify)
+    names = {1: "Spotify.exe", 2: "powershell.exe", 3: "chrome.exe"}
+    started = []
+
+    def run(command, **k):
+        started.append(command)
+        return Box(stdout=json.dumps([{"Name": "Spotify", "AppID": "Spotify.Spotify"}, {"Name": "Windows PowerShell", "AppID": "{1AC}\\powershell.exe"},
+                                      {"Name": "My Tools", "AppID": "{1AC}\\cmd.exe"}]))
+    worker = hands_worker.Worker(ui, names.get, run=run, sleep=lambda s: None)
+    return Box(worker=worker, log=log, ui=ui, shell=shell, started=started, spotify=spotify)
+
+
+def test_it_uses_another_app(desk):
+    do = desk.worker.do
+    windows = do({"do": "look"})["said"]
+    assert "Spotify" in windows and "PowerShell" not in windows and "Sign in" not in windows
+    with pytest.raises(ValueError, match="look"):
+        do({"do": "press", "app": "spotify", "n": 1})
+    seen = do({"do": "look", "app": "spotify"})["said"]
+    assert "[1] button: Play" in seen and "checkbox: Shuffle, on" in seen
+    assert do({"do": "about", "app": "spotify", "n": 1})["label"] == "Play"
+    do({"do": "press", "app": "spotify", "n": 1})
+    do({"do": "type", "app": "spotify", "n": 2, "text": "lofi", "enter": True})
+    do({"do": "type", "app": "spotify", "n": 4, "text": "a {b}\nc"})
+    do({"do": "key", "app": "spotify", "keys": "ctrl+shift+t"})
+    do({"do": "key", "keys": "volume_up"})
+    assert desk.log == ["play", ("set", "lofi"), "{Enter}", "a {{}b{}} c", "{CTRL}{SHIFT}t", "{VOLUME_UP}"]
+    with pytest.raises(ValueError, match="password"):
+        do({"do": "type", "app": "spotify", "n": 3, "text": "x"})
+
+
+def test_it_never_types_into_the_wrong_window(desk):
+    desk.worker.do({"do": "look", "app": "spotify"})
+    desk.ui.front = desk.shell
+    with pytest.raises(ValueError, match="front"):
+        desk.worker.do({"do": "type", "app": "spotify", "n": 4, "text": "rm"})
+    assert desk.log == []
+
+
+def test_it_refuses_windows_and_apps_that_are_his_alone(desk):
+    for job in ({"do": "look", "app": "powershell"}, {"do": "look", "app": "chrome"}, {"do": "open_app", "app": "Windows PowerShell"},
+                {"do": "open_app", "app": "My Tools"}, {"do": "look", "app": "spotify", "blocked": ["Spotify.exe"]},
+                {"do": "key", "keys": "ctrl+a"}):
+        with pytest.raises(ValueError):
+            desk.worker.do(job)
+    desk.worker.do({"do": "look", "app": "spotify"})
+    desk.spotify.Name = "Log in to Spotify"                 # the page changed under it
+    with pytest.raises(ValueError):
+        desk.worker.do({"do": "press", "app": "spotify", "n": 1})
+    assert not any(c[0] == "explorer.exe" for c in desk.started)
+    desk.spotify.Name = "Spotify"
+    assert desk.worker.do({"do": "open_app", "app": "spotify"}) == {"said": "Opened Spotify"}
+    assert desk.started[-1] == ["explorer.exe", "shell:AppsFolder\\Spotify.Spotify"]
+
+
+def test_enter_never_says_yes_by_accident(qtbot, monkeypatch):
+    from PySide6.QtCore import Qt, QTimer
+    from PySide6.QtWidgets import QApplication
+    QTimer.singleShot(50, lambda: qtbot.keyClick(QApplication.activeModalWidget(), Qt.Key_Return))
+    assert assistant.ask_him("Delete it?") is False

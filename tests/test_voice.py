@@ -170,7 +170,7 @@ def test_youtube_opens_but_not_through_a_block(day, monkeypatch):
     assert plan_actions.execute(look) == ["Opened youtube.com"]
     assert opened == ["https://www.youtube.com/results?search_query=binary+search+%26+c%2B%2B"]
     session_manager.start_session(30, "hard", [], ["usaco.org"], event_title="USACO")
-    assert "blocked until USACO" in plan_actions.execute(look)[0] and len(opened) == 1
+    assert "isn't allowed until USACO" in plan_actions.execute(look)[0] and len(opened) == 1
     assert plan_actions.execute([{"do": "open_url", "url": "https://usaco.org/x"}]) == ["Opened usaco.org"]
     for bad in ("file:///c:/x", "javascript:alert(1)", "calc.exe"):
         assert plan_actions.execute([{"do": "open_url", "url": bad}])[0].startswith("Could not")
