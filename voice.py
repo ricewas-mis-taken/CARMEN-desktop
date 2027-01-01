@@ -186,6 +186,8 @@ def _event(what):
     elif what.get("spoke"):
         _state["speaking"] = max(0, _state["speaking"] - 1)
     elif what.get("stop"):
+        import hands
+        hands.stop()                        # "Claude, stop" also means: hands off
         hush()
     elif what.get("woke"):
         _say("Yeah?")

@@ -1702,3 +1702,15 @@ A paused review hidden behind the planned block for the same problem looked lost
 history, so its minutes stay on the day they were spent, and the running one carries them as carriedSeconds for its clock
 and its review log. Rejected: taking over the old start time (it would move days of work onto today and break the
 block's own end). Extension counterpart: same date, popup elapsed time adds carriedSeconds.
+
+2026-12-31 — Claude gets hands: windows read as numbered lists, and a real reason opens a blocked site
+Asked by voice, on the card or in Ask Claude, it can now look at a window, press and type by number, see what changed and go
+on, up to 20 rounds (hands.py). Carmen's windows are read straight from Qt (qt_ui/carmen_hands.py), other Windows apps through
+UI Automation in their own process (hands_worker.py), so the mouse stays his. The code, not Claude, holds the limits: a window
+asks him before anything that sends, deletes, buys or signs out, Enter never answers that window, and terminals, password
+managers, sign-ins, payments, Claude's own windows and blocked apps are refused. A strip on top of the screen says what is
+being used and has Stop; "Claude, stop" does the same. Checked on a real Windows machine with Notepad, Character Map and Paint.
+This replaces "blocked stays blocked" from the entry on talking to Claude: Claude judges his reason, lets a site or app
+through like his own Unblock button does (logged, and judged after the block), and says no when he is only dodging. A session
+his guide set stays the guide's. Rejected: screenshots and simulated clicks (slow, costs far more of his Claude plan, takes
+the mouse), and a shell. On the Mac it can only open apps so far. The extension: no change, it reads the same allow list.
