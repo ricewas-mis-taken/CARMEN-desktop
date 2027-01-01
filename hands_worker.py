@@ -248,14 +248,20 @@ class Worker:
         user32, handle = self._user32, window.NativeWindowHandle
         if user32 is None:
             return
+        small = self._minimized(window)
+        if small:
+            self._from_minimized(window)
         if self._web(window):
             try:
                 self._previews = self._previews or self._make_previews()
+                if small:
+                    self._previews.hide()                    # only a window that is already there notices them
                 self._previews.show()
             except Exception:                                # it still works when nothing covers it
                 self._previews = None
-        if not self._minimized(window):
-            return
+
+    def _from_minimized(self, window):
+        user32, handle = self._user32, window.NativeWindowHandle
         place = (ctypes.c_uint32 * 11)(44)           # WINDOWPLACEMENT: length, flags, how it is shown, then where
         self._woken[handle] = place if user32.GetWindowPlacement(handle, place) else None
         user32.ShowWindow(handle, 4)                                # shown, without the keyboard

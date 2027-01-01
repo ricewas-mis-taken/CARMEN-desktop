@@ -53,6 +53,7 @@ for state in ("plain","covered","minimized and covered"):
 S=hands_worker.Worker(ui, lambda pid: "Spotify.exe" if hands_worker._process_name(pid)=="msedge.exe" else hands_worker._process_name(pid), run=lambda *a,**k: print("--- HAD TO OPEN IT"))
 keepW=W
 W=S
+u.ShowWindow(H,4); reset()
 for how in ("covered","minimized and covered"):
     if how[0]=="m": u.ShowWindow(H,7); time.sleep(1)
     job("song "+how,do="play_song",title="Sweater Weather",artist="The Neighbourhood"); print("--- minimized", bool(u.IsIconic(H)))
