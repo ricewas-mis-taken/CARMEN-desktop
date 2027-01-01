@@ -1738,3 +1738,14 @@ Without the name: only his own voice (taught first), only a question or an order
 program has the microphone. Plan questions go straight on; the rest Claude judges, told that cutting in is worse than missing
 one. Off until he switches it on, because those sentences leave the computer. Rejected: judging everything he says (all of it
 would be sent), and rules alone ("can you pass me the remote" looks like an order). No extension counterpart.
+
+2026-12-31 — A voice that sounds like a person, and one question instead of two
+Piper sounded synthetic to him, so the voice is Kokoro now, with six to pick from in Voice. About 350 MB and slower to make
+(0.4 of real time on two cores), still on this computer. Rejected: its smaller version (slower than real time without the
+right processor) and online voices (everything said would leave the computer).
+Who he is talking to: his own log showed the name in the middle or at the end of sentences, and "are you there?" over and
+over. The name now counts anywhere, that question is answered here at once, and for 75 seconds after an answer whatever he
+says may be a follow-up. The small model that judged first is gone: the coach itself gets the sentence with what was said
+before it and either answers or stays silent, one call instead of two and with all it knows. "Not you", a repeat with the
+name, and buttons in Voice are kept as examples on this computer. The last 30 things heard are kept in memory only.
+Advice he heard in the last 45 minutes is dropped from the end of an answer even in new words. No extension counterpart.

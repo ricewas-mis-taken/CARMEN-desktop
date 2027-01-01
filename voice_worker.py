@@ -19,7 +19,8 @@ SILENCE = 0.7                   # a stretch of speech is handed over this long a
 ECHO = 0.4                      # the room still carries Claude's voice this long after it stops
 AWAKE_SECONDS = 8               # after only the name, or a question from Claude, the next sentence counts too
 ASR = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8"
-TTS = "vits-piper-en_GB-jenny_dioco-medium"
+TTS = "kokoro-multi-lang-v1_0"
+PACE = 0.8                      # this voice talks faster by itself than the one the speed was made for
 WHO = "nemo_en_titanet_small.onnx"
 
 
@@ -39,6 +40,7 @@ def speakable(text):
         return f"{hour % 12 or 12}" + ("" if minute == "00" else f" {'oh ' if minute[0] == '0' else ''}{int(minute)}") + (
             " o'clock" if minute == "00" else "")
     text = re.sub(r"\b([01]?\d|2[0-3]):([0-5]\d)\b(?:\s?[ap]\.?m\.?)?", clock, text, flags=re.I)
+    text = re.sub(r"\b(\d+)\s?[-–]\s?(\d+)\b", r"\1 to \2", text)
     text = re.sub(r"(?<=\d)\s?min\b", " minutes", text)
     text = re.sub(r"[*_#`>|]+", "", text)
     return " ".join(text.split())
@@ -60,7 +62,7 @@ class Likeness:
     """Knows his voice from what he said while teaching it. Until then everyone is him."""
 
     def __init__(self, embed, path):
-        self._embed, self._path, self._him = embed, path, None
+        self._embed, self._path, self._him, self.last = embed, path, None, 0
         self.also = ()
         self.load()
 
@@ -80,7 +82,8 @@ class Likeness:
         if not self._him:
             return True
         short = len(samples) < 1.3 * RATE               # a word or two says little about who it was
-        return _alike(self._embed(samples), self._him["voice"]) >= self._him["leastShort" if short else "least"]
+        self.last = _alike(self._embed(samples), self._him["voice"])
+        return self.last >= self._him["leastShort" if short else "least"]
 
 
 def _alike(a, b):
@@ -175,12 +178,22 @@ class Ears:
 
     def _maybe(self, samples, text):
         """Nobody was named. Only his own voice, and only a question or an order, goes on to be judged."""
-        if len(samples) < GUESS_SECONDS * RATE or not getattr(self.like_him, "known", True) or not self.like_him(samples):
+        if len(samples) < GUESS_SECONDS * RATE or not getattr(self.like_him, "known", True):
             return
-        text = self._write(samples) if text is None else text
-        sure = wake.request(text)
-        if sure:
-            self._tell(guess=text.strip(), sure=sure == "sure")
+        if not self.like_him(samples):
+            if self.guess:
+                self._tell(other=round(getattr(self.like_him, "last", 0), 2))
+            return
+        text = (self._write(samples) if text is None else text).strip()
+        if not re.search(r"\w", text):
+            return
+        named = wake.called(text)
+        if named is not None and not wake.is_stop(named):
+            self._tell(**({"heard": named} if named else {"woke": True}))
+        elif named is not None or (wake.is_stop(text) and len(text.split()) > 1):
+            self._tell(stop=True, said=text)
+        elif self.guess:
+            self._tell(guess=text, kind=wake.request(text))
 
     def expect(self):
         """What he says next is for Claude, without the name."""
@@ -196,7 +209,7 @@ class Ears:
         text = None
         if not awake:
             text = self._write(samples[:gate])
-            if wake.meant(text, self.also) is None and self.guess and not echo:
+            if wake.meant(text, self.also) is None and not echo and (self.guess or getattr(self.like_him, "known", False)):
                 return self._maybe(samples, text if len(samples) <= gate else None)
             if wake.meant(text, self.also) is None or (echo and _words(text) <= self._saying):
                 return
@@ -213,7 +226,7 @@ class Ears:
             return                              # somebody else, a video, or Claude itself
         if wake.is_stop(said):
             self._awake_until = 0
-            self._tell(stop=True)
+            self._tell(stop=True, said=said)
         elif not said:
             self.expect()
             self._tell(woke=True)
@@ -266,14 +279,19 @@ def main(folder):
     with open(hot, "w", encoding="utf-8") as f:
         f.write("Claude\n")
     written, heard, listening = None, queue.Queue(maxsize=600), {"on": False}
-    voice = so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(vits=so.OfflineTtsVitsModelConfig(
-        model=at(TTS, "en_GB-jenny_dioco-medium.onnx"), tokens=at(TTS, "tokens.txt"), data_dir=at(TTS, "espeak-ng-data")),
-        num_threads=threads)))
 
-    pace = {"speed": 1.3}
+    def load_voice(british):
+        return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(kokoro=so.OfflineTtsKokoroModelConfig(
+            model=at(TTS, "model.onnx"), voices=at(TTS, "voices.bin"), tokens=at(TTS, "tokens.txt"), data_dir=at(TTS, "espeak-ng-data"),
+            lexicon=at(TTS, f"lexicon-{'gb' if british else 'us'}-en.txt")), num_threads=max(threads, min(6, os.cpu_count() or 2)))))
+    pace, loaded = {"speed": 1.3, "voice": 3}, {"british": None, "voice": None}
 
     def make(sentence):
-        audio = voice.generate(sentence, sid=0, speed=pace["speed"])
+        number = pace["voice"]
+        british = 20 <= number <= 27                        # each accent has its own way of saying words
+        if loaded["british"] != british:
+            loaded.update(voice=load_voice(british), british=british)
+        audio = loaded["voice"].generate(sentence, sid=number, speed=pace["speed"] * PACE)
         return np.array(audio.samples, dtype=np.float32), audio.sample_rate
 
     def play(samples, rate, hush):
@@ -390,6 +408,8 @@ def main(folder):
             mouth.hush()
             teaching["now"] = Teacher(write, embed, at("me.json")) if order["teach"] else None
             listening["on"] = bool(order["teach"]) or teaching["was"]
+        if "voice" in order:
+            pace["voice"] = max(0, min(53, int(order["voice"])))
         if order.get("speed"):
             pace["speed"] = max(0.8, min(1.8, float(order["speed"])))
         if order.get("hush"):

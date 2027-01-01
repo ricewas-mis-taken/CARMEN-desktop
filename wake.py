@@ -48,18 +48,41 @@ _ASKING = {"is", "are", "does", "did", "which", "will", "would", "was", "has", "
     "i", "i'm", "im", "never", "moved", "searched", "remembered", "started", "added", "opened", "am", "please", "stop", "shut", "quiet"})
 
 
+_SAYS = re.compile(r"^(?:i'm|im|i am|i've|ive|i|i'll|i will) (?:just )?(?:done|finished|finish|going|gonna|tired|back|stuck|sick|taking|need|want|can't|cant|"
+                   r"don't want|won't|have to|forgot|changed|skipping|beat|got|solved)\b", re.I)
+_THERE = re.compile(r"^(?:hey |yo |hello |ok |okay )*(?:are you (?:there|alive|up|awake|on|working|listening|still there)(?: right now| now)?|(?:can|do) you hear me|"
+                    r"you there|hello)\W*$", re.I)
+_TOLD = re.compile(r"\b(?:told|tell|asked|ask|asking|use|using|used|with|from|like|called|on|about|by|to|open|my|the|is|does|did|has|was|and|a) $", re.I)
+
+
+def called(text, also=()):
+    """He names it in the middle or at the end: "Help me out here, Claude." Not "I told Claude about it"."""
+    for match in re.finditer(r"\b(?:claude|carmen)\b", str(text or ""), re.I):
+        before, after = text[:match.start()], text[match.end():]
+        if _TOLD.search(before) or re.match(r"'s|\s+(?:code|said|says|is|was|does|did|can|will|has|app|chat)\b", after, re.I):
+            continue
+        return " ".join((before.rstrip(" ,") + " " + after.lstrip(" ,.!")).split()).strip(" ,") if after.strip(" .,!?") or before.strip(" ,") else ""
+    return None
+
+
+def is_there(text):
+    return bool(_THERE.match(str(text or "").strip()))
+
+
 def request(text):
     """Said without the name: "sure" if only Carmen could be meant, "maybe" if it is a question or an order, else ""."""
     words = str(text or "").split()
     bare = [re.sub(r"[^a-z']", "", w.lower()) for w in words]
     while bare and (bare[0] in _GREET or bare[0] in ("please", "and", "but", "wait", "actually")):
         bare.pop(0)
+    if is_there(text):
+        return "sure"
     if len(bare) < 3:
         return ""
     asks = bare[0] in _ASKING or str(text).rstrip().endswith("?")
     if _HIS_PLAN.search(text) and asks or re.match(r"remind me\b", " ".join(bare)):
         return "sure"
-    return "maybe" if asks or re.search(r"\b(?:remind me|look up|search for|google)\b", text, re.I) else ""
+    return "maybe" if asks or _SAYS.match(" ".join(bare)) or re.search(r"\b(?:remind me|look up|search for|google)\b", text, re.I) else ""
 
 
 def is_stop(text):
