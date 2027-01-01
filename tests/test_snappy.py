@@ -264,9 +264,9 @@ def spotify(monkeypatch, search_works=True, running=True):
 
         def GetPattern(self, n):
             return self._p.get(n)
-    button = lambda who: C("Button", f"Play Sweater Weather by {who}", {2: Box(Invoke=lambda: log.append("took the keyboard")), 6: Box(DoDefaultAction=lambda: log.append(f"pressed {who}"))})
+    button = lambda who: C("Button", f"Play Sweater Weather by {who}", {2: Box(Invoke=lambda: log.append("took the keyboard")), 6: Box(DoDefaultAction=lambda waitTime: log.append(f"pressed {who}"))})
 
-    def search(text):
+    def search(text, waitTime):
         log.append(f"searched {text}")
         if search_works:
             rows.extend([button("Myles Smith"), button("The Neighbourhood")])
@@ -312,7 +312,7 @@ def test_a_minimized_spotify_is_woken_under_everything_and_put_away_again(monkey
     def placed(h, place):
         place[1] = 2          # it was maximized before
         return 1
-    worker._user32 = Box(ShowWindow=lambda h, how: log.append(f"show {how}"), SetWindowPos=lambda h, after, *a: log.append(f"under {after}"),
+    worker._user32 = Box(GetForegroundWindow=lambda: 12, ShowWindow=lambda h, how: log.append(f"show {how}"), SetWindowPos=lambda h, after, *a: log.append(f"under {after}"),
                          GetWindowPlacement=placed, SetWindowPlacement=lambda h, p: log.append(f"as it was {p[1]} {p[2]}"))
     worker.do({"do": "play_song", "title": "Sweater Weather", "artist": "The Neighbourhood"})
     assert log == ["show 4", "under 1", "searched Sweater Weather The Neighbourhood", "pressed The Neighbourhood", "show 7", "as it was 2 7"]

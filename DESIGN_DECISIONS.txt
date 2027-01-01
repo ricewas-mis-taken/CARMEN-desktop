@@ -1820,6 +1820,18 @@ accessibility interface (LegacyIAccessible): the newer one's SetValue and Invoke
 window refuses that interface, so it is shown under every other window for the second it takes and minimized again. If the box isn't
 there, the address is opened as before and his window put back at once. No extension counterpart.
 
+2026-12-31 — Every app is used behind his windows
+He asked for what songs do, for all apps. Each action first tries the way that leaves the keyboard where it is: the older
+accessibility interface for pressing, real letters and Enter posted to the window for typing in apps built on Chrome (Discord
+ignores text that is merely put in its box). Whatever still makes an app come up is undone at once: his window gets the front
+back. Minimized windows are shown under all others while Claude works and minimized when it is done. Apps built on Chrome sleep
+while a full-screen game covers them and then can't be pressed; they wake when Windows shows its window previews, which they
+tell by a window class name, so an empty off-screen window of that class is up meanwhile (Chromium's own occlusion code; the
+other way, moving a sliver of the window into view, worked only sometimes). Apps that aren't running are started minimized, and
+open_app brings one to the front only with show, when he asks to see it. What remains: shortcuts with held keys (ctrl+t) need
+the front, for about 0.2 s. Checked on a real Windows machine. Mac: started with open -g, and his window gets the front back.
+No extension counterpart.
+
 2026-12-31 - The bot reaches the rest of Carmen through carmen_access.py, and lists only tighten while a session runs
 Claude got actions for lists, groups, tasks, review, events, requests, voice and reads. A general 'change any setting' action
 was rejected: it would let one sentence unblock everything. While a session runs, list edits can only add blocks or remove

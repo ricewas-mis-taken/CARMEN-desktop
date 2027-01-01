@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import sys
+import threading
 import time
 
 import hands
@@ -16,6 +17,8 @@ LOOK_SECONDS = 6
 PRESSABLE = {"Button", "CheckBox", "RadioButton", "ComboBox", "Hyperlink", "ListItem", "MenuItem", "TabItem", "TreeItem", "SplitButton",
              "DataItem", "Slider"}
 WRITABLE = {"Edit", "Document"}
+CODES = {"enter": 13, "esc": 27, "tab": 9, "space": 32, "up": 38, "down": 40, "left": 37, "right": 39, "home": 36, "end": 35, "pageup": 33,
+         "pagedown": 34, "back": 8, "delete": 46, "f5": 116}
 
 
 def tokens(text):
@@ -50,12 +53,60 @@ def song_button(named, title, artist):
     return best if not who or most >= 5 else None
 
 
+class Previews:
+    """Apps built on Chrome sleep while something covers all of them, a full-screen game say, and then can't be pressed. They wake
+    up when Windows shows its little previews of the open windows, which they tell by the name of the window those are in. This is
+    an empty window of that name, one pixel, off the screen. It has a thread of its own, because a window has to answer Windows."""
+    def __init__(self):
+        from ctypes import wintypes as w
+        self._u = u = ctypes.WinDLL("user32")
+        self._proc = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, w.HWND, w.UINT, w.WPARAM, w.LPARAM)
+
+        class Kind(ctypes.Structure):
+            _fields_ = [("style", w.UINT), ("proc", self._proc), ("more", ctypes.c_int), ("extra", ctypes.c_int), ("program", w.HINSTANCE),
+                        ("icon", w.HICON), ("cursor", w.HANDLE), ("brush", w.HBRUSH), ("menu", w.LPCWSTR), ("name", w.LPCWSTR)]
+        u.DefWindowProcW.argtypes, u.DefWindowProcW.restype = [w.HWND, w.UINT, w.WPARAM, w.LPARAM], ctypes.c_ssize_t
+        u.CreateWindowExW.argtypes = [w.DWORD, w.LPCWSTR, w.LPCWSTR, w.DWORD] + [ctypes.c_int] * 4 + [w.HWND, w.HMENU, w.HINSTANCE, w.LPVOID]
+        u.CreateWindowExW.restype = w.HWND
+        self._answer = self._proc(lambda *a: u.DefWindowProcW(*a))
+        self._kind, self._message = Kind(proc=self._answer, name="TaskListThumbnailWnd"), w.MSG
+        self._thread, self._id, self._up = None, 0, threading.Event()
+
+    def show(self):
+        if self._thread is None:
+            self._up.clear()
+            self._thread = threading.Thread(target=self._stay, daemon=True, name="previews")
+            self._thread.start()
+            self._up.wait(2)
+            time.sleep(0.3)                                  # they need a moment to wake up
+
+    def hide(self):
+        if self._thread is not None:
+            self._u.PostThreadMessageW(self._id, 0x12, 0, 0)
+            self._thread.join(2)
+            self._thread = None
+
+    def _stay(self):
+        u, self._id = self._u, ctypes.windll.kernel32.GetCurrentThreadId()
+        u.RegisterClassW(ctypes.byref(self._kind))
+        window = u.CreateWindowExW(0x08000080, self._kind.name, None, 0x80000000, -50, -50, 1, 1, None, None, None, None)
+        u.ShowWindow(window, 8)
+        self._up.set()
+        message = self._message()
+        while u.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
+            u.DispatchMessageW(ctypes.byref(message))
+        u.ShowWindow(window, 0)
+        u.DestroyWindow(window)
+
+
 class Worker:
-    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None):
+    def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, begin=subprocess.Popen, user32=None, previews=Previews):
+        self._make_previews, self._previews = previews, None
         self._begin = begin
         self._user32 = user32 or getattr(getattr(ctypes, "windll", None), "user32", None)
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
         self._seen = {}              # app as he named it -> (window, [controls])
+        self._woken = {}             # handle of a window that was minimized -> how it was
 
     # --- finding a window ---
 
@@ -98,14 +149,18 @@ class Worker:
         if what == "look":
             return {"said": self._look(app, blocked, str(job.get("find") or "").lower())}
         if what == "open_app":
-            return {"said": self._open(str(app), blocked)}
+            return {"said": self._open(str(app), blocked, bool(job.get("show")))}
+        if what == "rest":
+            self._rest()
+            return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
         if what == "close_app":
             window = self._window(app, blocked)
             pattern = window.GetPattern(self._ui.PatternId.WindowPattern)
-            if not pattern or not pattern.Close():
-                raise ValueError("it wouldn't close")
+            with self._unseen(window):                       # it may ask whether to save
+                if not pattern or not pattern.Close():
+                    raise ValueError("it wouldn't close")
             return {"said": f"Closed {app}"}
         if what == "key":
             return {"said": self._key(job["keys"], app, blocked)}
@@ -115,7 +170,8 @@ class Worker:
             return {"label": label if kind not in WRITABLE else "", "field": label if kind in WRITABLE else "",
                     "process": self._process(window.ProcessId), "item": kind in ("ListItem", "TreeItem", "DataItem", "TabItem")}
         if what == "press":
-            self._press(control)
+            self._wake(window)
+            self._press(window, control)
             return {"said": f"Pressed {label or 'it'} in {app}"}
         self._type(window, control, str(job.get("text", "")), bool(job.get("enter")))
         return {"said": f"Typed into {label or 'it'} in {app}"}
@@ -126,12 +182,14 @@ class Worker:
 
     def _look(self, app, blocked, find):
         window = self._window(app, blocked)
+        self._wake(window)
         for again in (True, False):
             lines, controls = self._list(window, find)
             if len(controls) > 4 or find or not again:       # apps built on Chrome only list themselves once asked
                 break
-            if not controls:
-                window.SetActive()                           # a minimized window has nothing on screen to read
+            if not controls and self._user32 is None:        # on the Mac it may have to come up once to be readable
+                with self._unseen(window):
+                    window.SetActive()
             self._sleep(1.5)
         self._seen[str(app).lower()] = (window, controls)
         return f"{window.Name[:90]}\n" + ("\n".join(lines) or "Nothing readable in this window.")
@@ -177,7 +235,113 @@ class Worker:
             raise ValueError("look at that window first")
         return window, seen[1][int(n) - 1]
 
-    def _press(self, control):
+    # --- without him noticing ---
+
+    @staticmethod
+    def _web(window):
+        """Discord, Spotify, Chrome and everything else built on it."""
+        return str(getattr(window, "ClassName", "")).startswith("Chrome_WidgetWin")
+
+    def _wake(self, window):
+        """A minimized window shows nothing and can't be pressed without giving it the keyboard. So it is put under every other
+        window until the work is done; _rest minimizes it again, as large as it was."""
+        user32 = self._user32
+        if user32 is None:
+            return
+        small = self._minimized(window)
+        if small:
+            self._from_minimized(window)
+        if self._web(window):
+            try:
+                self._previews = self._previews or self._make_previews()
+                if small:
+                    self._previews.hide()                    # only a window that is already there notices them
+                self._previews.show()
+            except Exception:                                # it still works when nothing covers it
+                self._previews = None
+
+    def _from_minimized(self, window):
+        user32, handle = self._user32, window.NativeWindowHandle
+        place = (ctypes.c_uint32 * 11)(44)           # WINDOWPLACEMENT: length, flags, how it is shown, then where
+        self._woken[handle] = place if user32.GetWindowPlacement(handle, place) else None
+        user32.ShowWindow(handle, 4)                                # shown, without the keyboard
+        user32.SetWindowPos(handle, 1, 0, 0, 0, 0, 0x13)            # at the bottom, not moved, sized or activated
+        self._sleep(0.3)
+
+    def _rest(self):
+        woken, self._woken = self._woken, {}
+        if self._previews is not None:
+            self._previews.hide()
+        for handle, place in woken.items():
+            try:
+                if self._user32.GetForegroundWindow() == handle:    # he went to it himself meanwhile
+                    continue
+                self._user32.ShowWindow(handle, 7)
+                if place is not None:
+                    place[2] = 7
+                    self._user32.SetWindowPlacement(handle, place)
+            except Exception:                                # it was closed
+                continue
+
+    def _front(self):
+        try:
+            return self._ui.GetForegroundControl()
+        except Exception:
+            return None
+
+    @contextlib.contextmanager
+    def _unseen(self, window):
+        """Whatever in here makes that app come up: what he was in gets the front and the keyboard back."""
+        before = self._front()
+        try:
+            yield
+        finally:
+            until = self._clock() + 0.3
+            while before is not None:
+                now = self._front()
+                if now is not None and now.NativeWindowHandle != before.NativeWindowHandle and now.ProcessId == window.ProcessId:
+                    self._give_back(before, now.NativeWindowHandle)
+                    break
+                if self._clock() >= until:
+                    break
+                self._sleep(0.05)
+
+    def _give_back(self, before, taker):
+        user32, his = self._user32, before.NativeWindowHandle
+        if user32 is None:
+            before.SetActive()
+            return
+        user32.SetForegroundWindow(his)
+        if user32.GetForegroundWindow() != his:                     # Windows refuses a background program, but not one tied to the window in front
+            me, other = ctypes.windll.kernel32.GetCurrentThreadId(), user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+            user32.AttachThreadInput(me, other, 1)
+            user32.SetForegroundWindow(his)
+            user32.AttachThreadInput(me, other, 0)
+        if user32.GetForegroundWindow() != his:
+            user32.ShowWindow(taker, 6)                             # minimizing it hands the front to the next one, which is his
+
+    def _post(self, handle, code):
+        """One key for a window that isn't in front."""
+        bits = self._user32.MapVirtualKeyW(code, 0) << 16 | (1 << 24 if 33 <= code <= 46 else 0)
+        self._user32.PostMessageW(handle, 0x100, code, 1 | bits)
+        self._sleep(0.03)
+        self._user32.PostMessageW(handle, 0x101, code, ctypes.c_long(0xC0000001 | bits))
+
+    def _old_way(self, control):
+        return control.GetPattern(self._ui.PatternId.LegacyIAccessiblePattern) if self._user32 is not None else None
+
+    def _press(self, window, control):
+        kind, old = control.ControlTypeName.removesuffix("Control"), self._old_way(control)
+        if old and (self._web(window) or kind in ("Button", "CheckBox", "RadioButton") and control.NativeWindowHandle):
+            try:
+                if old.DefaultAction and old.DoDefaultAction(waitTime=0.05):
+                    return
+            except Exception:
+                pass
+        with self._unseen(window):
+            self._press_any(control)
+
+    def _press_any(self, control):
         ids = self._ui.PatternId
         for pattern_id, method in ((ids.InvokePattern, "Invoke"), (ids.TogglePattern, "Toggle"), (ids.SelectionItemPattern, "Select"),
                                    (ids.ExpandCollapsePattern, "Expand"), (ids.LegacyIAccessiblePattern, "DoDefaultAction")):
@@ -188,8 +352,9 @@ class Worker:
         raise ValueError("that can't be pressed")
 
     def _in_front(self, window):
+        quick = {"waitTime": 0.05} if self._user32 is not None else {}
         for bring in (window.SetActive, window.SetFocus):    # Windows often refuses the first from a background program
-            bring()
+            bring(**quick)
             front = self._ui.GetForegroundControl()
             if front and front.NativeWindowHandle == window.NativeWindowHandle:
                 return
@@ -200,8 +365,49 @@ class Worker:
             raise ValueError("I don't type passwords")
         if hands.NEVER_NAMES.search(self._label(control)):
             raise ValueError("I don't type into terminals")
-        pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
         text = text.replace("\r", "")
+        self._wake(window)
+        if self._user32 is not None and self._type_unseen(window, control, text, enter):
+            return
+        with self._unseen(window):
+            self._type_in_front(window, control, text, enter)
+
+    def _has(self, control, text):
+        pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
+        return bool(pattern) and " ".join(text.split()) in " ".join(str(pattern.Value or "").split())
+
+    def _type_unseen(self, window, control, text, enter):
+        """Types where the window is. Apps built on Chrome get real letters: Discord doesn't notice a text that is merely put there.
+        False when it has to be done in front, with nothing sent yet."""
+        old, web = self._old_way(control), self._web(window)
+        handle = window.NativeWindowHandle if web else control.NativeWindowHandle
+        if not old or enter and not handle:
+            return False
+        try:
+            if web and not old.Select(1, waitTime=0.05):                           # the cursor goes in it, the window stays where it is
+                return False
+            there = control.GetPattern(self._ui.PatternId.ValuePattern)
+            value = str(there.Value or "").strip() if there else ""
+            if web and "\n" not in text and len(text) <= 600:
+                if value and value != self._label(control):
+                    old.SetValue("", waitTime=0.05)
+                units = text.encode("utf-16-le")
+                for i in range(0, len(units), 2):
+                    self._user32.PostMessageW(handle, 0x102, int.from_bytes(units[i:i + 2], "little"), 1)
+                    self._sleep(0.002)
+                self._sleep(0.15)
+            if not self._has(control, text):
+                old.SetValue(text, waitTime=0.1)
+                if not self._has(control, text):
+                    return False
+            if enter:
+                self._post(handle, 13)
+            return True
+        except Exception:
+            return False
+
+    def _type_in_front(self, window, control, text, enter):
+        pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
         if not pattern or pattern.IsReadOnly or not pattern.SetValue(text):
             self._in_front(window)
             control.SetFocus()
@@ -211,16 +417,22 @@ class Worker:
         if enter:
             self._in_front(window)
             control.SetFocus()
-            self._ui.SendKeys("{Enter}")
+            self._ui.SendKeys("{Enter}", **({"waitTime": 0.1} if self._user32 is not None else {}))
 
     def _key(self, combo, app, blocked):
         parts = hands.keys(combo)
-        if app:
-            self._in_front(self._window(app, blocked))
-        elif parts[-1] not in hands._ALONE:
+        window = self._window(app, blocked) if app else None
+        if window is not None and len(parts) == 1 and self._user32 is not None and self._web(window) and parts[0] not in hands._ALONE:
+            self._wake(window)
+            self._post(window.NativeWindowHandle, CODES.get(parts[0]) or ord(parts[0].upper()))
+            return f"Pressed {combo}"
+        if window is None and parts[-1] not in hands._ALONE:
             raise ValueError("say which app the keys are for")
         last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
-        self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last)
+        with self._unseen(window) if window is not None else contextlib.nullcontext():
+            if window is not None:
+                self._in_front(window)                       # held keys only count for the window in front: for a moment it is
+            self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
 
     def _play_song(self, title, artist, code=""):
@@ -282,25 +494,13 @@ class Worker:
 
     @contextlib.contextmanager
     def _awake(self, window):
-        """A minimized window can't be pressed without giving it the keyboard. So it is put under every other window for that
-        moment and then minimized again, as large as it was."""
-        user32, handle = self._user32, window.NativeWindowHandle
-        if user32 is None or not self._minimized(window):
-            yield
-            return
-        place = (ctypes.c_uint32 * 11)(44)           # WINDOWPLACEMENT: length, flags, how it is shown, then where
-        known = user32.GetWindowPlacement(handle, place)
-        user32.ShowWindow(handle, 4)                                # shown, without the keyboard
-        user32.SetWindowPos(handle, 1, 0, 0, 0, 0, 0x13)            # at the bottom, not moved, sized or activated
+        self._wake(window)
         try:
-            self._sleep(0.3)
             yield
         finally:
-            self._sleep(0.2)
-            user32.ShowWindow(handle, 7)
-            if known:
-                place[2] = 7
-                user32.SetWindowPlacement(handle, place)
+            if self._woken or self._previews is not None:
+                self._sleep(0.2)
+                self._rest()
 
     def _minimized(self, window):
         try:
@@ -334,10 +534,10 @@ class Worker:
         game would lose it."""
         pattern = control.GetPattern(self._ui.PatternId.LegacyIAccessiblePattern)
         if text is None:
-            pattern.DoDefaultAction() if pattern else self._press(control)
+            pattern.DoDefaultAction(waitTime=0.05) if pattern else self._press_any(control)
             return True
         pattern = pattern or control.GetPattern(self._ui.PatternId.ValuePattern)
-        return bool(pattern and pattern.SetValue(text))
+        return bool(pattern and pattern.SetValue(text, waitTime=0.05))
 
     @staticmethod
     def _write_down(title, artist, seen):
@@ -367,7 +567,21 @@ class Worker:
             out.append(((lambda e=element: whole.Control.CreateControlFromElement(e)), kind, " ".join((element.CachedName or "").split())[:160]))
         return out
 
-    def _open(self, name, blocked):
+    def _open(self, name, blocked, show=False):
+        """`show` when he wants to look at it himself. Otherwise it is only there to be used."""
+        try:
+            window = self._window(name, blocked)
+        except ValueError:
+            window = None                                    # not open, or not allowed: that is said below
+        if window is not None and process_aliases.same_process(self._process(window.ProcessId), name.strip().lower()):
+            if not show:
+                return f"{name} is open, behind his windows"
+            try:
+                self._woken.pop(window.NativeWindowHandle, None)
+                self._in_front(window)
+                return f"{name} is in front"
+            except ValueError:
+                pass
         done = self._run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
                           "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress"],
                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=25,
@@ -383,9 +597,29 @@ class Worker:
         no = self._refused(found["Name"], found["Name"], blocked) or hands.never("", found["Name"], starting=True) or hands.never(found["AppID"].replace("\\", "/").rsplit("/", 1)[-1])
         if no:
             raise ValueError(no)
-        self._run(["explorer.exe", "shell:AppsFolder\\" + found["AppID"]], timeout=15)
-        self._sleep(3)
-        return f"Opened {found['Name']}"
+        address, calls = "shell:AppsFolder\\" + found["AppID"], getattr(ctypes, "windll", None)
+        if show or self._user32 is None or calls is None:
+            self._run(["explorer.exe", address], timeout=15)
+            self._sleep(3)
+            return f"Opened {found['Name']}"
+        self._start_unseen(lambda: calls.shell32.ShellExecuteW(None, "open", address, None, None, 7))
+        return f"Opened {found['Name']}, minimized"
+
+    def _start_unseen(self, start):
+        """Asks for it minimized. Most apps come up anyway, so whatever new window takes the front is minimized and his gets it back."""
+        before, old = self._front(), {c.NativeWindowHandle for c in self._ui.GetRootControl().GetChildren()}
+        start()
+        until, came = self._clock() + 9, None
+        while self._clock() < until and (came is None or self._clock() < came + 2.5):      # a splash first, then the real one
+            self._sleep(0.03)
+            now = self._user32.GetForegroundWindow()
+            if now and now not in old:
+                came = self._clock()
+                if before is not None:
+                    self._give_back(before, now)
+                self._user32.ShowWindow(now, 7)
+            elif came is None and any(c.NativeWindowHandle not in old and (c.Name or "").strip() for c in self._ui.GetRootControl().GetChildren()):
+                came = self._clock()
 
 
 def _process_name(pid):
