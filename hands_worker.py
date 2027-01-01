@@ -20,7 +20,7 @@ PRESSABLE = {"Button", "CheckBox", "RadioButton", "ComboBox", "Hyperlink", "List
              "DataItem", "Slider"}
 WRITABLE = {"Edit", "Document"}
 CODES = {"enter": 13, "esc": 27, "tab": 9, "space": 32, "up": 38, "down": 40, "left": 37, "right": 39, "home": 36, "end": 35, "pageup": 33,
-         "pagedown": 34, "back": 8, "delete": 46, "f5": 116}
+         "pagedown": 34, "back": 8, "delete": 46, "f5": 116, "plus": 107, "minus": 109}
 
 
 def tokens(text):
@@ -664,7 +664,7 @@ class Worker:
             return f"Pressed {combo}"
         if window is None and parts[-1] not in hands._ALONE:
             raise ValueError("say which app the keys are for")
-        last = parts[-1] if len(parts[-1]) == 1 else "{" + parts[-1].upper() + "}"
+        last = parts[-1] if len(parts[-1]) == 1 else "{" + {"plus": "ADD", "minus": "SUBTRACT"}.get(parts[-1], parts[-1]).upper() + "}"
         with self._unseen(window) if window is not None else contextlib.nullcontext():
             if window is not None:
                 self._in_front(window)

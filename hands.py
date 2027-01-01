@@ -23,7 +23,7 @@ DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "pre
 ENOUGH = {"music", "play_song", "spotify", "close_app", "message", "arrange", "point", "point_at"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 20
-KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
+KEYS = {"plus", "minus", "enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
         "volume_up", "volume_down", "volume_mute", "media_play_pause", "media_next_track", "media_prev_track", "media_stop"}
 _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these work whatever window is in front
 
