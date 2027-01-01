@@ -542,29 +542,33 @@ class Worker:
         self._wake(window)
         if not self._wait_for(window, lambda seen: len([1 for _m, kind, name in seen if name and kind in PRESSABLE]) > 8, 12):
             raise ValueError("Discord is still loading")
-        def direct(seen):                                    # his list of chats, when it is on the screen
+        def direct(seen, like=0.9):                                    # his list of chats, when it is on the screen
             rows = [(likeness(to, _BARE.sub("", name)), -len(name), i) for i, (_m, kind, name) in enumerate(seen) if kind in ("Hyperlink", "ListItem", "TreeItem") and _BARE.search(name)]
             top = max(rows, default=(0, 0, 0))
-            return seen[top[2]] if top[0] >= 0.9 else None
-        row = self._wait_for(window, direct, 0)
-        if row:
+            return seen[top[2]] if top[0] >= like else None
+
+        def click(row):
             self._press(window, row[0]())
             who = _BARE.sub("", row[2])
             chat = self._wait_for(window, lambda seen: (c := self._field(_COMPOSER)(seen)) and likeness(who, _COMPOSER.search(c[1])[1]) >= 0.72 and c, 2.5)
-            if chat:
-                return {"label": chat[1], "who": _COMPOSER.search(chat[1])[1]}
+            return chat and {"label": chat[1], "who": _COMPOSER.search(chat[1])[1]}
+        row = self._wait_for(window, direct, 0)
+        if row and (chat := click(row)):
+            return chat
         nearest = ""
         for query in [to] if to.startswith("#") else ["@" + to, to]:       # @ leaves out channels and servers
             self._search_chat(window, query, blocked)
-            chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 2.5)
+            chat = self._wait_for(window, lambda seen: None if self._field(_SWITCHER)(seen) else self._field(_COMPOSER)(seen), 1.5)
             if chat:
                 who = _COMPOSER.search(chat[1])[1]
                 if likeness(to, who) >= 0.72:
                     return {"label": chat[1], "who": who}
                 nearest = who
-            else:
-                self._post(window.NativeWindowHandle, 27)
-                self._sleep(0.3)
+        if self._wait_for(window, self._field(_SWITCHER), 0):
+            self._post(window.NativeWindowHandle, 27)
+        row = self._wait_for(window, lambda seen: direct(seen, 0.72), 0.5)       # Aidan, who writes himself aiden: he sees the name before it goes out
+        if row and (chat := click(row)):
+            return chat
         self._note(window, to)
         raise ValueError(f"nobody there is called {to}" + (f", the nearest is {nearest}" if nearest else "") + "." + self._chats(window))
 
@@ -584,8 +588,15 @@ class Worker:
         if not box:
             self._note(window, query)
             raise ValueError("Discord's search didn't open")
-        if not self._type_unseen(window, box[0](), query, False):
-            raise ValueError("Discord's search didn't take the name")
+        control = box[0]()                                   # the cursor is in it by itself; putting it there brought Discord up
+        for _ in range(len(self._written(control, box[1]))):
+            self._post(window.NativeWindowHandle, 8)
+        self._letters_to(window, query)
+        if self._written(control, box[1]) != query:
+            with self._unseen(window):
+                typed = self._type_unseen(window, control, query, False)
+            if not typed:
+                raise ValueError("Discord's search didn't take the name")
         self._sleep(0.8)                                     # it searches while you type
         self._note(window, query)
         self._post(window.NativeWindowHandle, 13)
@@ -615,12 +626,11 @@ class Worker:
         if self._written(control, label):
             raise ValueError("there is something unsent in that chat's box already, so I left it alone")
         old = self._old_way(control)
-        if not old or not old.Select(1, waitTime=0.05):
+        with self._unseen(window):
+            there = bool(old and old.Select(1, waitTime=0.05))
+        if not there:
             raise ValueError("the message box didn't take the cursor")
-        units = text.encode("utf-16-le")
-        for i in range(0, len(units), 2):
-            self._user32.PostMessageW(window.NativeWindowHandle, 0x102, int.from_bytes(units[i:i + 2], "little"), 1)
-            self._sleep(0.003)
+        self._letters_to(window, text)
         for _ in range(20):
             self._sleep(0.1)
             if self._written(control, label) == text:
@@ -634,6 +644,14 @@ class Worker:
                 if not self._written(control, label):
                     return "Sent"
         raise ValueError("it is typed but Discord didn't send it")
+
+    def _letters_to(self, window, text):
+        """Real letters, to where the cursor is in a window that isn't in front."""
+        units = text.encode("utf-16-le")
+        for i in range(0, len(units), 2):
+            self._user32.PostMessageW(window.NativeWindowHandle, 0x102, int.from_bytes(units[i:i + 2], "little"), 1)
+            self._sleep(0.003)
+        self._sleep(0.1)
 
     def _note(self, window, to):
         """What Discord showed, for when a name isn't found."""
