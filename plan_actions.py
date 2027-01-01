@@ -112,7 +112,7 @@ def _block(do, a, confirm):
     import plan_brain
     import plan_inbox
     import session_manager
-    folder, now = plan_inbox.plan_folder(), datetime.now()
+    folder, now = plan_inbox.talk_folder(), datetime.now()
     if not folder:
         raise ValueError("this computer has no plan folder")
     at, blocks, day = _when(a, folder, now)
@@ -358,7 +358,7 @@ def _run(a, confirm, open_page):
         import browse
         import memory
         import plan_inbox
-        folder = plan_inbox.plan_folder()
+        folder = plan_inbox.talk_folder()
         import coach
         talk = "\n".join(f"{'Lucas' if m['who'] == 'me' else 'you'}: {m['text'][:300]}" for m in coach.thread()[-8:])
         browse.start(str(a["task"])[:2000], memory.brief(folder) if folder else "", talk=talk)
@@ -367,16 +367,16 @@ def _run(a, confirm, open_page):
         import memory
         import plan_inbox
         text = " ".join(str(a["text"]).split())[:400]
-        if not text or not plan_inbox.plan_folder():
+        if not text or not plan_inbox.talk_folder():
             raise ValueError("there is nothing to keep, or no brain folder")
         if memory._SECRET.search(text):
             raise ValueError("passwords and card numbers are never written down")
-        memory.keep(plan_inbox.plan_folder(), text)
+        memory.keep(plan_inbox.talk_folder(), text)
         return f"Remembered: {text}"
     if do == "forget":
         import memory
         import plan_inbox
-        if not memory.change(plan_inbox.plan_folder(), str(a["text"]), ""):
+        if not memory.change(plan_inbox.talk_folder(), str(a["text"]), ""):
             raise ValueError("that is not in there word for word")
         return f"Forgot: {a['text']}"
     if (done := computer.run(a)) is not None:
@@ -413,7 +413,7 @@ def _run(a, confirm, open_page):
     if do == "teach":
         import plan_inbox
         from qt_ui import lesson_window
-        lesson_window.open_lesson(plan_inbox.plan_folder(), str(a["topic"]))
+        lesson_window.open_lesson(plan_inbox.talk_folder(), str(a["topic"]))
         return "Opened a lesson"
     import carmen_access
     done = carmen_access.run(a, confirm)

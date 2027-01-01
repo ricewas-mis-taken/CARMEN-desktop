@@ -37,7 +37,8 @@ def command(exe):
 def start(task, notes="", say=None, popen=subprocess.Popen, talk=""):
     """Starts it and returns at once. ValueError if it can't."""
     global _running, _stopped
-    exe = shutil.which("claude")
+    import coach
+    exe = coach._claude()
     if not exe:
         raise ValueError("Claude Code is not on this computer")
     if _running is not None and _running.poll() is None:

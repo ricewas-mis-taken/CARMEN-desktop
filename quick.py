@@ -92,7 +92,8 @@ class Live:
     """A Claude Code process that is kept open: one JSON line in per message, a stream of them out."""
 
     def __init__(self, folder, popen=subprocess.Popen, plain=False, kind="quick"):
-        exe = shutil.which("claude")
+        import coach
+        exe = coach._claude()
         if not exe:
             raise RuntimeError("Claude Code is not installed on this computer")
         import plan_actions
@@ -181,7 +182,7 @@ class Live:
 def warm(folder=None, kind="quick"):
     """Has one ready before he says anything."""
     import plan_inbox
-    folder = folder or plan_inbox.plan_folder()
+    folder = folder or plan_inbox.talk_folder()
     if not folder:
         return None
     live = _live.get(kind)
