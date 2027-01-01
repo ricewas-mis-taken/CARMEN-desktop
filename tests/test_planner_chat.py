@@ -26,7 +26,7 @@ def shown(tab):
 
 def test_the_talk_is_still_there_after_a_restart_and_keeps_its_own_session(page, qtbot, monkeypatch):
     calls = []
-    monkeypatch.setattr(plan_brain, "ask_claude", lambda folder, message, resume, session=None: calls.append(
+    monkeypatch.setattr(plan_brain, "ask_claude", lambda folder, message, resume, session=None, web=False: calls.append(
         (message, resume, session)) or (True, "Sure."))
     tab = page()
     tab._send("move calc")

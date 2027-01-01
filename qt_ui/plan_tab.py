@@ -17,10 +17,10 @@ import plan_inbox
 import planner_chat
 import plan_store
 import schedule_inbox
-import session_manager
 import teach
 import theme
 import today_flow
+import voice
 from qt_ui.day_timeline import DayTimeline
 from qt_ui.growing_entry import GrowingEntry
 from qt_ui.note_graph import NoteGraph
@@ -82,12 +82,6 @@ def day_blocks(folder, day):
                   key=lambda b: b["start"])
 
 
-def _session_state():
-    status = session_manager.get_status()
-    return "no session" if not status.get("isActive") else (
-        f"a {status.get('lockMode')} session is {'paused' if status.get('isPaused') else 'running'}")
-
-
 class PlanTab(QWidget):
     replied = Signal(bool, str)
     deleted = Signal(str)
@@ -137,6 +131,10 @@ class PlanTab(QWidget):
         self.lesson = QPushButton("Open lesson", objectName="Primary")
         self.lesson.setCursor(Qt.PointingHandCursor)
         self.lesson.clicked.connect(self._open_lesson)
+        self.voice = QPushButton("Voice", objectName="Segment")
+        self.voice.setCursor(Qt.PointingHandCursor)
+        self.voice.clicked.connect(self._open_voice)
+        head.addWidget(self.voice, 0, Qt.AlignVCenter)
         head.addWidget(self.lesson, 0, Qt.AlignVCenter)
         head.addWidget(self.ask, 0, Qt.AlignVCenter)
         root.addLayout(head)
@@ -338,6 +336,7 @@ class PlanTab(QWidget):
         folder = plan_inbox.plan_folder()
         self._label_days(folder)
         self._label_lesson(folder, now)
+        self._label_voice()
         self._take_up_chat(folder)
         self.timeline.today = self._day is None
         if self._day:
@@ -377,6 +376,16 @@ class PlanTab(QWidget):
         """The lesson that is on now, else the next one today, else None."""
         return next((b for b in (plan_brain.current_blocks(folder, now) if folder else [])
                      if b["end"] > now and teach.is_lesson(b)), None)
+
+    def _open_voice(self):
+        from qt_ui import voice_panel
+        voice_panel.open_panel(self)
+
+    def _label_voice(self):
+        now = voice.status()
+        self.voice.setText("Listening" if now["listening"] else "Voice")
+        self.voice.setToolTip("The microphone is on. Say \"Claude\", then what you want." if now["listening"]
+                              else now["note"] or "Let Claude talk, and listen for its name")
 
     def _label_lesson(self, folder, now):
         block = self._lesson_block(folder, now)
@@ -515,7 +524,7 @@ class PlanTab(QWidget):
             return
         self._on_reply()
         before = len(planner_chat.messages())
-        if planner_chat.pick_up(folder, _session_state()):
+        if planner_chat.pick_up(folder, planner_chat.session_state()):
             self._busy(True)
         elif len(planner_chat.messages()) > before:
             self._say(planner_chat.messages()[-1]["text"])
@@ -558,7 +567,7 @@ class PlanTab(QWidget):
         lesson_keeper.write_down(folder, "Chat", "Today chat", "Lucas", shown or message)
         self.ask.setChecked(True)
         self._busy(True)
-        planner_chat.send(folder, message, _session_state())
+        planner_chat.send(folder, message, planner_chat.session_state())
 
     def _confirm(self, question):
         return QMessageBox.question(self, "Claude asks first", question) == QMessageBox.Yes
