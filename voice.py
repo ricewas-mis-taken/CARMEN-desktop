@@ -353,7 +353,7 @@ _MEANWHILE = (
     (r"^(?:why|how|explain|what does|what is|what's|who|when|where)\b", ("Good question. One second.", "Let me make sure I get that right.", "Thinking it through.")),
     (r"", ("Give me a second, boss.", "Working through it.", "Bear with me.")))
 _CHAT = re.compile(r"^(?:can you )?(?:open|show|bring up)(?: me)?(?: up)? (?:the |your |our |my )?chat\W*$", re.I)
-WAIT_BEFORE_A_WORD = 2
+WAIT_BEFORE_A_WORD = 8
 _said_at = {"at": 0.0}
 _last = {"said": ""}
 
