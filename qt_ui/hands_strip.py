@@ -3,8 +3,8 @@ Esc twice stops it too."""
 import sys
 import time
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter
+from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QWidget
 
 import hands
@@ -23,11 +23,11 @@ class HandsStrip(QWidget):
         self.setAttribute(Qt.WA_StyledBackground)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setObjectName("HandsStrip")
-        self.setStyleSheet("#HandsStrip{background:#231B52;border-radius:12px;}QLabel{color:#FFFFFF;font-size:15px;font-weight:600;}"
-                           "QPushButton{background:#FFFFFF;color:#231B52;border:none;border-radius:8px;padding:6px 16px;"
+        self.setStyleSheet("QLabel{color:#FFFFFF;font-size:15px;font-weight:600;}"
+                           "QPushButton{background:rgba(255,255,255,34);color:#FFFFFF;border:none;border-radius:12px;padding:5px 16px;"
                            "font-size:14px;font-weight:700;}")
         row = QHBoxLayout(self)
-        row.setContentsMargins(18, 10, 12, 10)
+        row.setContentsMargins(14, 7, 8, 7)
         row.setSpacing(16)
         self.label = QLabel()
         row.addWidget(self.label)
@@ -43,9 +43,9 @@ class HandsStrip(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)                       # a see-through window paints no stylesheet background of its own
         p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#231B52"))
-        p.drawRoundedRect(self.rect(), 12, 12)
+        p.setPen(QPen(QColor(255, 255, 255, 38), 1))       # the same pill as the dots above it
+        p.setBrush(QColor(22, 20, 26, 205))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.height() / 2, self.height() / 2)
         p.end()
 
     def _escape(self):
@@ -74,8 +74,9 @@ class HandsStrip(QWidget):
         self.label.setText("Stopping")
 
     def refresh(self):
-        line = hands.doing or mission.doing or ("Talking" if voice.speaking() else "")
-        if not line:
+        line = hands.doing or mission.doing or ""
+        self.label.setVisible(bool(line))                # while it only talks, the waves say so: just Stop here
+        if not line and not voice.speaking():
             self._timer.stop()
             self._keys.stop()
             self.hide()
