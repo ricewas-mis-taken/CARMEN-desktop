@@ -1081,7 +1081,7 @@ def _ended_here_locked(session_id):
         return False
     try:
         return any(session_history.entry_id(e) == session_id
-                   for e in session_history.load_all(include_beside=True))
+                   for e in session_history.load_all(include_beside=True, include_merged=True))
     except Exception:
         return False
 
@@ -1262,6 +1262,66 @@ def _join_waiting_review_locked(now):
         worked += parked.get("carriedSeconds", 0)
         _end_parked_locked(parked.get("parkId"), "manual", "carried into the same review")
         _state["carriedSeconds"] = _state.get("carriedSeconds", 0) + worked
+
+
+def reopen_session(name, now=None):
+    """Today's ended sessions of one thing, joined into one and put back paused, as if it had never been ended.
+    The pieces stay on file marked "merged" (so the other computer learns of it) and no longer show or count.
+    Raises ValueError when there is nothing to bring back or something else is running."""
+    now = now or datetime.now()
+    wanted = " ".join(str(name).lower().split())
+    today = now.strftime("%Y-%m-%d")
+    found = sorted((e for e in session_history.load_all()
+                    if str(e.get("startTime", "")).startswith(today) and e.get("endTime") and wanted
+                    and wanted in f"{e.get('reviewProblemName') or ''} | {e.get('eventTitle') or ''}".lower()),
+                   key=lambda e: e["startTime"])
+    if not found:
+        raise ValueError(f"no session of {name} ended today")
+    things = {e.get("reviewProblemName") or e.get("eventTitle") for e in found}
+    if len(things) > 1:
+        raise ValueError("that matches more than one thing: " + ", ".join(sorted(map(str, things))))
+    log = []
+    for entry, following in zip(found, found[1:] + [None]):
+        log += copy.deepcopy(entry.get("violationLog") or [])
+        if following is None or following["startTime"] > entry["endTime"]:      # no gap, nothing to leave out
+            log.append({"kind": "pause", "timestamp": entry["endTime"], "pauseReason": "aside"})
+            if following is not None:
+                log.append({"kind": "resume", "timestamp": following["startTime"]})
+    last = found[-1]
+    problem_name = last.get("reviewProblemName")
+    problem_id = None
+    if problem_name and problem_name != FIRST_ATTEMPT_NAME:
+        import review_store
+        same = [p for t in review_store.list_topics() for p in review_store.list_problems(t["id"], due_only=False)
+                if p["name"] == problem_name]
+        problem_id = same[0]["id"] if len(same) == 1 else None
+    with _lock:
+        if _state["isActive"]:
+            if not _state["isPaused"]:
+                raise ValueError("a session is running: pause or end it first")
+            _park_current_locked(now)
+        state = copy.deepcopy(_DEFAULT_STATE)
+        del state["parkedSessions"]
+        _state.update(state)
+        _state.update({
+            "isActive": True, "isPaused": True, "startTime": found[0]["startTime"],
+            "endTime": (now + timedelta(hours=8)).isoformat(), "pausedAt": last["endTime"],
+            "frozenSecondsRemaining": 8 * 3600, "lockMode": last.get("lockMode") or "hard",
+            "processBlocklist": list(last.get("processBlocklist") or []),
+            "domainWhitelist": list(last.get("domainWhitelist") or []),
+            "violationCount": sum(int(e.get("violationCount") or 0) for e in found), "violationLog": log,
+            # a review has a stopwatch, not a deadline: the block these came from is over
+            "source": "review" if problem_name else last.get("source") or "manual",
+            "eventId": last.get("eventId"), "eventTitle": last.get("eventTitle"),
+            "reviewProblemName": problem_name, "reviewSubjectName": last.get("reviewSubjectName"),
+            "reviewProblemId": problem_id, "carriedSeconds": sum(e.get("carriedSeconds", 0) for e in found),
+            "sessionId": uuid.uuid4().hex,
+        })
+        _save()
+    for entry in found:
+        session_history.update_entry(session_history.entry_id(entry), {"merged": True})
+    state_events.bump()
+    return get_status()
 
 
 def end_parked_session(park_id=None, end_type="manual", reason=None):
