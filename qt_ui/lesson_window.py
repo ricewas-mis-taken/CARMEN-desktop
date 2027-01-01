@@ -9,10 +9,12 @@ import threading
 import uuid
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import Qt, QTimer, QUrl, Signal
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtCore import QEvent, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QGuiApplication, QImage, QKeySequence
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 import lesson_keeper
+import paths
 import teach
 import theme
 from qt_ui import tool_window
@@ -21,6 +23,14 @@ _OPEN = []
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lesson_assets", "page.html")
 CHECK_IN_MINUTES = 10            # no answer for this long: ask if he is there
 AWAY_MINUTES = 20                # and for this long: save the note as it stands
+KINDS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".pdf")
+
+
+def pictures_folder():
+    """Where attached pictures are copied for the lesson's Claude to read."""
+    folder = paths.private_path("lesson_pictures")
+    os.makedirs(folder, exist_ok=True)
+    return folder
 AWAY = ("I have not answered for a while, so I may be gone. Do not ask me anything new. Update the lesson note now: covered, "
         "what I got wrong, the exact question we stopped at, what is left. No 'Another session' line yet, I may come back.")
 BACK = ("Carmen restarted in the middle of our lesson. Say in one line where we were, then ask me the question we stopped at "
@@ -33,7 +43,7 @@ def ask(folder, message, session, first, run=subprocess.run):
     if not exe:
         return False, "Claude Code is not installed or not on PATH on this computer."
     command = [exe, "-p", "--tools", "Read,Glob,Grep,Write", "--permission-mode", "acceptEdits",
-               "--strict-mcp-config", "--session-id" if first else "--resume", session]
+               "--strict-mcp-config", "--add-dir", pictures_folder(), "--session-id" if first else "--resume", session]
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
     try:
         done = run(command, env=env, input=message, cwd=folder, capture_output=True, text=True,
@@ -81,11 +91,26 @@ class LessonWindow(QWidget):
         self.typing.setStyleSheet(f"color:{colours['muted']};font-size:14px;background:transparent;")
         layout.addWidget(self.typing)
 
+        self._pictures = []
+        self.attached = QPushButton()                  # what goes with the next message; a click takes it off again
+        self.attached.setStyleSheet(f"background:transparent;color:{colours['muted']};border:none;font-size:14px;text-align:left;")
+        self.attached.clicked.connect(self._drop_pictures)
+        self.attached.hide()
+        layout.addWidget(self.attached)
+        self.setAcceptDrops(True)
+
         row = QHBoxLayout()
+        self.attach_button = QPushButton("Add picture")
+        self.attach_button.setStyleSheet(f"background:#FFFFFF;color:{self._ink};border:1px solid #DDDFE8;border-radius:10px;"
+                                         "padding:9px 14px;font-size:14px;")
+        self.attach_button.clicked.connect(self._pick_pictures)
+        row.addWidget(self.attach_button)
         self.entry = QLineEdit(placeholderText="Answer here, or say stop")
         self.entry.setStyleSheet(f"background:#FFFFFF;color:{self._ink};border:1px solid #DDDFE8;"
                                  "border-radius:10px;padding:9px;font-size:14px;")
         self.entry.returnPressed.connect(self._typed)
+        self.entry.installEventFilter(self)            # Ctrl+V with a picture on the clipboard attaches it
+        self.entry.setAcceptDrops(False)               # a dropped file is attached, not typed in as its address
         row.addWidget(self.entry)
         self.button = QPushButton("Send")
         self.button.setStyleSheet(f"background:{self._ink};color:#FFFFFF;border:none;border-radius:10px;"
@@ -152,13 +177,68 @@ class LessonWindow(QWidget):
         label.setStyleSheet(f"background:{fill};color:{ink};border-radius:12px;padding:10px 12px;font-size:15px;")
         self.messages.addWidget(label)
 
+    def attach(self, source):
+        """A file's path, or a picture off the clipboard: copied, and sent with the next message."""
+        name = uuid.uuid4().hex[:12]
+        if isinstance(source, QImage):
+            target = os.path.join(pictures_folder(), name + ".png")
+            if source.isNull() or not source.save(target):
+                return
+        else:
+            kind = os.path.splitext(source)[1].lower()
+            if kind not in KINDS or not os.path.isfile(source):
+                return
+            target = os.path.join(pictures_folder(), name + kind)
+            shutil.copyfile(source, target)
+        self._pictures.append(target)
+        count = len(self._pictures)
+        self.attached.setText(f"{count} picture{'s' if count > 1 else ''} attached. Click to remove.")
+        self.attached.show()
+
+    def _pick_pictures(self):
+        found, _ = QFileDialog.getOpenFileNames(self, "Add pictures", "", f"Pictures ({' '.join('*' + k for k in KINDS)})")
+        for path in found:
+            self.attach(path)
+
+    def _drop_pictures(self):
+        self._pictures = []
+        self.attached.hide()
+
+    def eventFilter(self, watched, event):
+        if watched is self.entry and event.type() == QEvent.KeyPress and event.matches(QKeySequence.Paste):
+            clip = QGuiApplication.clipboard().mimeData()
+            if clip.hasImage():
+                self.attach(QImage(clip.imageData()))
+                return True
+        return super().eventFilter(watched, event)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls() or event.mimeData().hasImage():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        data = event.mimeData()
+        if data.hasUrls():
+            for url in data.urls():
+                self.attach(url.toLocalFile())
+        elif data.hasImage():
+            self.attach(QImage(data.imageData()))
+        event.acceptProposedAction()
+
     def _typed(self):
         text = self.entry.text().strip()
-        if text and not self._busy:
+        if (text or self._pictures) and not self._busy:
             self.entry.clear()
             self._asked_if_there = self._saved_away = False
-            lesson_keeper.heard(self._session, "me", text)
-            self.send(text, shown=text)
+            pictures, self._pictures = self._pictures, []
+            self.attached.hide()
+            shown, message = text, text
+            if pictures:
+                note = f"{len(pictures)} picture{'s' if len(pictures) > 1 else ''}"
+                shown = f"{text}\n[{note}]".strip()
+                message = f"{text}\n(He attached {note}. Read them before you answer: {', '.join(pictures)})".strip()
+            lesson_keeper.heard(self._session, "me", shown)
+            self.send(message, shown=shown)
 
     def check_in(self, now=None):
         """He has gone quiet. Asks once, then has the note saved, so walking off never costs him the lesson."""
