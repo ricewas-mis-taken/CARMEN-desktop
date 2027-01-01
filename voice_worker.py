@@ -383,7 +383,7 @@ class Held:
 class Barge:
     """Hears him start to talk while Claude is talking. The speakers reach the microphone too, so it learns how loud Claude's own
     voice arrives there and only counts what is clearly more than that."""
-    OVER, NEEDED, WINDOW = 2.2, 6, 8             # times louder than expected, in 6 of 8 pieces of 32 ms
+    OVER, NEEDED, WINDOW = 1.7, 5, 8             # times louder than expected, in 5 of 8 pieces of 32 ms
 
     def __init__(self):
         self._played, self._noise, self._share, self._loud = [], 0.004, None, []
@@ -623,14 +623,17 @@ def main(folder):
                             if teaching["now"] is None:
                                 meter.piece(vad.is_speech_detected() and (not ears.speaking or ears.cut is not None), level,
                                             bool(ears._awake_until) or ears.cut is not None, lambda: him.known and him(lately[-RATE:]))
-                            if ears.speaking and ears.cut is None and teaching["now"] is None and vad.is_speech_detected() and quiet - checked > 0.6:
+                            mine = False
+                            if ears.speaking and ears.cut is None and teaching["now"] is None and vad.is_speech_detected() and quiet - checked > 0.4:
                                 checked = quiet
                                 if ears.catch_stop(lately[-RATE * 3 // 2:]):
                                     mouth.hush()
                                     vad, fed, lately = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), 0, lately[:0]
+                                else:                        # not loud enough over the speakers, but it is his voice
+                                    mine = him.known and him(lately[-RATE:])
                             if not ears.speaking:
                                 barge.silence(level)
-                            elif teaching["now"] is None and ears.cut is None and barge.heard(quiet, level):
+                            elif teaching["now"] is None and ears.cut is None and (barge.heard(quiet, level) or mine):
                                 mouth.hold()                 # quiet within a third of a second, then see what it was
                                 dimmer.up()
                                 vad, before = so.VoiceActivityDetector(config, buffer_size_in_seconds=60), lately[-RATE // 2:]
