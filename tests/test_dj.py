@@ -54,6 +54,18 @@ def test_it_plays_a_playlist_and_says_so():
     assert go(make) == "Your smiley face part two playlist." and asked == ["new", "play my smiley face part two playlist"]
 
 
+def test_a_playlist_it_did_not_find_is_looked_for_in_the_list_of_his_own():
+    """':(' was second in his own list, but a search for the name only gives strangers' playlists."""
+    make, asked = player('{"no": "could not find your frowny face playlist"}', '{"say": "Your frowny face playlist."}')
+    assert go(make, "play my frowny face playlist") == "Your frowny face playlist."
+    assert "exactly 'my playlists'" in asked[-1] and len(asked) == 3
+    make, asked = player('{"no": "could not find that song"}')
+    dj._now["live"] = None
+    with pytest.raises(ValueError, match="that song"):
+        go(make, "play some song")
+    assert len(asked) == 2
+
+
 def test_it_never_sees_his_mail():
     make, asked = player('{"say": "Ok."}', tools=TOOLS + ["mcp__claude_ai_Gmail__send_message", "mcp__other__x"])
     go(make)
