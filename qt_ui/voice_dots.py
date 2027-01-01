@@ -4,7 +4,7 @@ import math
 import time
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QWidget
 
 import voice
@@ -35,7 +35,7 @@ class VoiceDots(QWidget):
         self.setWindowTitle("Claude")
         self.setFixedSize(WIDTH, HEIGHT)
         self._began, self._on_top = 0.0, 0.0
-        self._dots, self._bar, self._width = 0.0, 0.0, 74.0          # how much of each is there, and how wide the pill is
+        self._dots, self._bar, self._talk, self._width = 0.0, 0.0, 0.0, 74.0          # how much of each is there, and how wide the pill is
         self._heights = [0.0] * BARS
         self._want = ""
         self._look = QTimer(self)
@@ -46,11 +46,11 @@ class VoiceDots(QWidget):
         self._draw.timeout.connect(self._step)
 
     def look(self):
-        want = "bar" if voice.hears() else "dots" if voice.working() else ""
+        want = "bar" if voice.hears() else "talk" if voice.speaking() else "dots" if voice.working() else ""
         if want and not self.isVisible():
             self._began = time.monotonic()
             self._come()
-        if want == "dots" and self._want != "dots":
+        if want in ("dots", "talk") and self._want != want:
             self._began = time.monotonic()
         self._want = want
 
@@ -65,10 +65,10 @@ class VoiceDots(QWidget):
 
     def _step(self):
         now, level = time.monotonic(), voice.hears()
-        for name, there in (("_dots", self._want == "dots"), ("_bar", self._want == "bar")):
+        for name, there in (("_dots", self._want == "dots"), ("_bar", self._want == "bar"), ("_talk", self._want == "talk")):
             old = getattr(self, name)
             setattr(self, name, old + ((1.0 if there else 0.0) - old) * 0.22)
-        self._width += ((94.0 if self._want == "bar" else 74.0) - self._width) * 0.2
+        self._width += (({"bar": 94.0, "talk": 104.0}.get(self._want, 74.0)) - self._width) * 0.2
         for i in range(BARS):
             wave = 0.55 + 0.45 * math.sin(now * (9 + 1.7 * (i % 4)) + i * 1.9)          # so that it doesn't move as one block
             aim = level * SHAPE[i] * wave
@@ -76,7 +76,7 @@ class VoiceDots(QWidget):
         if now - self._on_top > 1.0:                     # another window that is always on top may have come over it
             self._on_top = now
             self.raise_()
-        if not self._want and self._dots < 0.02 and self._bar < 0.02:
+        if not self._want and max(self._dots, self._bar, self._talk) < 0.02:
             self._draw.stop()
             self.hide()
             return
@@ -85,7 +85,7 @@ class VoiceDots(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        there = min(1.0, self._dots + self._bar)
+        there = min(1.0, self._dots + self._bar + self._talk)
         middle, line = WIDTH / 2, HEIGHT / 2 + 4
         pill = QRectF(middle - self._width / 2, line - 19, self._width, 38)
         p.setOpacity(there)
@@ -105,7 +105,24 @@ class VoiceDots(QWidget):
             for i, height in enumerate(self._heights):
                 tall = 4 + 22 * min(1.0, height)
                 p.drawRoundedRect(QRectF(middle + (i - BARS // 2) * 7.6 - 1.8, line - tall / 2, 3.6, tall), 1.8, 1.8)
+        if self._talk > 0.01:
+            self._waves(p, middle, line)
         p.end()
+
+    def _waves(self, p, middle, line):
+        """Three threads of sound that cross each other, still at the ends."""
+        t = time.monotonic()
+        p.setBrush(Qt.NoBrush)
+        for swing, turns, speed, faint, thick in ((10.0, 1.5, 7.0, 1.0, 2.4), (7.0, 2.3, -5.0, 0.55, 1.8), (5.0, 3.1, 9.0, 0.3, 1.4)):
+            path = QPainterPath()
+            breathe = 0.65 + 0.35 * math.sin(t * speed * 0.6 + turns)
+            for i in range(41):
+                x = i / 40
+                y = line + swing * breathe * math.sin(math.pi * x) ** 2 * math.sin(2 * math.pi * turns * x - t * speed)
+                (path.lineTo if i else path.moveTo)(middle - 40 + 80 * x, y)
+            p.setOpacity(self._talk * faint)
+            p.setPen(QPen(QColor("#FFFFFF"), thick, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            p.drawPath(path)
 
 
 def start():

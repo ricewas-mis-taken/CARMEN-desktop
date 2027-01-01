@@ -112,3 +112,16 @@ def test_the_ring_and_escape_twice(qtbot, monkeypatch):
     for down, at in ((True, 1.0), (True, 1.1), (False, 1.2), (True, 1.5)):
         strip.escape(down, at)
     assert stopped == [1]
+
+
+def test_ankis_answer_buttons_are_pressed_with_their_number(monkeypatch):
+    import hands, session_manager
+    monkeypatch.setattr(hands, "allowed", lambda: True)
+    monkeypatch.setattr(session_manager, "get_status", lambda: {})
+    sent = []
+
+    def send(job):
+        sent.append(job)
+        return {"label": "Again <1m", "process": "anki.exe", "said": "ok"}
+    hands.do({"do": "press", "app": "Anki", "n": 3}, lambda q: True, lambda f: f(), send)
+    assert sent[-1]["do"] == "key" and sent[-1]["keys"] == "1"

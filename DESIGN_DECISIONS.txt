@@ -1941,3 +1941,5 @@ counted as finished. `claude agents --json` says by name which chats are working
 are watched, and no window is read or touched. Not being able to ask is never counted as finished.
 
 2027-01-01: Talking runs on Haiku; if nothing at all arrives in 3.5 s the same words go to Sonnet, and the late Haiku process is dropped. Directing moved from Opus to Sonnet (usage).
+
+2027-01-01: Parent requests reach him before Claude has read them (their link is secret), and Carmen asks a one-key change stamp every 10 s instead of listing more often (the free tier caps listings at 1000 a day).
