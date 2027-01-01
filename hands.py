@@ -9,6 +9,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -17,7 +18,7 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("look", "press", "type", "key", "open_app", "close_app")
+DO = ("see_screens", "look", "press", "type", "key", "open_app", "close_app")
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 45
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
@@ -26,8 +27,10 @@ _ALONE = {k for k in KEYS if k.startswith(("volume", "media"))}          # these
 
 NEVER_APPS = ("cmd", "powershell", "pwsh", "windowsterminal", "conhost", "openconsole", "wsl", "ubuntu", "bash", "mintty", "git-bash",
               "regedit", "taskmgr", "mmc", "claude", "consent", "logonui", "credentialuibroker", "securityhealth", "searchhost",
-              "startmenuexperiencehost", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
-NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu", re.I)
+              "startmenuexperiencehost", "terminal", "iterm", "iterm2", "warp", "ghostty", "alacritty", "kitty", "keychainaccess", "passwords",
+              "activitymonitor", "scripteditor", "automator", "spotlight", "loginwindow", "securityagent", "1password", "bitwarden", "keepass", "lastpass", "dashlane")
+NEVER_NAMES = re.compile(r"command prompt|powershell|terminal|registry editor|task manager|windows security|git bash|\bwsl\b|ubuntu|"
+                         r"\biterm|keychain|^passwords$|activity monitor|script editor|^automator$|^(?:warp|ghostty|alacritty|kitty)$", re.I)
 NEVER_TITLES = re.compile(r"credential|^run$|password|passcode|1password|bitwarden|keepass|lastpass|dashlane|sign.?in|log.?in\b|"
                           r"verification code|\bbank(ing)?\b|checkout|payment|user account control|^claude$", re.I)
 # Said on a button, these reach other people, cost money or can't be taken back
@@ -96,7 +99,7 @@ def asks_first(a, label="", field="", process="", item=False):
         return f"Type this in {where} and press Enter?\n\n{str(a.get('text', ''))[:500]}"
     if a["do"] == "key":
         parts = str(a.get("keys", "")).lower().split("+")
-        if parts[-1] in ("enter", "delete") or "alt" in parts:
+        if parts[-1] in ("enter", "delete") or "alt" in parts or (parts[-1] == "q" and "cmd" in parts):
             return f"Press {a['keys']} in {where}?"
     return ""
 
@@ -105,7 +108,10 @@ def keys(combo):
     """("ctrl", "shift", "t") checked. The Windows key is refused: it opens Run and the Start menu."""
     parts = [p.strip() for p in str(combo).lower().split("+")]
     held, last = parts[:-1], parts[-1]
-    if any(h not in ("ctrl", "shift", "alt") for h in held) or not (last in KEYS or re.fullmatch(r"[a-z0-9]", last)):
+    mac = sys.platform == "darwin"
+    if mac and last == "space" and held:                     # Spotlight and friends
+        raise ValueError(f"I can't press {combo}")
+    if any(h not in (("ctrl", "shift", "alt", "cmd") if mac else ("ctrl", "shift", "alt")) for h in held) or not (last in KEYS or re.fullmatch(r"[a-z0-9]", last)):
         raise ValueError(f"I can't press {combo}")
     return parts
 
@@ -149,8 +155,8 @@ def do(a, confirm, on_gui, send=None):
     if any(process_aliases.same_process(app, b) for b in blocked):
         raise ValueError(f"{app} is blocked by what is running. If he needs it for that, allow_app first")
     if sys.platform == "darwin":
-        if what != "open_app":
-            raise ValueError("on the Mac I can only open apps so far, not use them")
+        send = send or _mac_order
+    if sys.platform == "darwin" and what == "open_app":
         if subprocess.run(["open", "-a", app], capture_output=True, timeout=20).returncode:
             raise ValueError(f"no app called {app}")
         return f"Opened {app}"
@@ -182,12 +188,17 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
             if not wanted(actions):
                 return reply, lines
             _strip(on_gui)
-            told, touched = [], None
+            told, touched, pictures = [], None, None
             for a in actions:
                 if _stop.is_set():
                     return "Stopped.", lines
                 try:
-                    if a.get("do") in DO:
+                    if a.get("do") == "see_screens":
+                        if pictures is None:
+                            import screens
+                            pictures = screens.take()
+                            told.append(screens.words(*pictures))
+                    elif a.get("do") in DO:
                         told.append(do(a, confirm, on_gui, send))
                         touched = a if a["do"] in ("press", "type", "key") else None
                         if a["do"] != "look":
@@ -209,8 +220,14 @@ def finish(folder, reply, on_gui, confirm, step, send=None):
                 except Exception as e:
                     told.append(f"I can't see it any more: {e}")
             if _stop.is_set():
+                if pictures:
+                    shutil.rmtree(pictures[0], ignore_errors=True)
                 return "Stopped.", lines
-            ok, reply = step(folder, "\n\n".join(told))
+            try:
+                ok, reply = step(folder, "\n\n".join(told), **({"look": pictures[0]} if pictures else {}))
+            finally:
+                if pictures:
+                    shutil.rmtree(pictures[0], ignore_errors=True)
             if not ok:
                 return "I lost the connection to Claude halfway, so check what got done.", lines
         return "That took too many steps, so I stopped. Check where it ended up.", lines
@@ -268,6 +285,18 @@ def order(job):
     return answer
 
 
+def _mac_order(job):
+    """On the Mac it runs in Carmen itself: that is what he gave the Accessibility permission to, and it has to ask for it anyway."""
+    global _worker
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mac-os")
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    from mac_os import hands_mac
+    with _lock:
+        _worker = _worker or hands_mac.worker()
+        return _worker.do(job)
+
+
 def _read(worker, answers):
     for line in worker.stdout:
         try:
@@ -281,7 +310,7 @@ def close():
     global _worker
     _stop.set()
     worker, _worker = _worker, None
-    if worker:
+    if worker and hasattr(worker, "stdin"):
         try:
             worker.stdin.close()
             worker.wait(timeout=2)

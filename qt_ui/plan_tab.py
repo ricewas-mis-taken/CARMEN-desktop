@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QBoxLayout, QButtonGroup, QFrame, QHBoxLayout, QI
                                QMessageBox, QPushButton, QScrollArea, QStackedWidget, QTextBrowser,
                                QVBoxLayout, QWidget)
 
+import assistant
 import coach
 import lesson_keeper
 import plan_actions
@@ -41,7 +42,7 @@ def free_time(blocks, now):
     for b in sorted(blocks, key=lambda x: x["start"]) + [{"start": end, "end": end}]:
         gap = min(b["start"], end) - at
         if gap >= timedelta(minutes=10):
-            out.append({"id": f"free-{at:%H%M}", "title": "Free time", "start": at, "end": at + gap,
+            out.append({"id": f"free-{at:%H%M}", "title": "Break", "start": at, "end": at + gap,
                         "note": f"{int(gap.total_seconds() // 60)} min", "color": "#9AA0AE", "planned": False})
         at = max(at, b["end"])
     return out
@@ -570,7 +571,7 @@ class PlanTab(QWidget):
         planner_chat.send(folder, message, planner_chat.session_state())
 
     def _confirm(self, question):
-        return QMessageBox.question(self, "Claude asks first", question) == QMessageBox.Yes
+        return assistant.ask_him(question)
 
     def _open_page(self, key):
         window = self.window()
@@ -582,6 +583,8 @@ class PlanTab(QWidget):
         if taken is None:
             return
         ok, reply, asked = taken
+        for did in planner_chat.take_done():
+            self._say(did, done=True)
         text, actions = plan_actions.split(reply) if ok else (reply, [])
         if text:
             self._add("claude", text)

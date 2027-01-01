@@ -15,6 +15,16 @@ PRESSABLE = {"Button", "CheckBox", "RadioButton", "ComboBox", "Hyperlink", "List
 WRITABLE = {"Edit", "Document"}
 
 
+def tokens(text):
+    """"{CTRL}{SHIFT}t", the way SendKeys is given it, as ["CTRL", "SHIFT", "t"]."""
+    out, at = [], 0
+    while at < len(text):
+        end = text.find("}", at + 2) if text[at] == "{" else -1
+        out.append(text[at + 1:end] if end > 0 else text[at])
+        at = end + 1 if end > 0 else at + 1
+    return out
+
+
 class Worker:
     def __init__(self, auto, process_name, run=subprocess.run, sleep=time.sleep, clock=time.monotonic):
         self._ui, self._process, self._run, self._sleep, self._clock = auto, process_name, run, sleep, clock
@@ -116,6 +126,9 @@ class Worker:
                 state = "" if control.IsEnabled else ", off"
                 if kind in WRITABLE:
                     state += ", password" if control.IsPassword else self._value(control)
+                if kind == "CheckBox":
+                    box = control.GetPattern(self._ui.PatternId.TogglePattern)
+                    state += (", on" if box.ToggleState else ", not on") if box else ""
                 controls.append(control)
                 lines.append(f"[{len(controls)}] {kind.lower()}: {label or '(no name)'}{state}")
                 last = label
@@ -159,6 +172,7 @@ class Worker:
         if hands.NEVER_NAMES.search(self._label(control)):
             raise ValueError("I don't type into terminals")
         pattern = control.GetPattern(self._ui.PatternId.ValuePattern)
+        text = text.replace("\r", "")
         if not pattern or pattern.IsReadOnly or not pattern.SetValue(text):
             self._in_front(window)
             control.SetFocus()

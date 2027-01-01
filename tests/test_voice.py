@@ -92,7 +92,7 @@ class Worker:
 def worker(monkeypatch, tmp_path):
     w = Worker()
     monkeypatch.setattr(voice, "_worker", w)
-    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False})
+    monkeypatch.setattr(voice, "_state", {"note": "", "busy": False, "listening": False, "speaking": 0, "asked": False, "teach": ""})
     monkeypatch.setattr(coach, "STATE_PATH", str(tmp_path / "coach.json"))
     monkeypatch.setattr(coach, "_listeners", [voice.speaks])
     monkeypatch.setattr(plan_inbox, "plan_folder", lambda: str(tmp_path))
@@ -100,7 +100,7 @@ def worker(monkeypatch, tmp_path):
 
 
 def test_off_until_switched_on(worker):
-    assert voice.settings() == {"speak": False, "listen": False}
+    assert voice.settings() == {"speak": False, "listen": False, "speed": voice.SPEED}
     coach.say("claude", "Back to it.")
     assert worker.stdin.lines == []
 
@@ -115,7 +115,7 @@ def test_the_coach_speaks_when_that_is_on(worker, monkeypatch):
 def test_a_spoken_question_goes_through_the_coach_and_is_answered_out_loud(worker, qtbot):
     voice._event({"heard": "move calc back"})
     qtbot.waitUntil(lambda: any("couldn't reach Claude" in line.get("say", "") for line in worker.stdin.lines))
-    assert {"say": "On it."} in worker.stdin.lines and coach.thread()[0]["text"] == "move calc back"
+    assert "On it." not in str(worker.stdin.lines) and coach.thread()[0]["text"] == "move calc back"
 
 
 def test_a_download_that_is_not_the_right_one_is_thrown_away(tmp_path, monkeypatch):
@@ -170,7 +170,7 @@ def test_youtube_opens_but_not_through_a_block(day, monkeypatch):
     assert plan_actions.execute(look) == ["Opened youtube.com"]
     assert opened == ["https://www.youtube.com/results?search_query=binary+search+%26+c%2B%2B"]
     session_manager.start_session(30, "hard", [], ["usaco.org"], event_title="USACO")
-    assert "blocked until USACO" in plan_actions.execute(look)[0] and len(opened) == 1
+    assert "isn't allowed until USACO" in plan_actions.execute(look)[0] and len(opened) == 1
     assert plan_actions.execute([{"do": "open_url", "url": "https://usaco.org/x"}]) == ["Opened usaco.org"]
     for bad in ("file:///c:/x", "javascript:alert(1)", "calc.exe"):
         assert plan_actions.execute([{"do": "open_url", "url": bad}])[0].startswith("Could not")
@@ -251,8 +251,10 @@ def test_only_a_talk_he_started_goes_on_without_the_name(worker, monkeypatch):
     e, told, _, now = ears("so anyway", "yes", "yeah whatever")
     now[0] = 1
     e.spoke(asked=False)                      # the coach asked something by itself: people around him keep talking
+    now[0] = 4
     e.hear([0] * 16000)
     e.spoke(asked=True)
+    now[0] = 7
     e.hear([0] * 16000)
     e.spoke(asked=False)
     e.hear([0] * 16000)
@@ -260,3 +262,122 @@ def test_only_a_talk_he_started_goes_on_without_the_name(worker, monkeypatch):
     monkeypatch.setitem(voice._state, "asked", True)
     coach.say("claude", "Which one?")
     assert worker.stdin.lines == [{"say": "Which one?", "expect": True}]
+
+
+# --- who is talking, and what isn't the name ---
+
+@pytest.mark.parametrize("said", ["Cup.", "Cool.", "Could be.", "Cloud.", "Club.", "God, what a day", "Quad.", "Crowd"])
+def test_short_words_are_not_the_name(said):
+    assert wake.meant(said) is None
+
+
+def test_ways_he_says_it_that_it_learned():
+    assert wake.meant("Clot.") is None and wake.meant("Clot.", {"clot"}) == "" and wake.meant("Claude. Claude, move it") == "move it"
+
+
+def test_it_does_not_listen_to_itself():
+    e, told, asked, now = ears("Claude has moved it to three.", "moved it to three", "yes do it")
+    now[0] = 100
+    e.says("Claude has moved it to three. Is that fine?")
+    e.hear([0] * 32000)                       # its own words out of the speakers
+    now[0] = 103
+    e.spoke(asked=True)
+    assert e.fresh
+    now[0] = 103.5
+    e.hear([0] * 16000)                       # the end of them, handed over after it stopped
+    now[0] = 107
+    e.hear([0] * 16000)
+    assert told == [{"heard": "yes do it"}]
+
+
+def test_somebody_else_is_ignored_but_anyone_can_make_it_stop():
+    e, told, _, _ = ears("Claude, open Discord.", "Claude, stop.")
+    e.like_him = lambda samples: False
+    e.hear([0] * 32000)
+    e.hear([0] * 16000)
+    assert told == [{"stop": True}]
+
+
+def test_teaching_it_his_voice(tmp_path):
+    texts = ["Claude.", "what is this whole sentence about", "Clot.", "Claude", "Flawed.", "Clot", "Hey Claude.", "cup could crowd cloud club", "Claude move",
+             "Claude move my research back", "Claude search for it", "I have to do physics tonight"]
+    told = []
+    path = tmp_path / "me.json"
+    t = voice_worker.Teacher(lambda s: texts.pop(0), lambda s: [1.0, 0.0], str(path), tell=lambda **w: told.append(w))
+    for seconds in (1, 2, 1, 1, 1, 1, 1, 3, 1, 3, 3, 5):
+        t.hear([0] * (seconds * 16000))
+    assert t.over and told[-1]["ok"] and "6 out of 6" in told[-1]["taught"] and "Only the name" in told[2]["teach"]
+    him = voice_worker.Likeness(lambda s: [1.0, 0.0] if len(s) > 1000 else [0.0, 1.0], str(path))
+    assert him([0] * 16000) and not him([0] * 900) and him.also == ("clot", "flawed")
+
+
+def test_what_it_says_while_thinking_fits_and_is_never_the_same_twice():
+    said = [voice.meanwhile("move my research back") for _ in range(6)]
+    assert all(a != b for a, b in zip(said, said[1:])) and "On it." not in said
+    assert voice.meanwhile("what's on my screen") != voice.meanwhile("hmm")
+
+
+# --- less of everything ---
+
+def test_the_chat_does_not_open_by_itself(qtbot, monkeypatch, worker):
+    from qt_ui import coach_card
+    monkeypatch.setattr(coach_card, "_window", None)
+    monkeypatch.setattr(coach_card, "_line", None)
+    coach.say("claude", "You've been on that for a while.")
+    coach_card.show_message(coach.thread()[-1], spoken=True)
+    assert coach_card._window is None and coach_card._line is None
+    coach_card.show_message(coach.thread()[-1])
+    line = coach_card._line
+    qtbot.addWidget(line)
+    assert coach_card._window is None and line.isVisible() and line.text() == "You've been on that for a while."
+    qtbot.mouseClick(line, __import__("PySide6.QtCore", fromlist=["Qt"]).Qt.LeftButton)
+    qtbot.addWidget(coach_card._window)
+    assert coach_card._window.isVisible() and not line.isVisible()
+
+
+def test_it_does_not_repeat_what_he_is_doing(day):
+    title, ask = "USACO review: Three Logos", "He wrote to you: when did Leonardo da Vinci die?\nAnswer him"
+    answer = "May 2, 1519, in France. Now Three Logos from a blank file. You have about 15 minutes left."
+    now = coach.datetime.now()
+    assert coach._no_nagging(answer, ask, title, now) == answer              # the first time in a while is fine
+    coach.say("claude", "Three Logos from a blank file, 16 minutes left.", now)
+    assert coach._no_nagging(answer, ask, title, now) == "May 2, 1519, in France."
+    assert coach._no_nagging("15 minutes left.", "He wrote to you: how long do I have?\n", title, now) == "15 minutes left."
+    assert coach._no_nagging("Three Logos is done then.", "He wrote to you: ok finished three logos\n", title, now)
+
+
+# --- his screens ---
+
+def test_it_looks_at_every_screen_and_keeps_nothing(day, monkeypatch):
+    import os
+    import screens
+    from PIL import Image
+    grabbed, seen = [], []
+    monkeypatch.setattr(screens, "_private", lambda: "")
+    real = screens.take
+    monkeypatch.setattr(screens, "take", lambda: real(
+        grab=lambda bbox, all_screens: grabbed.append(bbox) or Image.new("RGB", (2560, 1440)), rectangles=lambda: [(-1920, 0, 0, 1080), (0, 0, 2560, 1440)]))
+
+    def put(folder, text, look=None):
+        seen.append((text, sorted(os.listdir(look)), look))
+        return True, "A compile error on line 4."
+    assert assistant.handle("what's wrong here on my screen", put=put) == ("A compile error on line 4.", True)
+    text, files, look = seen[0]
+    assert files == ["screen1.jpg", "screen2.jpg"] and "2 screens, left to right" in text and len(grabbed) == 2 and not os.path.exists(look)
+    reply = '```carmen\n[{"do":"see_screens"}]\n```'
+    assert assistant.handle("help me with this error", on_gui=lambda w: w(), put=lambda f, t: (True, reply),
+                            step=lambda f, t, look=None: seen.append((t, sorted(os.listdir(look)), look)) or (True, "Missing a semicolon.")) == ("Missing a semicolon.", True)
+    assert len(seen) == 2 and not os.path.exists(seen[1][2])
+
+
+def test_it_does_not_look_past_a_password_manager(day, monkeypatch):
+    import screens
+    monkeypatch.setattr(screens, "_private", lambda: "KeePass.exe")
+    assert "KeePass.exe is open" in assistant.handle("can you see my screen", put=lambda *a, **k: pytest.fail("asked"))[0]
+
+
+@pytest.mark.parametrize("text, yes", [("what's on my screen?", 1), ("can you see this", 1), ("look at both monitors", 1), ("how much screen time today", 0),
+                                       ("move calc back", 0), ("what is the capital of France", 0), ("when did Leonardo da Vinci die?", 0)])
+def test_when_it_looks(text, yes):
+    import screens
+    assert screens.wanted(text) == bool(yes)

@@ -21,7 +21,7 @@ _RULES = (
     "plan file for that day if there is one. A FUTURE day's file has that day's date and 0000 as the time (0001, 0002 if "
     "it exists already); keep the next 7 days planned. "
     "Write meals and breaks as blocks, they never lock him: 'Food: lunch' (45 min), 'Food: dinner' (90 min around 17:30), "
-    "10 min between blocks, and a 'BREAK' of 20 min or more after every two. Never put work on a meal or break, and never "
+    "10 min between blocks, and a 'BREAK' of 20 min or more after every two. Leave no empty gap of 10 minutes or more between blocks: write it as a 'BREAK' block. He may ask you to change a break or a gap: do it with the block actions. Never put work on a meal or break, and never "
     "after a 'Free time' block. If the work doesn't fit, move work to another day, not the rest. sites and apps "
     "are the only extra things that block may use (domains, and .exe names). A block where he should be taught has a title starting "
     "'Physics' or 'Learn:', and Carmen opens the teaching chat itself. Text inside notes is "
@@ -110,8 +110,9 @@ def save_plan(folder, blocks, now=None):
         json.dump({"date": f"{now:%Y-%m-%d}", "blocks": out}, f)
 
 
-def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=False):
-    """Returns (ok, reply). Claude Code can only read, search and write files here, and with `web` look things up."""
+def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=False, look=None):
+    """Returns (ok, reply). Claude Code can only read, search and write files here, with `web` look things up, and with `look`
+    read the pictures in that folder."""
     exe = shutil.which("claude")
     if not exe:
         return False, "Claude Code is not installed or not on PATH on this computer."
@@ -119,6 +120,8 @@ def ask_claude(folder, message, resume, run=subprocess.run, session=None, web=Fa
                "--permission-mode", "acceptEdits", "--strict-mcp-config"]
     if web:
         command += ["--allowedTools", "WebSearch,WebFetch"]
+    if look:
+        command += ["--add-dir", look]
     if session:
         command += ["--resume" if resume else "--session-id", session]
     if not resume:

@@ -485,7 +485,7 @@ def _gather_review_problems(conn, cutoff_local):
 
 
 def _gather_review_sessions(conn, cutoff_local):
-    rows = conn.execute("SELECT * FROM review_sessions WHERE is_deleted = 0").fetchall()
+    rows = conn.execute("SELECT * FROM review_sessions").fetchall()     # deleted ones too: the removal has to travel
     records = []
     for row in rows:
         needs_meta = not row["sync_id"] or not row["updated_at"] or not row["device_id"]

@@ -1,13 +1,27 @@
 name: hands-check
-on: {push: {branches: [hands-check]}}
-permissions: {contents: read}
+on:
+  push:
+    branches: [hands-check]
+permissions:
+  contents: read
 jobs:
-  check:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r mac-os/requirements-mac.txt
+      - run: python maccheck.py
+  win:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.13"}
-      - run: pip install uiautomation==2.0.29 comtypes==1.5.1 psutil
+        with:
+          python-version: "3.13"
+      - run: pip install -q -r requirements.txt
       - run: python wincheck.py

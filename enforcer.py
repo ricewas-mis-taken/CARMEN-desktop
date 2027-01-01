@@ -447,8 +447,8 @@ else:
         if session_manager.in_enforcement_grace():
             return                 # being tidied away as the session began: no notice
         now = time.time()
-        key = process_name or "__unknown__"
-        if now - _last_violation_notice.get(key, 0) < _VIOLATION_NOTICE_COOLDOWN_SECONDS:
+        key = (session_manager.get_status().get("sessionId"), process_name or "__unknown__")
+        if now - _last_violation_notice.get(key, 0) < _cooldown(process_name, _VIOLATION_NOTICE_COOLDOWN_SECONDS):
             return
         _last_violation_notice[key] = now
 
@@ -817,14 +817,15 @@ else:
         try:
             if id_object != _OBJID_WINDOW or not hwnd:
                 return
+            _, pid = win32process.GetWindowThreadProcessId(hwnd)
+            process_name = psutil.Process(pid).name()
+            note_foreground(process_name)        # every change, so it is known what each window came up over
             if session_manager.get_lock_mode() != "hard":
                 return
             status = session_manager.get_status()
             if not status["isActive"] or status["isPaused"] or status["isBreak"]:
                 return
 
-            _, pid = win32process.GetWindowThreadProcessId(hwnd)
-            process_name = psutil.Process(pid).name()
             if session_manager.is_exempt(process_name, pid):
                 return
             if not is_blocked_window(process_name, hwnd):
@@ -903,6 +904,25 @@ _violation_dedup_lock = threading.Lock()
 _last_recorded_violation = {}  # process_name.lower() -> time.time()
 VIOLATION_RECORD_COOLDOWN_SECONDS = 5
 
+# An app he opens comes up from the taskbar, Alt+Tab, Start or a notification. One that jumps straight over his work
+# raised itself (Discord does): that is minimized every time, but said and counted once in a while.
+OWN_POPUP_COOLDOWN_SECONDS = 120
+_PICKED_FROM = {"explorer.exe", "shellexperiencehost.exe", "searchhost.exe", "searchapp.exe",
+                "startmenuexperiencehost.exe"}
+_foreground = [""]
+_raised_itself = {}  # process_name.lower() -> whether its latest appearance was its own doing
+
+
+def note_foreground(process_name):
+    name, before = (process_name or "").lower(), _foreground[0]
+    _foreground[0] = name
+    if before and name != before:
+        _raised_itself[name] = before not in _PICKED_FROM
+
+
+def _cooldown(process_name, usual):
+    return OWN_POPUP_COOLDOWN_SECONDS if _raised_itself.get((process_name or "").lower()) else usual
+
 
 def record_violation_deduped(process_name):
     """Calls session_manager.record_violation(process_name) unless another
@@ -917,11 +937,11 @@ def record_violation_deduped(process_name):
     logged/counted."""
     if session_manager.in_enforcement_grace():
         return                     # apps that were already open as the session began are minimized, not counted
-    key = (process_name or "").lower()
+    key = (session_manager.get_status().get("sessionId"), (process_name or "").lower())
     now = time.time()
     with _violation_dedup_lock:
         last = _last_recorded_violation.get(key, 0.0)
-        if now - last < VIOLATION_RECORD_COOLDOWN_SECONDS:
+        if now - last < _cooldown(process_name, VIOLATION_RECORD_COOLDOWN_SECONDS):
             return
         _last_recorded_violation[key] = now
     session_manager.record_violation(process_name)
