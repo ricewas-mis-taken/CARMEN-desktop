@@ -132,6 +132,8 @@ def isolate_real_data_paths(tmp_path_factory, monkeypatch):
     monkeypatch.setattr(screentime_store, "_remote", None)
     monkeypatch.setattr(device_id, "DEVICE_ID_PATH", str(base / "device_id.txt"))
     monkeypatch.setattr(device_id, "_cached_id", None)
+    import voice
+    monkeypatch.setattr(voice, "SPOKEN", str(base / "spoken.json"))
     monkeypatch.setattr(calendar_store, "DB_PATH", str(base / "calendar.db"))
     monkeypatch.setattr(calendar_store, "_conn", None)
     monkeypatch.setattr(review_store, "_schema_ready", False)

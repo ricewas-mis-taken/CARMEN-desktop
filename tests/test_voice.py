@@ -497,9 +497,19 @@ def test_the_voice_window_shows_what_it_did_and_takes_corrections(qtbot, guessin
     from qt_ui import voice_panel
     voice._wrote("is it cold outside", "left alone: Claude thought it wasn't for it")
     voice._wrote("", "not your voice (0.31)")
-    panel = voice_panel.VoicePanel()
+    panel = voice_panel.VoiceTab()
     qtbot.addWidget(panel)
+    panel.show()
     wrong = [b for b in panel.findChildren(QPushButton) if b.text() == "Was for it"]
     assert len(wrong) == 1
     qtbot.mouseClick(wrong[0], Qt.LeftButton)
     assert voice._learned()["yes"] == ["is it cold outside"]
+
+
+def test_last_spoken_survives_a_relaunch_and_never_keeps_what_it_overheard(monkeypatch):
+    voice._remember("you", "move calc back")
+    voice._remember("carmen", "Done.")
+    voice._remember("carmen", "It's at six.")
+    voice._wrote("so then he told me", "left alone: not for it")
+    assert [(r["who"], r["text"]) for r in voice.spoken()][:2] == [("you", "move calc back"), ("carmen", "Done. It's at six.")]
+    assert "told me" not in open(voice.SPOKEN, encoding="utf-8").read()

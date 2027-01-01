@@ -1825,3 +1825,8 @@ Claude got actions for lists, groups, tasks, review, events, requests, voice and
 was rejected: it would let one sentence unblock everything. While a session runs, list edits can only add blocks or remove
 allowed sites; letting something in stays with allow_site/allow_app (reason, log, guide rules). Deletes, emails and logging a
 review ask him first. Sign-ins, tokens, family/guide rules and turning on 'use other apps' stay his. Desktop only: no extension change.
+
+2026-12-31 - Voice is a tab, and Claude's hands still cannot touch it; 'last spoken' keeps only what was addressed or said
+The Voice window became the Carmen tab. As a window it was excluded from Claude's hands by class; inside the main window the
+exclusion now walks a widget's parents, so it still can't turn on its own microphone or app access. The list is kept in
+private/spoken.json: his words to it and its answers. Overheard speech stays in memory only, as before. Desktop only.
