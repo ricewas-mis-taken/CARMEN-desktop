@@ -17,6 +17,9 @@ import session_manager
 import taskbar_quiet
 from calendar_log import logger
 
+# Windows covers a blocked window when he goes to it; only a Mac still hides what is open behind.
+SWEEP_HIDES = sys.platform == "darwin"
+
 if sys.platform == "darwin":
     import os as _os
     _mac_os_dir = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "mac-os")
@@ -332,7 +335,7 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
                     # The first moments after a start or resume: whatever was already open is tidied away
                     # quietly. Nothing is counted or announced, and once the moments pass an app that is
                     # still there is judged fresh.
-                    if session_manager.get_lock_mode() == "hard":
+                    if SWEEP_HIDES and session_manager.get_lock_mode() == "hard":
                         enforcer.sweep_minimize_blocked_windows()
                     last_flagged_process = None
                     last_soft_warning.pop(process_name, None)
@@ -418,7 +421,7 @@ def run_polling_loop(stop_event, on_session_end=None, tray_icon=None, on_phase_c
                 # a poll tick, it just sits there open and usable. Sweeping
                 # every visible window each tick in hard-lock mode closes
                 # that gap independently of focus.
-                if slow_due and session_manager.get_lock_mode() == "hard":
+                if SWEEP_HIDES and slow_due and session_manager.get_lock_mode() == "hard":
                     swept = enforcer.sweep_minimize_blocked_windows()
                     for swept_process, _swept_hwnd in swept:
                         if session_manager.in_enforcement_grace():
