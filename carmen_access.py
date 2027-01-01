@@ -7,7 +7,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-READS = ("read_lists", "read_data")
+READS = ("read_lists", "read_data", "mixer", "reminders")      # the last two are done by plan_actions
 MOST = 4000                      # characters of one read: it goes into a conversation
 
 HELP = (

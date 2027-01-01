@@ -17,8 +17,6 @@ _STEP = re.compile(_WANT + r"(?:(increase|raise|turn up|up)|(?:decrease|lower|re
                    + _END, re.I)
 _RENEW = re.compile(_WANT + r"((?:update|relaunch|restart)(?: and (?:relaunch|restart))?) (?:my )?(?:carmen|yourself|the app)" + _END + r"|" + _WANT + r"(update and re(?:launch|start)) it" + _END, re.I)
 _NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30, "fifty": 50, "a": 6}
-_APP = re.compile(_WANT + r"(?:(?:(raise|increase|turn up)|lower|decrease|reduce|turn down) (?:the |my )?(?:volume|sound) (?:back up |back |up |down )?(?:on|of|for|in) (?:my )?|(?:only )?turn (?:my )?)"
-                  r"(spotify|discord|chrome|roblox|the game|my game)(?: (up|down))?(?: (?:by|to) (\d{1,3}))?(?: specifically| only)?(?: a (?:bit|little|lot))?" + _END, re.I)
 _SONG = re.compile(_WANT + r"(?:play|put on|change (?:the )?(?:song|music) to|switch (?:the )?(?:song|music )?to|throw on)(?: me)?(?: the song)? (.+?)"
                    r"(?: (?:on|in|from) (?:my )?spotify)?" + _END, re.I)
 _NOT_A_SONG = re.compile(r"^(?:a |the |some |my |something|anything|it|that|this|with|around|game|games|video|videos|chess|roblox|rivals|valorant|\d)|"
@@ -38,19 +36,20 @@ def _more(said):
             and not re.match(r"(?:what|which|how|why|who|when|where|is|are|did|does|do you|have|should)\b", first, re.I))
 
 
+class Think(ValueError):
+    """It looked like something quick and isn't: Claude gets it."""
+
+
 def find(text):
     """(what it is, function that does it and returns what to say), or None if it takes thinking."""
     said = " ".join(str(text or "").split())
+    import later
     import music
+    import commands
+    if reminder := later.parse(said):
+        return "reminder", lambda: later.remind(*reminder)
     if match := _VOLUME.match(said):
         return "volume", lambda: music.control("louder", min(100, int(match[1])))
-    if (match := _APP.match(said)) and "game" not in match[2].lower():
-        louder = bool(match[1]) or (match[3] or "").lower() == "up"
-        if match[1] or match[3] or re.search(r"lower|decrease|reduce|down", said, re.I):
-            import dim
-            to = int(match[4]) if match[4] and " to " in said.lower() else None
-            by = (int(match[4]) if match[4] and to is None else 20) * (1 if louder else -1)
-            return "volume", lambda: f"{match[2].capitalize()} is at {dim.set_app(match[2], to, by)} percent."
     if match := _STEP.match(said):
         by = int(match[2]) if match[2].isdigit() else _NUMBERS.get(match[2].lower())
         if by:
@@ -60,6 +59,9 @@ def find(text):
         import plan_actions
         new = "update" in (match[1] or match[2]).lower()
         return "carmen", lambda: f"{plan_actions._renew(new)}. Back in a few seconds."
+    import computer
+    if found := computer.parse(said):
+        return "volume", lambda: f"{computer.run(found)}."
     for rule, what in _RULES:
         if re.match(_WANT + rf"(?:{rule})" + _END, said, re.I):
             return "music", lambda what=what: music.control(what)
@@ -70,6 +72,8 @@ def find(text):
         return "song", lambda: music.play_song(match[1].strip(" .,?!"))
     if _more(said):
         return "song", lambda: music.ask_spotify(said)
+    if job := commands.parse(said):
+        return "window", lambda: commands.run(job)
     return None
 
 

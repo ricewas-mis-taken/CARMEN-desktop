@@ -2,6 +2,7 @@
 through UI Automation, the list of buttons and fields Windows gives screen readers, so nothing moves the mouse."""
 import ctypes
 import contextlib
+import ctypes.wintypes
 import json
 import re
 import subprocess
@@ -107,6 +108,14 @@ class Shallow:
         self.NativeWindowHandle, self.Name, self.ProcessId = handle, name, pid
 
 
+# commands.py's names, as the keys uiautomation sends
+FRONT = {"zoom_in": "{Ctrl}{ADD}", "zoom_out": "{Ctrl}{SUBTRACT}", "zoom_reset": "{Ctrl}0", "top": "{Ctrl}{HOME}", "bottom": "{Ctrl}{END}", "find": "{Ctrl}f",
+         "full_screen": "{F11}", "address_bar": "{Ctrl}l", "page_down": "{PAGEDOWN}", "page_up": "{PAGEUP}", "back": "{Alt}{LEFT}", "forward": "{Alt}{RIGHT}",
+         "new_tab": "{Ctrl}t", "close_tab": "{Ctrl}w", "next_tab": "{Ctrl}{TAB}", "last_tab": "{Ctrl}{Shift}{TAB}", "reopen_tab": "{Ctrl}{Shift}t",
+         "new_window": "{Ctrl}n", "reload": "{F5}", "copy": "{Ctrl}c", "paste": "{Ctrl}v", "cut": "{Ctrl}x", "undo": "{Ctrl}z", "redo": "{Ctrl}y",
+         "select_all": "{Ctrl}a", "save": "{Ctrl}s", "enter": "{ENTER}", "escape": "{ESC}", "tab": "{TAB}", "desktop": "{Win}d"}
+SCROLL = {"scroll_down": -5, "scroll_up": 5, "scroll_down_far": -18, "scroll_up_far": 18}
+_STOP_BUTTON = re.compile(r"^(?:stop|interrupt)(?: (?:response|generating|claude|session|task|responding))?$", re.I)
 _SWITCHER = re.compile(r"where would you like to go|quick ?switcher", re.I)
 _FIND_CHAT = re.compile(r"^find or start a conversation", re.I)
 _BARE = re.compile(r"[\s,]*\(?direct message(?!s)\)?.*$", re.I)
@@ -210,6 +219,18 @@ class Worker:
             return {"said": ""}
         if what == "play_song":
             return {"said": self._play_song(job["title"], job.get("artist") or "", job.get("code") or "")}
+        if what == "busy":
+            window = self._window(app, blocked)
+            return {"busy": any(kind == "Button" and _STOP_BUTTON.match(name) for _make, kind, name in self._named(window))}
+        if what in ("front", "front_type", "front_press", "where", "selected"):
+            return self._in_his_window(what, job, blocked)
+        if what == "arrange":
+            return {"said": self._arrange(self._window(app, blocked) if app else self._his_window(blocked)[0], str(job["where"]))}
+        if what == "rect":
+            _window, control = self._control(app, job["n"], blocked)
+            return {"rect": self._rect(control), "label": self._label(control)}
+        if what in ("at", "click_at"):
+            return self._at(what, int(job["x"]), int(job["y"]), str(job.get("how") or ""), blocked)
         if what == "chat_find":
             window = self._discord(blocked)
             with self._unseen(window):
@@ -579,6 +600,175 @@ class Worker:
                 self._sleep(0.1)                             # held keys only count for the window in front: for a moment it is
             self._ui.SendKeys("".join("{" + p.upper() + "}" for p in parts[:-1]) + last, **({"waitTime": 0.1} if self._user32 is not None else {}))
         return f"Pressed {combo}"
+
+    # --- the window he is in himself ---
+
+    def _his_window(self, blocked):
+        """(control, program) of the window in front, unless it isn't Claude's to use."""
+        if self._user32 is None:
+            raise ValueError("that only works on Windows so far")
+        front = self._front()
+        if front is None:
+            raise ValueError("there is no window in front")
+        title = next((w.Name for w in self._open_windows() if w.NativeWindowHandle == front.NativeWindowHandle), "")
+        app = self._process(front.ProcessId)
+        if no := hands.never(app, title) or (f"{app} is blocked by what is running" if any(process_aliases.same_process(app, b) for b in blocked) else ""):
+            raise ValueError(no)
+        return self._whole(front), app
+
+    def _in_his_window(self, what, job, blocked):
+        window, app = self._his_window(blocked)
+        if what == "selected":
+            return {"said": self._selected()}
+        if what == "front_type":
+            plain = " ".join(str(job["text"]).split())       # a new line is Enter, and Enter sends
+            focused = self._ui.GetFocusedControl()
+            if focused is not None and focused.IsPassword:
+                raise ValueError("I don't type passwords")
+            self._ui.SendKeys("".join({"{": "{{}", "}": "{}}"}.get(c, c) for c in plain), interval=0.004, waitTime=0)
+            return {"said": "Typed."}
+        if what == "front":
+            return {"said": self._command(window, app, str(job["command"]))}
+        found = self._by_name(window, str(job["name"]))
+        if found is None:
+            return {"missing": f"nothing on {app.removesuffix('.exe')} is clearly called {job['name']}"}
+        control = found[0]()
+        if what == "where":
+            return {"rect": self._rect(control), "label": found[2]}
+        if hands.RISKY.search(found[2]) or hands.not_in_claude({"do": "press"}, found[2], app):
+            return {"missing": f"{found[2]} is not pressed without asking"}
+        self._press(window, control)
+        return {"said": f"Pressed {found[2]}."}
+
+    def _command(self, window, app, name):
+        if name in SCROLL:
+            clicks = SCROLL[name]
+            (self._ui.WheelUp if clicks > 0 else self._ui.WheelDown)(abs(clicks), interval=0.01, waitTime=0)
+        elif name in ("minimize", "maximize"):
+            return self._arrange(window, name)
+        elif name == "enter" and "claude" in app.lower():
+            raise ValueError("no Enter in the Claude app, it could approve something")
+        else:
+            self._ui.SendKeys(FRONT[name], waitTime=0)
+        return "Done."
+
+    def _by_name(self, window, wanted):
+        """The one thing in that window with this name, or None when there is none or when it could be several."""
+        said, rows = _letters(wanted), []
+        for make, kind, name in self._named(window):
+            if kind in PRESSABLE and name and said:
+                plain = _letters(name)
+                points = 3 if plain == said else 2 if plain.startswith(said) and len(said) > 3 else 1 if said in plain and len(said) > 4 else 0
+                if points:
+                    rows.append((points, make, kind, name))
+        best = [r for r in rows if r[0] == max((r[0] for r in rows), default=0)]
+        visible = []
+        for _points, make, kind, name in best[:12]:
+            try:
+                if not make().IsOffscreen:
+                    visible.append((make, kind, name))
+            except Exception:
+                continue
+        return visible[0] if len(visible) == 1 or visible and best[0][0] == 3 and len({v[1:] for v in visible}) == 1 and len(visible) < 3 else None
+
+    def _selected(self):
+        control = self._ui.GetFocusedControl()
+        for _ in range(8):
+            if control is None:
+                break
+            pattern = None if control.IsPassword else control.GetPattern(self._ui.PatternId.TextPattern)
+            if pattern:
+                text = "\n".join(r.GetText(6000) for r in pattern.GetSelection() or []).strip()
+                if text:
+                    return text[:6000]
+            control = control.GetParentControl()
+        raise ValueError("nothing is selected")
+
+    @staticmethod
+    def _rect(control):
+        r = control.BoundingRectangle
+        if r.right <= r.left or r.bottom <= r.top:
+            raise ValueError("that isn't on the screen right now")
+        return [r.left, r.top, r.right, r.bottom]
+
+    def _arrange(self, window, where):
+        """Puts a window on a half of its screen, in the middle, or on the next screen."""
+        user32, handle = self._user32, window.NativeWindowHandle
+        if user32 is None:
+            raise ValueError("that only works on Windows so far")
+        if where in ("minimize", "maximize", "restore"):
+            user32.ShowWindow(handle, {"minimize": 6, "maximize": 3, "restore": 9}[where])
+            return "Done."
+        screens = self._screens()
+        box = (ctypes.c_long * 4)()
+        user32.GetWindowRect(handle, box)
+        middle = ((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
+        here = next((i for i, (x, y, r, b) in enumerate(screens) if x <= middle[0] < r and y <= middle[1] < b), 0)
+        big = bool(user32.IsZoomed(handle))
+        if self._minimized(window) or big:
+            user32.ShowWindow(handle, 9)
+            user32.GetWindowRect(handle, box)
+        if where in ("other", "next"):
+            if len(screens) < 2:
+                raise ValueError("there is only one screen")
+            x, y, r, b = screens[(here + 1) % len(screens)]
+            wide, high = min(box[2] - box[0], r - x), min(box[3] - box[1], b - y)
+            user32.SetWindowPos(handle, 0, x + (r - x - wide) // 2, y + (b - y - high) // 2, wide, high, 0x4)
+            if big:
+                user32.ShowWindow(handle, 3)
+            return "Done."
+        x, y, r, b = screens[here]
+        half, edge = (r - x) // 2, 7                         # Windows draws a window 7 pixels smaller than it says
+        places = {"left": (x - edge, y, half + 2 * edge, b - y + edge), "right": (x + half - edge, y, r - x - half + 2 * edge, b - y + edge),
+                  "top": (x - edge, y, r - x + 2 * edge, (b - y) // 2 + edge), "bottom": (x - edge, y + (b - y) // 2, r - x + 2 * edge, (b - y) // 2 + edge),
+                  "center": (x + (r - x) // 6, y + (b - y) // 10, (r - x) * 2 // 3, (b - y) * 4 // 5)}
+        if where not in places:
+            raise ValueError("left, right, top, bottom, center, other, maximize, minimize or restore")
+        user32.SetWindowPos(handle, 0, *places[where], 0x40)
+        return "Done."
+
+    def _screens(self):
+        """The part of each screen a window can fill, left to right."""
+        out = []
+
+        class Info(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_ulong), ("whole", ctypes.c_long * 4), ("work", ctypes.c_long * 4), ("flags", ctypes.c_ulong)]
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+        def each(screen, _dc, _rect, _more):
+            info = Info(size=ctypes.sizeof(Info))
+            if self._user32.GetMonitorInfoW(ctypes.c_void_p(screen), ctypes.byref(info)):
+                out.append(tuple(info.work))
+            return 1
+        self._user32.EnumDisplayMonitors(None, None, each, 0)
+        return sorted(out)
+
+    def _at(self, what, x, y, how, blocked):
+        """What is at that spot, and a real click there for what has no button Windows knows. The mouse goes back to where it was."""
+        if self._user32 is None:
+            raise ValueError("that only works on Windows so far")
+        control = self._ui.ControlFromPoint(x, y)
+        if control is None:
+            raise ValueError("there is nothing there")
+        top = self._user32.GetAncestor(control.NativeWindowHandle or self._user32.WindowFromPoint(ctypes.wintypes.POINT(x, y)), 2)
+        owner = next((w for w in self._open_windows() if w.NativeWindowHandle == top), None)
+        app = self._process(owner.ProcessId if owner else control.ProcessId)
+        if no := self._refused(app, owner.Name if owner else "", blocked):
+            raise ValueError(no)
+        if what == "at":
+            return {"label": self._label(control), "process": app}
+        was = ctypes.wintypes.POINT()
+        self._user32.GetCursorPos(ctypes.byref(was))
+        down, up = (0x8, 0x10) if how == "right" else (0x2, 0x4)
+        self._user32.SetCursorPos(x, y)
+        for _ in range(2 if how == "double" else 1):
+            self._sleep(0.03)
+            self._user32.mouse_event(down, 0, 0, 0, 0)
+            self._sleep(0.02)
+            self._user32.mouse_event(up, 0, 0, 0, 0)
+        self._sleep(0.05)
+        self._user32.SetCursorPos(was.x, was.y)
+        return {"said": "Clicked there"}
 
     # --- texting somebody on Discord ---
 

@@ -2,6 +2,7 @@
 types in, the language Windows speaks, and light or dark."""
 import ctypes
 import logging
+import re
 import subprocess
 import sys
 import threading
@@ -287,6 +288,9 @@ def run(a):
     number = lambda key: int(a[key]) if a.get(key) not in (None, "") else None
     if do == "mixer":
         return mixer()
+    if do == "app_volume" and sys.platform == "darwin":
+        import dim
+        return f"{a['app']} is at {dim.set_app(str(a['app']), 0 if a.get('mute') else number('to'), number('by') or 0)} percent"
     if do == "app_volume":
         return set_app(a["app"], number("to"), number("by") or 0, a.get("mute"))
     if do == "volume":
@@ -301,4 +305,41 @@ def run(a):
         return set_windows_language(a["name"])
     if do == "dark_mode":
         return set_dark(a.get("on", True))
+    return None
+
+
+# --- said out loud, without Claude ---
+
+_BEFORE = r"^(?:hey |ok |okay |yo |please |just |can you |could you |only |now )*"
+_AFTER = r"(?: (?:in|on) the (?:volume )?mixer)?(?: please| for me| now| specifically| only| real quick| rq)*\W*$"
+_PROGRAM = r"(?:my |the )?([a-z][\w .+-]{1,24}?)(?:'s)?(?: volume| sound| app)?"
+_TO = re.compile(_BEFORE + rf"(?:turn|set|put|change|lower|raise|bring) (?:the )?(?:volume (?:of|on|for) )?{_PROGRAM} (?:up |down )?to (\d{{1,3}}|zero|half|max|full)(?: ?%| percent)?" + _AFTER, re.I)
+_BY = re.compile(_BEFORE + rf"(?:turn (up|down) |(raise|increase|lower|decrease|reduce) )(?:the )?(?:volume (?:back )?(?:up |down )?(?:of|on|for|in) )?{_PROGRAM}(?: by (\d{{1,3}})(?: ?%| percent)?)?(?: a (?:bit|little|lot))?" + _AFTER, re.I)
+_BY2 = re.compile(_BEFORE + rf"turn {_PROGRAM} (up|down)(?: by (\d{{1,3}})(?: ?%| percent)?)?(?: a (?:bit|little|lot))?" + _AFTER, re.I)
+_MUTE = re.compile(_BEFORE + rf"(un)?mute {_PROGRAM}" + _AFTER, re.I)
+_TYPE_IN = re.compile(_BEFORE + r"(?:(?:switch|change|set|put)(?: (?:my|the))?(?: (?:keyboard|typing|input|language|typing language|input language|keyboard language|keyboard layout))?(?: back)? (?:to|in(?:to)?) |"
+                      r"(?:let me )?(?:type|write) in )(" + "|".join(sorted(LANGUAGES, key=len, reverse=True)) + r")(?: (?:keyboard|input|typing|language))?" + _AFTER, re.I)
+_DARK = re.compile(_BEFORE + r"(?:(?:turn on|switch to|go|enable) (dark|light) mode|turn off (dark) mode)" + _AFTER, re.I)
+_NOT_A_PROGRAM = re.compile(r"^(?:it|that|this|music|song|volume|sound|everything|computer|the music|notch|one|two|three|light|lights|page|me|mic|microphone|brightness|speed|voice|"
+                            r"your|you|yourself|difficulty|block|anki|session|timer|importance|goal|hoofball)\b", re.I)
+
+
+def parse(said):
+    """An action for run(), or None."""
+    amount = {"zero": 0, "half": 50, "max": 100, "full": 100}
+    if (m := _TO.match(said)) and not _NOT_A_PROGRAM.match(m[1]):
+        to = amount.get(m[2].lower(), None) if not m[2].isdigit() else int(m[2])
+        return {"do": "app_volume", "app": m[1], "to": min(100, to)}
+    for m, program, up, by in ((m := _BY2.match(said), 1, 2, 3), (m := _BY.match(said), 3, 1, 4)):
+        if m and not _NOT_A_PROGRAM.match(m[program]) and ("volume" in said.lower() or "sound" in said.lower() or "turn" in said.lower()):
+            word = (m[up] or (m[2] if program == 3 else "") or "").lower()
+            return {"do": "app_volume", "app": m[program], "by": int(m[by] or 20) * (1 if word in ("up", "raise", "increase") else -1)}
+    if (m := _MUTE.match(said)) and not _NOT_A_PROGRAM.match(m[2]):
+        return {"do": "app_volume", "app": m[2], "mute": not m[1]}
+    if re.match(_BEFORE + r"(?:un)?mute (?:my |the )?(?:mic|microphone)" + _AFTER, said, re.I):
+        return {"do": "mic", "mute": "unmute" not in said.lower()}
+    if m := _TYPE_IN.match(said):
+        return {"do": "typing_language", "name": m[1].capitalize()}
+    if m := _DARK.match(said):
+        return {"do": "dark_mode", "on": (m[1] or "light").lower() == "dark"}
     return None

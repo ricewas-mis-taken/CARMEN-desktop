@@ -825,10 +825,10 @@ def _quick_reply(text, overheard, now):
         except Exception as e:
             logger.warning("instant: %s", e)
             import dj
-            if found[0] != "song" or not isinstance(e, dj.NotMusic):       # a slow second way through Spotify's window is worse than no
+            if not isinstance(e, (dj.NotMusic, instant.Think)):       # a slow second way through Spotify's window is worse than no
                 say("claude", f"That didn't work: {e}.", done=True)
                 return True
-            text = f"{text}\n(Not music, as far as Carmen can tell.)"
+            text = f"{text}\n({'Not music, as far as Carmen can tell' if isinstance(e, dj.NotMusic) else f'Carmen tried it by itself: {e}'}.)"
     speaker = voice.speaker()
     with voice.at_work() if overheard is None or "a moment ago" in overheard else contextlib.nullcontext():
         answer = assistant.handle(text, overheard=overheard, heard=speaker.heard if speaker else None)
@@ -1055,12 +1055,25 @@ def start(stop_event):
                 if plan_inbox.plan_folder() and _claude():
                     strategist.tick()
                     memory.learn(plan_inbox.plan_folder())
-                if plan_inbox.plan_folder():
-                    import assistant
-                    import later
-                    later.tick(lambda text: (assistant.handle(text) or (None,))[0], lambda text: say("claude", text))
             except Exception:
                 logger.exception("strategist failed")
+
+    def remember():
+        import assistant
+        import later
+
+        def remind(text):
+            say("claude", text)
+            try:
+                import calendar_toast
+                calendar_toast.show_toast("Carmen", text)        # also when he isn't looking at Carmen
+            except Exception:
+                logger.info("no notice for a reminder", exc_info=True)
+        while not stop_event.wait(3):
+            try:
+                later.tick(lambda text: (assistant.handle(text) or (None,))[0], lambda text: say("claude", text), remind=remind)
+            except Exception:
+                logger.exception("reminders failed")
 
     def read():
         import session_manager
@@ -1077,6 +1090,7 @@ def start(stop_event):
 
     threading.Thread(target=watch, daemon=True, name="coach-watch").start()
     threading.Thread(target=think, daemon=True, name="strategist").start()
+    threading.Thread(target=remember, daemon=True, name="reminders").start()
     threading.Thread(target=read, daemon=True, name="coach-read").start()
 
 

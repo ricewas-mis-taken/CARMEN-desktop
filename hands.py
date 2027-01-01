@@ -19,8 +19,8 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app", "message")
-ENOUGH = {"music", "play_song", "spotify", "close_app", "message"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
+DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app", "message", "arrange", "point", "point_at", "click_at", "selected")
+ENOUGH = {"music", "play_song", "spotify", "close_app", "message", "arrange", "point", "point_at"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 20
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
@@ -196,6 +196,8 @@ def do(a, confirm, on_gui, send=None):
     send = send or order
     if what == "message":
         return _message(a, blocked, confirm, send)
+    if what in ("arrange", "point", "point_at", "click_at", "selected"):
+        return _on_screen(what, a, blocked, confirm, on_gui, send)
     if what == "search_web":                     # the same rule as opening any page: not past what is blocked
         from urllib.parse import quote_plus
         import plan_actions
@@ -220,6 +222,77 @@ def do(a, confirm, on_gui, send=None):
     if _stop.is_set():
         raise ValueError("he said stop")
     return send(job)["said"]
+
+
+def _spot(a):
+    """A place in one of the pictures of his screens, 0 to 1000 across and down, as a real one."""
+    import screens
+    there, n = screens._rectangles(), int(a.get("screen") or 1)
+    if not 1 <= n <= len(there) or not all(0 <= float(a[k]) <= 1000 for k in ("x", "y")):
+        raise ValueError(f"screen 1 to {len(there)}, x and y from 0 to 1000")
+    left, top, right, bottom = there[n - 1]
+    return round(left + (right - left - 1) * float(a["x"]) / 1000), round(top + (bottom - top - 1) * float(a["y"]) / 1000)
+
+
+def _on_screen(what, a, blocked, confirm, on_gui, send):
+    """Pointing at things, real clicks, and moving windows."""
+    global doing
+    if what == "selected":
+        return f"What he has selected:\n{send({'do': 'selected', 'blocked': blocked})['said']}"
+    if what == "arrange":
+        send({"do": "arrange", "app": str(a.get("app") or ""), "where": str(a["where"]).lower(), "blocked": blocked})
+        return f"Put {a.get('app') or 'it'}: {a['where']}"
+    if what == "point":
+        rect = send({"do": "rect", "app": a["app"], "n": a["n"], "blocked": blocked})["rect"]
+    else:
+        x, y = _spot(a)
+        rect = [x - 22, y - 22, x + 22, y + 22]
+    if what != "click_at":
+        from qt_ui import pointer
+        on_gui(lambda: pointer.point(rect, a.get("text") or ""))
+        return f"Pointing at it{': ' + str(a['text']) if a.get('text') else ''}"
+    doing = "Claude is clicking"
+    there = send({"do": "at", "x": x, "y": y, "blocked": blocked})
+    no = not_in_claude({"do": "press"}, there.get("label", ""), there.get("process", ""))
+    if no:
+        raise ValueError(no)
+    question = asks_first({"do": "press", "app": there.get("process")}, there.get("label", ""))
+    if question and not confirm(question):
+        raise ValueError("he said no")
+    if _stop.is_set():
+        raise ValueError("he said stop")
+    return send({"do": "click_at", "x": x, "y": y, "how": str(a.get("how") or ""), "blocked": blocked})["said"] + ". Look again (see_screens) before the next one"
+
+
+def _blocked_now():
+    import session_manager
+    status = session_manager.get_status()
+    return list(status.get("processBlocklist") or []) if status.get("isActive") and not status.get("isPaused") else []
+
+
+def front(job, send=None):
+    """One command for the window he is in, straight away (commands.py). Returns what to say."""
+    import instant
+    if not allowed():
+        raise ValueError("using other apps is switched off in the Carmen tab")
+    if job.get("app") and never(job["app"], job["app"], starting=True):
+        raise ValueError(never(job["app"], job["app"], starting=True))
+    answer = (send or order)({**job, "blocked": _blocked_now()})
+    if answer.get("missing"):
+        raise instant.Think(answer["missing"])
+    if answer.get("rect"):
+        import qt_gui_thread
+        from qt_ui import pointer
+        qt_gui_thread.run_on_gui_thread(lambda: pointer.point(answer["rect"], answer.get("label") or ""))
+        return "Right there."
+    return answer.get("said") or "Done."
+
+
+def look_busy(app, send=None):
+    """True while Claude is still writing in that app's window: it only looks whether there is a Stop button."""
+    if not allowed():
+        raise ValueError("using other apps is switched off")
+    return bool((send or (_mac_order if sys.platform == "darwin" else order))({"do": "busy", "app": app, "blocked": []}).get("busy"))
 
 
 def _message(a, blocked, confirm, send):
