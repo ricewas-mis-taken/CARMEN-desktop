@@ -19,8 +19,8 @@ import paths
 
 SETTINGS = paths.private_path("hands.json")
 PACKAGES = ["uiautomation==2.0.29", "comtypes==1.5.1", "psutil"]
-DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app")
-ENOUGH = {"music", "play_song", "spotify", "open_app", "close_app"}      # nothing to look at afterwards: done is done
+DO = ("search_web", "music", "play_song", "spotify", "see_screens", "look", "press", "type", "key", "open_app", "close_app", "message")
+ENOUGH = {"music", "play_song", "spotify", "close_app", "message"}      # nothing to look at afterwards: done is done. Opening an app isn't: he may want something in it
 STEPS = 20                       # rounds with Claude for one thing he asked
 ANSWER_SECONDS = 20
 KEYS = {"enter", "esc", "tab", "space", "up", "down", "left", "right", "home", "end", "pageup", "pagedown", "back", "delete", "f5",
@@ -48,6 +48,7 @@ _stop = threading.Event()
 _lock = threading.Lock()
 _worker = None
 _answers = None
+SEND_TO = "Send to "             # how the question before a text starts: he can answer that one out loud
 doing = ""                       # what the little strip says; "" when Claude isn't using anything
 
 
@@ -150,7 +151,7 @@ def do(a, confirm, on_gui, send=None):
     global doing
     import process_aliases
     import session_manager
-    what, app = a["do"], str(a.get("app") or "")
+    what, app = a["do"], str(a.get("app") or ("Discord" if a["do"] == "message" else ""))
     if what == "spotify":
         import music
         doing = "Claude is on the music"
@@ -193,6 +194,8 @@ def do(a, confirm, on_gui, send=None):
             raise ValueError(f"no app called {app}")
         return f"Opened {app}"
     send = send or order
+    if what == "message":
+        return _message(a, blocked, confirm, send)
     if what == "search_web":                     # the same rule as opening any page: not past what is blocked
         from urllib.parse import quote_plus
         import plan_actions
@@ -217,6 +220,24 @@ def do(a, confirm, on_gui, send=None):
     if _stop.is_set():
         raise ValueError("he said stop")
     return send(job)["said"]
+
+
+def _message(a, blocked, confirm, send):
+    """One text to one person: finds the chat, asks him once with the real name in it, and sends it."""
+    global doing
+    to, text = " ".join(str(a.get("to") or "").split())[:80], " ".join(str(a.get("text") or "").split())[:1900]
+    if not to or not text:
+        raise ValueError("it needs who (to) and what (text)")
+    if str(a.get("app") or "discord").strip().lower() != "discord":
+        raise ValueError(f"message only knows Discord. For {a['app']} use look, press and type")
+    doing = f"Claude is texting {to[:40]}"
+    chat = send({"do": "chat_find", "to": to, "blocked": blocked})
+    if not confirm(f"{SEND_TO}{chat['who']}?\n\n{text}"):
+        raise ValueError("he said no, so nothing was sent")
+    if _stop.is_set():
+        raise ValueError("he said stop, so nothing was sent")
+    send({"do": "chat_send", "label": chat["label"], "text": text, "blocked": blocked})
+    return f"Sent to {chat['who']}: {text}"
 
 
 def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
@@ -312,9 +333,11 @@ def _round(actions, told, lines, on_gui, confirm, send):
                 continue
             if what in DO:
                 told.append(do(a, confirm, on_gui, send))
+                if what == "open_app":
+                    told[-1] += ". If that is all he wanted, say so in a few words. If he wanted something done in it, do that now: it isn't done yet"
                 touched = a if what in ("press", "type", "key") else None
                 if what != "look":
-                    lines.append(told[-1])
+                    lines.append(told[-1].split(". If that is all")[0])
                 if what not in ENOUGH:
                     continue                                 # one step of something longer: Claude ticks it
             else:
@@ -394,7 +417,7 @@ def order(job, seconds=None):
         try:
             _worker.stdin.write(json.dumps(job) + "\n")
             _worker.stdin.flush()
-            answer = _answers.get(timeout=seconds or (40 if job.get("do") == "open_app" else ANSWER_SECONDS))
+            answer = _answers.get(timeout=seconds or (40 if job.get("do") in ("open_app", "chat_find") else ANSWER_SECONDS))
         except (OSError, queue.Empty):
             answer = None
         if answer is None:

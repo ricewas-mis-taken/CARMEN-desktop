@@ -1857,6 +1857,16 @@ Without the connector single songs are still pressed behind his windows; spotify
 failure is said instead of handed to Claude to try by hand. Windows are now listed by Windows itself: UI Automation asks every
 program for its name, and one frozen program cost 10 s each time (0.02 s now), for all apps. No extension counterpart.
 
+2026-12-31 — Texting somebody is one action, and a background app is told it is active
+"Go to Discord and text Ion" ended at opening Discord: open_app counted as finished. It no longer does, and message(to, text) does the
+whole thing: his list of chats first, then Discord's own search, then the name of the box that opened is compared with who he meant,
+because Enter in that search takes whatever comes first. He sees and hears who it goes to and can answer out loud; only texts can be
+answered that way. Not through Discord's API: using an account by program is against its rules, and a bot is not him.
+Putting the cursor in an app built on Chrome brought it up, and after being put back it took no letters. Posting WM_ACTIVATE and
+WM_SETFOCUS first solved both (10 of 10 on real Windows, 5 of 10 without); it is taken back afterwards, or Discord thinks he reads along. A
+watcher gives his window the front back within 10 ms, whatever brings an app up. Shortcuts for these apps no longer need the front
+either: ctrl is set down for that program's thread alone (AttachThreadInput, SetKeyboardState). No extension counterpart.
+
 2026-12-31 - The same thing twice in one day is one session
 Starting a titled session or problem that already has ended pieces today takes them in (start moves to the first, gaps are
 pauses, the old entries are marked merged). Chosen over grouping only in the History page so timers, goals and sync agree

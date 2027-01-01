@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import threading
+import time
 
 import plan_inbox
 
@@ -12,7 +13,7 @@ import plan_inbox
 _MORE = re.compile(r"\b(search|look(?:ing)? up|google|youtube|video|website|open|remember|remind|don't forget|note|start a|start the|start my|"
                    r"focus session|pomodoro|theme|page|event|calendar|appointment|board|task|email|weather|news|who (?:is|was)|"
                    r"what does|how do(?:es)?|explain|teach|lesson|end (?:the|this|my)|book|break for|days off|"
-                   r"play|music|song|volume|mute|skip|spotify|discord|app|window|screen|tab|button|click|press|type|switch to|settings|"
+                   r"play|music|song|volume|mute|skip|spotify|discord|text|message|dm|tell|app|window|screen|tab|button|click|press|type|switch to|settings|"
                    r"unblock|allow|let me|blocked|turn (?:on|off)|block(?:list)?|allow ?list|list|group|review|problem|history|"
                    r"screen ?time|score|vacation|notes?|requests?|voice|canvas|chrome|brows\w*|site|assignments?|grades?)\b", re.I)
 WAIT_SECONDS = 180
@@ -43,7 +44,47 @@ def _on_gui(work):
     return box["value"]
 
 
+_open = {"box": None, "at": 0.0}        # the question before a text, while it is on the screen
+_YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|send(?: it)?|do it|go ahead|please|claude|carmen)[\s,.!]*)+", re.I)
+_NO = re.compile(r"(?:(?:no|nope|nah|don'?t(?: send(?: it| that)?)?|do not(?: send(?: it| that)?)?|cancel(?: it| that)?|stop|wait|never ?mind|claude|carmen)[\s,.!]*)+", re.I)
+
+
+def answered(text):
+    """He said yes or no to "Send to Ion?". Only texts can be answered out loud: deleting and buying stay a click."""
+    box, said = _open["box"], str(text or "").strip()
+    yes, no = bool(_YES.fullmatch(said)), bool(_NO.fullmatch(said))
+    if box is None or time.monotonic() - _open["at"] > 45 or not (yes or no):
+        return False
+    import qt_gui_thread
+    qt_gui_thread.run_on_gui_thread(box.accept if yes else box.reject)
+    return True
+
+
+def _ask_to_send(question):
+    """Says it too, and takes his answer from the microphone. It doesn't take the keyboard from what he is doing."""
+    import hands
+    import voice
+    from PySide6.QtCore import Qt
+    from qt_ui import carmen_hands, confirm_dialog
+    box = confirm_dialog.ConfirmDialog(None, carmen_hands.ASKS, question, "Send", "No")
+    box.setAttribute(Qt.WA_ShowWithoutActivating)
+    box.setModal(False)
+    for button in (box.yes_button, box.no_button):
+        button.setDefault(False)
+        button.setAutoDefault(False)
+    to, _, text = question.removeprefix(hands.SEND_TO).partition("?\n\n")
+    _open.update(box=box, at=time.monotonic())
+    try:
+        voice.asks(f"Send {to} this: {text[:160]}?")
+        return box.exec() == confirm_dialog.QDialog.Accepted
+    finally:
+        _open["box"] = None
+
+
 def ask_him(question):
+    import hands
+    if question.startswith(hands.SEND_TO):
+        return _ask_to_send(question)
     from qt_ui import carmen_hands, confirm_dialog
     box = confirm_dialog.ConfirmDialog(None, carmen_hands.ASKS, question, "Yes", "No", risky=True)
     box.yes_button.setDefault(False)             # it can pop up while he is typing: Enter must not say yes
