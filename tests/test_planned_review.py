@@ -27,8 +27,17 @@ def page(qtbot, isolate_state, isolate_review_db, isolate_config, tmp_path, monk
     return tab
 
 
+# every action below holds however the block was started: by the plan, by the bot on a task, or by name
+@pytest.fixture(autouse=True, params=["plan", "task", "manual"])
+def started_by(request, monkeypatch):
+    monkeypatch.setitem(globals(), "SOURCE", request.param)
+
+
+SOURCE = "plan"
+
+
 def begin(title="USACO review: Blocked Billboard II"):
-    sm.start_session(50, "hard", [], [], source="plan", event_id="t", event_title=title)
+    sm.start_session(50, "hard", [], [], source=SOURCE, event_id="t", event_title=title)
     return block_end.start_review(sm)
 
 
@@ -111,12 +120,3 @@ def test_time_from_a_block_that_was_cut_in_two_adds_up(page):
     assert block_end.seconds_before(title, now.isoformat()) == 1800
     assert block_end.seconds_before("Other", now.isoformat()) == 0
 
-
-@pytest.mark.parametrize("source", ["task", "manual"])
-def test_a_block_the_bot_or_he_started_is_timed_on_the_review_page_too(page, source):
-    """Jan 1: the bot started "USACO review: Blocked Billboard" itself, and the Review page never began."""
-    sm.start_session(50, "hard", [], [], source=source, event_id="t", event_title="USACO review: Blocked Billboard")
-    assert block_end.start_review(sm)
-    page._follow_active_review()
-    assert page.banner.current_problem_id() == page.problems["Blocked Billboard"]["id"]
-    assert page.banner.is_running()
