@@ -1819,3 +1819,9 @@ machine with a page built like Spotify's: about 1.5 s, and the window in front k
 accessibility interface (LegacyIAccessible): the newer one's SetValue and Invoke both activate the window. A minimized
 window refuses that interface, so it is shown under every other window for the second it takes and minimized again. If the box isn't
 there, the address is opened as before and his window put back at once. No extension counterpart.
+
+2026-12-31 - The bot reaches the rest of Carmen through carmen_access.py, and lists only tighten while a session runs
+Claude got actions for lists, groups, tasks, review, events, requests, voice and reads. A general 'change any setting' action
+was rejected: it would let one sentence unblock everything. While a session runs, list edits can only add blocks or remove
+allowed sites; letting something in stays with allow_site/allow_app (reason, log, guide rules). Deletes, emails and logging a
+review ask him first. Sign-ins, tokens, family/guide rules and turning on 'use other apps' stay his. Desktop only: no extension change.

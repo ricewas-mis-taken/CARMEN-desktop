@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 
+import carmen_access
 import paths
 
 SETTINGS = paths.private_path("hands.json")
@@ -66,7 +67,8 @@ def allow(on):
 
 
 def wanted(actions):
-    return any(a.get("do") in DO for a in actions)
+    """Whether Claude has to be shown what came of it: using a window, or reading something in Carmen."""
+    return any(a.get("do") in DO + carmen_access.READS for a in actions)
 
 
 def stop():
@@ -193,7 +195,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
         for _ in range(STEPS * 3 if work_list.active() else STEPS):
             said, actions = plan_actions.split(reply)
             listed = next((a for a in actions if a.get("do") == "list" and isinstance(a.get("items"), list)), None)
-            if listed is None and not work_list.active() and len([a for a in actions if a.get("do") not in ("look", "see_screens", "press", "type", "key")]) >= 3:
+            if listed is None and not work_list.active() and len([a for a in actions if a.get("do") not in ("look", "see_screens", "press", "type", "key", *carmen_access.READS)]) >= 3:
                 listed = {"do": "list", "items": [work_list.label(a) for a in actions]}       # it forgot: made from what it does
                 actions = [listed] + [{**a, "item": n} for n, a in enumerate(actions, 1)]
             if listed and work_list.active() and not mine:
@@ -223,7 +225,7 @@ def finish(folder, reply, on_gui, confirm, step, send=None, tell=None):
                 return "Stopped.", lines
             left = work_list.open_items() if mine else []
             plain = [a for a in actions if a.get("do") not in ("list", "tick")]
-            if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO for a in plain) and not any(t.startswith("Could not") for t in told):
+            if not left and plain and all(a.get("do") in ENOUGH or mine and a.get("do") not in DO + carmen_access.READS for a in plain) and not any(t.startswith("Could not") for t in told):
                 if said and not (mine and listed):
                     return said, lines
                 if not mine:
@@ -280,6 +282,8 @@ def _round(actions, told, lines, on_gui, confirm, send):
             else:
                 import assistant
                 told += on_gui(lambda a=a: plan_actions.execute([a], confirm=assistant.ask_him, open_page=assistant.open_page))
+                if what in carmen_access.READS and not told[-1].startswith("Could not"):
+                    continue                                 # for Claude to read, not to show him
                 lines.append(told[-1])
                 if told[-1].startswith(("Could not", "Kept")):
                     raise ValueError(told.pop().split(": ", 1)[-1])
