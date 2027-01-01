@@ -19,7 +19,7 @@ HELP = (
     "rename_board(name, to), add_note(text), edit_note(text, to), remove_note(text), take_break(days), end_break, add_event(title, start 'YYYY-MM-DDTHH:MM', end), "
     "move_block(title, start 'HH:MM' or later_by minutes, negative for earlier), resize_block(title, minutes), "
     "add_block(title, minutes, start, todo, day 'YYYY-MM-DD' if not today; leave start out and Carmen finds the place, at the end of the "
-    "day too: his evening then starts later), remove_block(title) for today's plan, "
+    "day too: his evening then starts later), remove_block(title). All four take day 'YYYY-MM-DD' for another day than today, one action per day, "
     "browse(task): USE THIS for anything that needs looking around a website (Canvas, schedules, grades, forms to read, finding "
     "something on a page). It is Claude in Chrome on his own Chrome: give it the whole task in your own words, with the site and what "
     "to find, say one short sentence, and it reports back by itself. Don't do that with look and press. "
@@ -78,47 +78,73 @@ def _find(items, name):
     raise ValueError(f"no single match for {name!r}")
 
 
+def _when(a, folder, now):
+    """(that day's moment from which things can change, its blocks, how to call it). Today counts from now."""
+    import plan_inbox
+    day = str(a.get("day") or f"{now:%Y-%m-%d}")
+    if day == f"{now:%Y-%m-%d}":
+        return now, plan_inbox.load_blocks(folder, now), "today"
+    midnight = datetime.strptime(day, "%Y-%m-%d")
+    if midnight < now:
+        raise ValueError(f"{day} is over")
+    blocks = plan_inbox.load_blocks(folder, midnight)
+    if not blocks:
+        raise ValueError(f"{midnight:%A} {day} has no plan yet, so there is nothing to change there")
+    first = min(b["start"] for b in blocks)
+    if a.get("start"):                                       # he may want it before everything else
+        first = min(first, datetime.strptime(f"{day} {a['start']}", "%Y-%m-%d %H:%M"))
+    return max(midnight, first - timedelta(minutes=2)), blocks, f"{midnight:%A}"
+
+
 def _block(do, a, confirm):
-    """Changes one block of today, the way the coach does: what follows moves with it, meals stay."""
+    """Changes one block, today or on a later day: what follows moves with it, meals stay, and a full day takes it out of his evening."""
     import coach
+    import plan_brain
     import plan_inbox
     import session_manager
     folder, now = plan_inbox.plan_folder(), datetime.now()
     if not folder:
         raise ValueError("this computer has no plan folder")
+    at, blocks, day = _when(a, folder, now)
+    on = "" if day == "today" else f" on {day}"
     if do == "add_block":
         title, minutes = str(a["title"])[:80], int(a["minutes"])
-        if not a.get("day") or str(a["day"]) == f"{now:%Y-%m-%d}":
-            if not 1 <= minutes <= plan_inbox.MAX_BLOCK_MINUTES:
-                raise ValueError(f"{minutes} minutes is no block")
-            wish = datetime.combine(now.date(), datetime.strptime(str(a["start"]), "%H:%M").time()) if a.get("start") else None
-            start = coach.put_in(title, str(a.get("todo") or ""), minutes, wish)
-            if start is None:
-                raise ValueError(f"there is no {minutes} minutes left today for {title}")
-            return f"Added {title} at {start:%H:%M}"
-        change = {"do": "add", "title": title, "todo": str(a.get("todo") or ""), "start": str(a["start"]), "minutes": int(a["minutes"])}
-        if a.get("day"):
-            change["day"] = str(a["day"])
-        done = f"Added {title} at {a['start']}"
-    else:
-        left = [{**b, "name": b["title"]} for b in plan_inbox.load_blocks(folder, now)
-                if b["end"] > now and not str(b["id"]).startswith("fam-")]
-        block = _find(left, a["title"])
+        if not 1 <= minutes <= plan_inbox.MAX_BLOCK_MINUTES:
+            raise ValueError(f"{minutes} minutes is no block")
+        wish = datetime.combine(at.date(), datetime.strptime(str(a["start"]), "%H:%M").time()) if a.get("start") else None
+        start = coach.put_in(title, str(a.get("todo") or ""), minutes, wish, at)
+        if start is None:
+            raise ValueError(f"there is no {minutes} minutes left {day} for {title}")
+        return f"Added {title}{on} at {start:%H:%M}"
+    with plan_inbox.CHANGING:
+        left = [{**b, "name": b["title"]} for b in blocks if b["end"] > at and not str(b["id"]).startswith("fam-")]
+        try:
+            block = _find(left, a["title"])
+        except ValueError:
+            raise ValueError(f"no single block called {a['title']} {day}; there is: {', '.join(b['title'] for b in left)}") from None
         title = block["title"]
         change = {"do": do.split("_")[0], "id": block["id"]}
         if do == "move_block":
             start = (block["start"] + timedelta(minutes=int(a["later_by"])) if a.get("later_by") is not None
                      else datetime.strptime(str(a["start"]), "%H:%M"))
             change["start"] = f"{start:%H:%M}"
-            done = f"Moved {title} to {start:%H:%M}"
         elif do == "resize_block":
             change["minutes"] = int(a["minutes"])
-            done = f"{title} is now {change['minutes']} minutes"
-        else:
-            done = f"Took {title} out of today"
-    if not coach._apply([change], folder, session_manager):
-        raise ValueError(f"{title} doesn't fit that way, so nothing moved")
-    return done
+        running = coach._running_block(session_manager.get_status(), blocks, now) if day == "today" else None
+        status = session_manager.get_status()
+        on_now = bool(running and running["id"] == block["id"]) or day == "today" and bool(status.get("isActive")) and status.get("eventTitle") == title
+        new = None if do == "remove_block" and on_now else coach.his_change(blocks, change, at, running and running["id"])
+        if new is None:
+            raise ValueError(f"{title} is running, so end it first" if do == "remove_block" and on_now else f"{title} doesn't fit that way {day}, so nothing moved")
+        plan_brain.save_plan(folder, new, at)
+        if running:
+            end = next(b["end"] for b in new if b["id"] == running["id"])
+            if end != running["end"]:
+                session_manager.set_end(end)
+        after = next((b for b in new if str(b["id"]) == str(block["id"])), None)
+    if do == "remove_block":
+        return f"Took {title} out of {day}"
+    return f"Moved {title}{on} to {after['start']:%H:%M}" if do == "move_block" else f"{title}{on} is now {round((after['end'] - after['start']).total_seconds() / 60)} minutes, until {after['end']:%H:%M}"
 
 
 def _open_site(url):
