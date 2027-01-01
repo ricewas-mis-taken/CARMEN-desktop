@@ -264,6 +264,7 @@ def desk():
         return Box(stdout=json.dumps([{"Name": "Spotify", "AppID": "Spotify.Spotify"}, {"Name": "Windows PowerShell", "AppID": "{1AC}\\powershell.exe"},
                                       {"Name": "My Tools", "AppID": "{1AC}\\cmd.exe"}]))
     worker = hands_worker.Worker(ui, names.get, run=run, sleep=lambda s: None)
+    worker._user32 = None                                   # the way it goes without Windows' own functions
     return Box(worker=worker, log=log, ui=ui, shell=shell, started=started, spotify=spotify)
 
 
@@ -306,8 +307,69 @@ def test_it_refuses_windows_and_apps_that_are_his_alone(desk):
         desk.worker.do({"do": "press", "app": "spotify", "n": 1})
     assert not any(c[0] == "explorer.exe" for c in desk.started)
     desk.spotify.Name = "Spotify"
+    assert desk.worker.do({"do": "open_app", "app": "spotify"}) == {"said": "spotify is open, behind his windows"}
+    desk.spotify.Name = ""                                   # closed
     assert desk.worker.do({"do": "open_app", "app": "spotify"}) == {"said": "Opened Spotify"}
     assert desk.started[-1] == ["explorer.exe", "shell:AppsFolder\\Spotify.Spotify"]
+
+
+class Windows:
+    """Windows' own functions: which window is in front, which are minimized, and the keys each was sent."""
+    def __init__(self, front):
+        self.front, self.keys, self.shown = front, [], []
+
+    def GetForegroundWindow(self):
+        return self.front
+
+    def SetForegroundWindow(self, handle):
+        self.front = handle
+
+    def MapVirtualKeyW(self, code, how):
+        return 0
+
+    def PostMessageW(self, handle, message, code, more):
+        if message in (0x100, 0x102):
+            self.keys.append((handle, chr(code)))
+
+    def ShowWindow(self, handle, how):
+        self.shown.append((handle, how))
+
+
+def test_discord_gets_real_letters_while_his_game_keeps_the_keyboard(desk):
+    windows = desk.worker._user32 = Windows(12)
+    desk.worker._make_previews = lambda: Box(show=lambda: desk.log.append("awake"), hide=lambda: desk.log.append("asleep"))
+    desk.ui.front, desk.spotify.ClassName = desk.shell, "Chrome_WidgetWin_1"
+    box = next(c for c in desk.spotify.kids if c.Name == "Message")
+    box.patterns = {1: Box(Value="yo", IsReadOnly=False), 6: Box(Select=lambda how, waitTime: True, SetValue=lambda t, waitTime: desk.log.append(("set", t)), DefaultAction="")}
+    desk.worker.do({"do": "look", "app": "spotify"})
+    desk.worker.do({"do": "type", "app": "spotify", "n": 4, "text": "yo", "enter": True})
+    desk.worker.do({"do": "key", "app": "spotify", "keys": "esc"})
+    assert windows.keys == [(11, "y"), (11, "o"), (11, "\r"), (11, "\x1b")] and ("set", "") in desk.log and windows.front == 12
+    desk.worker.do({"do": "rest"})
+    assert desk.log[0] == "awake" and desk.log[-1] == "asleep"
+
+
+def test_an_app_that_comes_up_is_put_back(desk):
+    windows = desk.worker._user32 = Windows(12)
+    desk.ui.front = desk.shell
+    desk.ui.GetForegroundControl = lambda: desk.spotify if windows.front == 11 else desk.shell
+    desk.spotify.kids[0].patterns = {2: Box(Invoke=lambda: setattr(windows, "front", 11))}
+    desk.worker.do({"do": "look", "app": "spotify"})
+    desk.worker.do({"do": "press", "app": "spotify", "n": 1})
+    assert windows.front == 12
+
+
+def test_a_minimized_app_stays_usable_until_he_has_his_answer(desk):
+    windows = desk.worker._user32 = Windows(12)
+    windows.GetWindowPlacement = lambda h, place: 0
+    windows.SetWindowPos = lambda *a: None
+    small = {11: True}
+    desk.ui.IsIconic = small.get
+    windows.ShowWindow = lambda h, how: small.__setitem__(h, how in (6, 7))
+    desk.worker.do({"do": "look", "app": "spotify"})
+    assert small == {11: False}
+    desk.worker.do({"do": "rest"})
+    assert small == {11: True}
 
 
 def test_enter_never_says_yes_by_accident(qtbot, monkeypatch):
