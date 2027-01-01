@@ -49,10 +49,16 @@ _YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|send(?: it)?|do it|go 
 _NO = re.compile(r"(?:(?:no|nope|nah|don'?t(?: send(?: it| that)?)?|do not(?: send(?: it| that)?)?|cancel(?: it| that)?|stop|wait|never ?mind|claude|carmen)[\s,.!]*)+", re.I)
 
 
+# "Yes, press enter, what do you think?" is a yes too. Said with a but, it is for Claude to read
+_YES_SEND = re.compile(r"(?:(?:claude|carmen|oh my god|bro|um|uh)[\s,.]*)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|send it|please)\b(?=.{0,60}\b(?:send|sent|press|enter|do it|go)\b)", re.I | re.S)
+_BUT = re.compile(r"\b(?:no|not|don'?t|do not|but|wait|instead|change|cancel|other|wrong|first|stop(?! (?:popping|asking|showing)))\b", re.I)
+_NO_SEND = re.compile(r"(?:(?:claude|carmen)[\s,.]*)*(?:no|nope|nah|don'?t|do not|stop|cancel)\b(?=.{0,40}\b(?:send|it|that)\b)", re.I | re.S)
+
+
 def answered(text):
     """He said yes or no to "Send to Ion?". Only texts can be answered out loud: deleting and buying stay a click."""
     box, said = _open["box"], str(text or "").strip()
-    yes, no = bool(_YES.fullmatch(said)), bool(_NO.fullmatch(said))
+    yes, no = bool(_YES.fullmatch(said) or _YES_SEND.match(said) and not _BUT.search(said)), bool(_NO.fullmatch(said) or _NO_SEND.match(said))
     if box is None or time.monotonic() - _open["at"] > 45 or not (yes or no):
         return False
     import qt_gui_thread

@@ -1893,3 +1893,15 @@ window. A program that is silent has no slider, so its volume is kept and set wh
 said as they are, without asking Claude, so they can't be refused; "when this chat is finished" looks every 8 s whether Claude's window
 still has a Stop button, and only that. Adding to playlists needs more permission from his Spotify connection: Carmen opens that page.
 All of it checked on a real Windows machine with a virtual sound card. No extension counterpart.
+
+2026-12-31 - Scheduled tasks talk to him in Carmen through a file
+His scheduled checks run on claude.ai and wrote long chats nobody read. They can't reach his computer, so they leave say-YYYY-MM-DD-HHMM.json
+({"say": "..."}) in the brain folder, like the plan files, and Carmen says each one once, cut at 400 letters, dropped after 6 hours.
+Chosen over a field in the plan file, because a check that changes nothing still has something to say. Desktop only.
+
+2026-12-31 - On Discord a channel is a server and a channel, and only message() writes
+"general" alone matched a stranger and @everyone went to him. A channel now needs its server, and what is open afterwards must be that
+channel in that server before anything is typed. A voice channel's chat is opened with its own Open Chat button, because pressing the
+channel joins the call; without that button it says so. Typing and Enter by hand are refused there, since a text stayed in the box while Claude said it
+was sent. When Discord takes no Enter behind the other windows it comes up for a moment: that beats a text that never goes out.
+Saying yes out loud still works for texts only, now also as part of a sentence. Desktop only.

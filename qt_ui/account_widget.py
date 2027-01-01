@@ -132,7 +132,10 @@ class AccountArea(QWidget):
         self._reconnecting = False
 
         self.refresh()
-        if auth_manager.is_logged_in():
+        if not auth_manager.signed_in_now() and auth_manager.has_saved_login():
+            self._set_status("Signing in…")
+            self._try_saved_login()      # without internet this takes 20 s: on the window's thread Carmen hung at every start
+        elif auth_manager.signed_in_now():
             # Startup sync: kicked off here (as the sidebar is being
             # built) rather than blocking window construction on it --
             # sync_now() is a network call and must never run on the Qt
@@ -142,9 +145,9 @@ class AccountArea(QWidget):
             threading.Thread(target=self._background_sync, daemon=True).start()
 
     def refresh(self):
-        """Re-reads auth_manager.is_logged_in() and switches state. Called
+        """Re-reads auth_manager.signed_in_now() and switches state. Called
         on construction (app startup) and after any login/logout."""
-        logged_in = auth_manager.is_logged_in()
+        logged_in = auth_manager.signed_in_now()
         self._signin_button.setVisible(not logged_in)
         self._options_button.setVisible(not logged_in)
         self._account_row.setVisible(logged_in)
@@ -185,7 +188,9 @@ class AccountArea(QWidget):
         self._reconnecting = False
         if ok:
             self._on_login_success()
-        elif not auth_manager.has_saved_login():
+        elif auth_manager.has_saved_login():
+            self._set_status("Offline - signing back in automatically.")
+        else:
             self.refresh()      # the saved sign-in was refused: back to a normal Sign In
 
     # --- sign in / sign up ---
