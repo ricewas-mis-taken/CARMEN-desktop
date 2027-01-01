@@ -324,8 +324,23 @@ class Worker:
                 if small:
                     self._previews.hide()                    # only a window that is already there notices them
                 self._previews.show()
+                if small:
+                    self._surely_awake(window)
             except Exception:                                # it still works when nothing covers it
                 self._previews = None
+
+    def _surely_awake(self, window):
+        """After being minimized it sometimes sleeps on. Asleep, it refuses even the cursor: then the previews come up again."""
+        for _ in range(5):
+            page = next((make for make, kind, _name in self._named(window) if kind == "Document"), None)
+            try:
+                if page is None or self._cursor_in(window, page()):
+                    return
+            except Exception:                                # that is what asleep looks like
+                pass
+            self._previews.hide()
+            self._sleep(0.15)
+            self._previews.show()
 
     def _from_minimized(self, window):
         user32, handle = self._user32, window.NativeWindowHandle
@@ -448,6 +463,10 @@ class Worker:
 
     def _in_front(self, window):
         self._wants_front = True
+        if window.NativeWindowHandle in self._pretending:    # else it doesn't notice that it really is now
+            self._pretending.discard(window.NativeWindowHandle)
+            self._active(window.NativeWindowHandle, False)
+            self._sleep(0.05)
         quick = {"waitTime": 0.05} if self._user32 is not None else {}
         for bring in (window.SetActive, window.SetFocus):    # Windows often refuses the first from a background program
             bring(**quick)
