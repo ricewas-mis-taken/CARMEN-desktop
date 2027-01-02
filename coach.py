@@ -1125,6 +1125,12 @@ def start(stop_event):
         lists = ListReader()
         while not stop_event.wait(POLL_SECONDS * EVENTS_EVERY):
             try:
+                import activity
+                import school_check
+                school_check.tick(datetime.now(), activity.idle_seconds(), session_manager)
+            except Exception:
+                logger.exception("school check failed")
+            try:
                 read_said()
             except Exception:
                 logger.exception("could not read what a scheduled task said")

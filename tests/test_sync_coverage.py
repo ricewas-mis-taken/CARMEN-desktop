@@ -55,6 +55,7 @@ SYNCED_FILES = {"tasks.json", "board.json", "calendar.db", "session_history.json
                 "plans.json", "plan_examples.json"}
 # family_state.json: the family account's caches and upload queues; per computer on purpose (see FAMILY.md)
 LOCAL_ONLY_FILES = {
+    "school_check.json",     # which day this computer last checked Canvas
     "config.json", "screentime.json", "family_state.json",
     "daily_summaries.json", "active_review.json", "device_id.txt", "last_sync.txt",
     "pull_cursor.txt", "sync_owner.txt", "uploaded_photos.json", "taskbar_quiet_settings.json", "taskbar_quiet_saved.json", "taskbar_quiet_user.json",
