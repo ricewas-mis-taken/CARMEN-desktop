@@ -18,6 +18,7 @@ _MORE = re.compile(r"\b(search|look(?:ing)? up|google|youtube|video|website|open
                    r"screen ?time|score|vacation|notes?|requests?|voice|chats?|mission|canvas|chrome|brows\w*|site|assignments?|grades?)\b", re.I)
 WAIT_SECONDS = 180
 logger = logging.getLogger(__name__)
+_FILES_ONLY = ("move_block", "resize_block", "add_block", "remove_block", "remember", "forget")
 
 
 def wants_more(text):
@@ -157,7 +158,11 @@ def handle(text, on_gui=_on_gui, put=None, step=None, overheard=None, heard=None
         heard(reply, over=True)
     reply, _lines = use_hands(folder, reply, on_gui, step, tell=lambda said: coach.say("claude", said))
     said, actions = plan_actions.split(reply)
-    results = on_gui(lambda: plan_actions.execute(actions, confirm=ask_him, open_page=open_page)) if actions else []
+    # Plan and memory edits write into the brain folder on Google Drive, which can stall for seconds: done on
+    # the window's thread that froze Carmen until Windows killed it. They touch no window, so they run here.
+    run = lambda: plan_actions.execute(actions, confirm=ask_him, open_page=open_page)
+    files_only = all(a.get("do") in _FILES_ONLY for a in actions)
+    results = (run() if files_only else on_gui(run)) if actions else []
     failed = [r for r in results if r.startswith(("Could not", "Kept"))]
     if failed:                               # what really happened beats what was announced
         said = "; ".join(failed) + "."
