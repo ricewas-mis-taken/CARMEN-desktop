@@ -226,6 +226,8 @@ def _let_through(do, a):
         done, name = session_manager.add_domain_to_whitelist(domain, reason, reason, minutes)[1], domain
     else:
         name = next((p for p in status.get("processBlocklist") or [] if process_aliases.same_process(p, a["name"])), None)
+        if name is None and session_manager.has_blocked_profile(a["name"]):
+            name = str(a["name"])
         if name is None:
             raise ValueError(f"{a['name']} isn't blocked")
         done = session_manager.remove_process_from_blocklist(name, reason, reason, minutes)[1]

@@ -1652,6 +1652,18 @@ def is_blocked(process_name):
         return any(process_aliases.canonical(p) == key for p in _state["processBlocklist"])
 
 
+def _profile_of(aumi, process_name):
+    """Whether this browser profile belongs to the app named, as "Chrome", "chrome.exe" or "Google Chrome"."""
+    name = str(process_name).lower().removesuffix(".exe").split()
+    browser = aumi.split(".")[0].lower()
+    return bool(name) and browser.endswith(name[-1]) and name[-1] in ("chrome", "edge", "msedge")
+
+
+def has_blocked_profile(process_name):
+    with _lock:
+        return any(_profile_of(a, process_name) for a in _state["blockedBrowserProfiles"])
+
+
 def is_blocked_browser_profile(aumi):
     """Checks a Chrome/Edge window's AppUserModelID (see
     enforcer.get_window_aumi) against blockedBrowserProfiles -- the
@@ -1858,6 +1870,8 @@ def remove_process_from_blocklist(process_name, reason, plan=None, minutes=None)
             p for p in _state["processBlocklist"]
             if p.lower() != process_name.lower() and process_aliases.canonical(p) != wanted
         ]
+        # A browser can also be blocked by its profile ("Chrome", "MSEdge.Profile 1"): those go with it.
+        _state["blockedBrowserProfiles"] = [a for a in _state["blockedBrowserProfiles"] if not _profile_of(a, process_name)]
 
         exception_entry = {
             "process": process_name,

@@ -159,3 +159,14 @@ def test_a_lock_popup_never_takes_carmen_away_while_he_is_using_it(monkeypatch):
     main_window._watch_use(win)
     main_window.send_to_back()
     assert lowered == [1]
+
+
+def test_unblocking_chrome_lifts_its_profile_block(monkeypatch):
+    import session_manager
+    state = dict(session_manager._state, isActive=True, processBlocklist=["Discord.exe"], blockedBrowserProfiles=["Chrome", "MSEdge"],
+                 processBlocklistExceptions=[])
+    monkeypatch.setattr(session_manager, "_state", state)
+    monkeypatch.setattr(session_manager, "_save", lambda *a, **k: None)
+    assert session_manager.has_blocked_profile("Google Chrome")
+    session_manager.remove_process_from_blocklist("chrome.exe", "the equation sheet")
+    assert state["blockedBrowserProfiles"] == ["MSEdge"] and state["processBlocklist"] == ["Discord.exe"]
