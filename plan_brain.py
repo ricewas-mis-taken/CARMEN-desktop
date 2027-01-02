@@ -132,8 +132,12 @@ def save_plan(folder, blocks, now=None):
     now = now or datetime.now()
     if now.date() > date.today():       # a day ahead: the next free number, so it beats the file already there
         taken = [n[16:20] for n in os.listdir(folder) if n.startswith(f"plan-{now:%Y-%m-%d}-") and n[16:20].isdigit()]
-        while taken and f"{now:%H%M}" <= max(taken):
-            now += timedelta(minutes=1)
+        if taken and f"{now:%H%M}" <= max(taken):
+            # One past the highest. At 2359 there is no higher number, so that file, the newest, is written over:
+            # counting on a minute at a time never got past it and froze Carmen.
+            last = datetime.strptime(min(max(taken), "2359"), "%H%M")
+            step = min(last + timedelta(minutes=1), last.replace(hour=23, minute=59))
+            now = now.replace(hour=step.hour, minute=step.minute)
     out = [{"id": b["id"], "title": b["title"], "todo": b.get("todo", ""),
             "start": f"{b['start']:%H:%M}", "end": f"{b['end']:%H:%M}",
             "sites": b.get("sites", []), "apps": b.get("apps", [])} for b in blocks]

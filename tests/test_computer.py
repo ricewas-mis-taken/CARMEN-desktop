@@ -170,3 +170,13 @@ def test_unblocking_chrome_lifts_its_profile_block(monkeypatch):
     assert session_manager.has_blocked_profile("Google Chrome")
     session_manager.remove_process_from_blocklist("chrome.exe", "the equation sheet")
     assert state["blockedBrowserProfiles"] == ["MSEdge"] and state["processBlocklist"] == ["Discord.exe"]
+
+
+def test_saving_a_later_day_that_is_already_at_2359_finishes(tmp_path):
+    import plan_brain
+    from datetime import datetime, timedelta
+    day = datetime.now().replace(hour=10, minute=0) + timedelta(days=3)
+    old = tmp_path / f"plan-{day:%Y-%m-%d}-2359.json"
+    old.write_text("{}")
+    plan_brain.save_plan(str(tmp_path), [], day)
+    assert list(tmp_path.iterdir()) == [old] and '"blocks": []' in old.read_text()
