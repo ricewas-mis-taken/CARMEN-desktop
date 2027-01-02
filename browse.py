@@ -10,6 +10,7 @@ from datetime import datetime
 
 logger = logging.getLogger(__name__)
 MINUTES = 12
+STOPPED = "You stopped it."
 _running = None             # the one browser at work
 doing = ""                       # what it is looking for right now, for the dots and the strip
 _stopped = False
@@ -38,8 +39,8 @@ def command(exe):
             "--disallowedTools", _NOT, "--model", "opus", "--effort", "medium", "--no-session-persistence"]
 
 
-def start(task, notes="", say=None, popen=subprocess.Popen, talk=""):
-    """Starts it and returns at once. ValueError if it can't."""
+def start(task, notes="", say=None, popen=subprocess.Popen, talk="", failed=None):
+    """Starts it and returns at once. ValueError if it can't. `failed` hears why it didn't work, instead of `say`."""
     global _running, _stopped
     import coach
     exe = coach._claude()
@@ -59,7 +60,7 @@ def start(task, notes="", say=None, popen=subprocess.Popen, talk=""):
     global doing
     doing = f"Chrome: {' '.join(task.split())}"       # the strip under the dots says what it is looking for
     _show_strip()
-    threading.Thread(target=_wait, args=(process, prompt, say or _say), daemon=True, name="browse").start()
+    threading.Thread(target=_wait, args=(process, prompt, say or _say, failed), daemon=True, name="browse").start()
 
 
 def _show_strip():
@@ -76,26 +77,28 @@ def _say(text):
     coach.say("claude", text, done=not text.rstrip().endswith("?"))
 
 
-def _wait(process, prompt, say):
+def _wait(process, prompt, say, failed=None):
     global doing
     try:
-        _answer(process, prompt, say)
+        _answer(process, prompt, say, failed or say)
     finally:
         if process is _running:
             doing = ""
 
 
-def _answer(process, prompt, say):
+def _answer(process, prompt, say, failed):
     try:
         out, err = process.communicate(prompt, timeout=MINUTES * 60)
     except subprocess.TimeoutExpired:
         process.kill()
-        return say(f"I was still looking after {MINUTES} minutes, so I stopped.")
+        return failed(f"I was still looking after {MINUTES} minutes, so I stopped.")
     if _stopped:
+        if failed is not say:
+            failed(STOPPED)          # whoever asked still has to tidy up
         return
     if process.returncode or not out.strip():
         logger.warning("browse: %s", (err or out)[:500])
-        return say("The browsing didn't work. Check that Chrome is open with the Claude extension connected.")
+        return failed("The browsing didn't work. Check that Chrome is open with the Claude extension connected.")
     logger.warning("browse answered: %s", out.strip()[:700])
     say(out.strip()[:700])
 
